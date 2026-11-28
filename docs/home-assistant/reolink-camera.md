@@ -14,8 +14,9 @@ recording, snapshots and Birdseye are off on the Pi.
 
 ## Installation and recovery
 
-1. Enable RTSP and ONVIF on the E1 Pro. Ansible renders the local camera
-    account from the vault item `reolink.camera` into the Pi's `.env`.
+1. Enable RTSP and ONVIF on the E1 Pro and set its substream to 4 fps, the
+    camera's minimum. Ansible renders the local camera account from the vault
+    item `reolink.camera` into the Pi's `.env`.
     Use URL-safe credentials and run `just ansible-deploy --limit rpi0 --tags env,compose`
     after rotating them.
 2. Start the broker and Frigate with the Pi's environment.

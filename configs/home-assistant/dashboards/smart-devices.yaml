@@ -96,6 +96,9 @@ views:
                 capabilities:
                   # Skip talkback detection; the camera probe exceeds the card's 2 s timeout.
                   force: [2-way-audio]
+            live:
+              # Close the stream when the dashboard is hidden so the Pi stops relaying it.
+              lazy_unload: [unselected, hidden]
             menu:
               buttons:
                 microphone:
