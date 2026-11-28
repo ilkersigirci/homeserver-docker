@@ -53,7 +53,7 @@ services:
       SSO_CLIENT_CACHE_EXPIRATION: 0
       SSO_DEBUG_TOKENS: false
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1/alive >/dev/null || exit 1"]
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "-o", "/dev/null", "http://127.0.0.1/alive"]
       interval: 2m
       timeout: 5s
       retries: 3

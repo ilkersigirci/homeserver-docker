@@ -78,6 +78,8 @@ Deployment is host-driven:
 - Host compose `include` entries should reference `compose/` fragments or `apps/` service fragments. Parked service files belong in `apps-not-used/`.
 - Bind mounts should use repository-based paths (`$REPO_PATH/...`) for predictable layout.
 - Prefer hardened container defaults (`read_only`, `no-new-privileges`, dropped capabilities) unless a service documents an exception.
+- Prefer exec-form healthchecks (`CMD`). A timed-out `CMD-SHELL` check leaves its child process to the container's PID 1.
+  Set `init: true` when the app runs as PID 1 and needs a shell check or starts child processes. Never set it on s6-overlay images (linuxserver.io, Frigate, Home Assistant), which must run as PID 1.
 - Telemetry-capable services should send OTLP to local `otel-collector-agent`.
 - Public exposure should go through managed ingress controls, not ad hoc port exposure.
 
