@@ -4,8 +4,33 @@ recorder:
   # Batch database writes to reduce wear on rpi0's SD card.
   commit_interval: 30
 
-tts:
-  - platform: google_translate
+script:
+  update_marketplace_projects:
+    alias: Update Marketplace projects
+    variables:
+      versions:
+        update.advanced_camera_card_update: v8.2.0
+        update.bambu_lab_update: v2.4.1
+        update.dreame_vacuum_map_card_update: v1.6.2
+        update.dreame_vacuum_update: v2.0.3
+        update.firemote_card_update: v4.1.9
+        update.openid_connect_update: v1.3.0
+        update.webrtc_camera_update: v3.6.1
+        update.xiaomi_miot_auto_update: v1.1.6
+        update.xiaomi_vacuum_map_card_update: v2.4.1
+    sequence:
+      - repeat:
+          for_each: "{{ versions | list }}"
+          sequence:
+            - if: >-
+                {{ has_value(repeat.item) and
+                  version(state_attr(repeat.item, 'installed_version')) < version(versions[repeat.item]) }}
+              then:
+                - action: update.install
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    version: "{{ versions[repeat.item] }}"
 
 lovelace:
   dashboards:

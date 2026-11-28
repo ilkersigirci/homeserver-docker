@@ -1,6 +1,6 @@
 services:
   home-assistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.9.4@sha256:3e6710a7ab2a61311d9d899b719f6c3657791c63e8f4942cec4ebc42401d6b76
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3@sha256:24e541ddae5818bf8eb27898b9ba00d0c344a655aa5097e9e9bd4b19356be847
     container_name: home-assistant
     restart: $RESTART_POLICY_MAINTENANCE
     profiles:
@@ -34,8 +34,8 @@ services:
       REOLINK_PASSWORD: $REOLINK_PASSWORD
       HA_BAMBU_AMS_DEVICE_ID: $HA_BAMBU_AMS_DEVICE_ID
       HA_BAMBU_PRINTER_DEVICE_ID: $HA_BAMBU_PRINTER_DEVICE_ID
-      # Persist HACS deps (currently mini-racer for Dreame) while remaining read-only/non-root.
-      # This path can shadow HA packages; review or clear it after Python/HA upgrades.
+      # Install custom integration requirements in the writable config mount.
+      UV_CONFIG_FILE: /config/deps/uv.toml
       PYTHONPATH: /config/deps
       TZ: $TZ
     healthcheck:

@@ -84,7 +84,16 @@ just ansible docker_manage.yml --limit titan -e homeserver_docker_manage_action=
 
 Edit sidebar dashboards in `configs/home-assistant/dashboards/` and use
 **⋮ → Refresh** on the dashboard. Home Assistant registers their URLs in
-`configuration.yaml` and manages the Map dashboard and card resources in its UI.
+`configuration.yaml`. Home Assistant and the integrations register card resources
+automatically. Home Assistant manages the Map dashboard in its UI.
+
+Install custom integrations and cards from **Settings → Marketplace**. For a
+specific release, use **⋮ → Install another version** on the project page.
+To roll out an upgrade, change its version in
+[`configuration.yaml`](../configs/home-assistant/configuration.yaml), reload
+**Scripts** under **Settings → Tools → YAML**, then run **Update Marketplace
+projects** under **Settings → Automations & scenes → Scripts**. It applies
+`update.install` to available projects running an older version.
 
 | Dashboard | URL | Custom cards or integrations used for its controls |
 | --- | --- | --- |
@@ -115,8 +124,10 @@ docker compose -f compose/rpi0.yml --env-file .env --profile home-assistant up -
 ```
 
 With a new HA registry, the two Bambu IDs and Glance's `HASS_API_KEY` can be
-empty in the local `.env` during onboarding. Install the integrations and cards
-listed above, pair the devices, and assign the entity IDs used in the YAML.
+empty in the local `.env` during onboarding. Install the projects listed above
+and **OpenID Connect** for single sign-on. Complete each integration's setup in
+**Settings → Devices & services**, pair the devices, and assign the entity IDs
+used in the YAML.
 Save the new printer and AMS device IDs and a Home Assistant long-lived access
 token for Glance in `homeassistant.home` before running the regular Ansible
 environment sync.

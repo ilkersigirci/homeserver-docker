@@ -6,10 +6,10 @@ it. Each browser controls its own talk session.
 
 The official Reolink integration supplies the camera entity to Advanced Camera
 Card. The WebRTC Camera integration runs go2rtc for two-way audio. On a new
-installation, enable RTSP and ONVIF on the E1 Pro, add the Reolink integration
-with a local camera account, install the dashboard resources, and add **WebRTC
-Camera** under **Settings → Devices & services**. Leave its server URL blank
-to start the managed go2rtc instance.
+installation, install **Advanced Camera Card** and **WebRTC Camera** from
+**Settings → Marketplace**. Enable RTSP and ONVIF on the E1 Pro and add the Reolink
+integration with a local camera account. When adding WebRTC Camera, leave its
+server URL blank to start the managed go2rtc instance.
 
 ## Credentials and networking
 
