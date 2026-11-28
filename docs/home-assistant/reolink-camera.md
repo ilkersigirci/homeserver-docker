@@ -1,37 +1,70 @@
-# Reolink E1 Pro in Home Assistant
+# Frigate cameras on rpi0
 
-Open **Devices → Camera** for live video and PTZ. **Open two-way talk** opens
-the microphone-enabled view in the current browser. Use the back arrow to leave
-it. Each browser controls its own talk session.
+Open **Devices → Camera** in Home Assistant for the Reolink E1 Pro. Open the
+card menu, select **Start 2-way audio call**, then unmute the microphone in the
+call controls. Use HTTPS and grant the browser or Companion app microphone
+access. The Frigate UI at `https://kamera.<your-domain>` also has live view,
+PTZ and talkback.
 
-The official Reolink integration supplies the camera entity to Advanced Camera
-Card. The WebRTC Camera integration runs go2rtc for two-way audio. On a new
-installation, install **Advanced Camera Card** and **WebRTC Camera** from
-**Settings → Marketplace**. Enable RTSP and ONVIF on the E1 Pro and add the Reolink
-integration with a local camera account. When adding WebRTC Camera, leave its
-server URL blank to start the managed go2rtc instance.
+Frigate's bundled go2rtc connects to the camera on demand. The main RTSP stream
+carries the talkback channel, and go2rtc adds Opus audio for WebRTC. Frigate
+reads the substream at 1 fps for camera snapshots. Object and motion detection,
+recording, snapshots and Birdseye are off on the Pi.
+[Pi camera configuration](../../configs/frigate/rpi0/config.yml)
 
-## Credentials and networking
+## Installation and recovery
 
-Ansible writes the `reolink.camera` login to rpi0's `.env` as `REOLINK_USER`
-and `REOLINK_PASSWORD`. Compose passes both to Home Assistant. go2rtc inserts
-them directly into the stream URLs, so use URL-safe camera credentials (letters,
-digits, `-`, `.`, `_` or `~`). After changing the login, update the vault and
-the Reolink integration, then run `just ansible-deploy --limit rpi0 --tags env,compose`.
-[Stream configuration](../../configs/home-assistant/go2rtc.yaml)
+1. Enable RTSP and ONVIF on the E1 Pro. Ansible renders the local camera
+    account from the vault item `reolink.camera` into the Pi's `.env`.
+    Use URL-safe credentials and run `just ansible-deploy --limit rpi0 --tags env,compose`
+    after rotating them.
+2. Start the broker and Frigate with the Pi's environment.
 
-The go2rtc HTTP API (1984) and RTSP server (8554) bind to loopback. Home
-Assistant handles signaling. WebRTC uses port 8555 for media. For microphone
-capture, open Home Assistant over HTTPS and grant microphone access to the site
-or Companion app. The rpi0 Traefik router uses `chain-no-auth-media-devices`,
-which allows same-origin microphone access. [Traefik router](../../configs/traefik3/rules.specific/rpi0.yml)
+    ```bash
+    docker compose -f compose/rpi0.yml --env-file .env --env-file compose/profiles.env up -d mosquitto frigate
+    ```
 
-To check the media path from rpi0, inspect the listeners and probe the video
-codec of the named stream:
+3. In Home Assistant, add **MQTT** with broker `127.0.0.1`, port `1883` and no
+    credentials.
+4. Install **Frigate** and **Advanced Camera Card** from **Settings → Marketplace**.
+    Under **Settings → Devices & services**, add **Frigate** with
+    `http://127.0.0.1:5000`. The dashboard uses its `camera.e1pro` entity.
+    [Camera dashboard](../../configs/home-assistant/dashboards/smart-devices.yaml)
+
+Frigate keeps its database in `configs/frigate/rpi0/`. Keep the directory and
+`config.yml` writable by the repository group (`PGID`). Stop Frigate before
+backing up the directory.
+
+## Access
+
+Frigate's login is disabled, and every UI session has the `admin` role.
+Tinyauth protects `kamera.<your-domain>` and lets LAN and Tailscale clients
+through. Traefik reaches Frigate over the Docker network. The unauthenticated
+API (5000), RTSP restream (8554) and MQTT broker (1883) listen on the Pi's
+loopback for Home Assistant. WebRTC media uses TCP and UDP port 8555, with the
+LAN and Tailscale addresses as candidates.
+[Pi overlays](../../compose/fragments/frigate/rpi0.yml)
+
+To check the restream on the Pi:
 
 ```bash
-ss -lntu | rg ':(1984|8554|8555)\b'
 docker exec home-assistant ffprobe -v error -rtsp_transport tcp \
-  -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 \
-  rtsp://127.0.0.1:8554/e1pro
+  -show_entries stream=codec_type,codec_name -of compact rtsp://127.0.0.1:8554/e1pro
 ```
+
+If the card shows no live view or call button, check that `camera.e1pro` is
+available. After changing Frigate's MQTT settings, reload the Frigate
+integration.
+
+If the Reolink RTSP stream drops, use the HTTP-FLV source from
+[Frigate's Reolink guide](https://docs.frigate.video/configuration/camera_specific/)
+for video and keep the RTSP source for talkback.
+
+## Adding a Tapo
+
+Enable local streaming and create a camera account in the Tapo app. Add its
+credentials to the vault and pass them to Frigate. Add the camera's main and sub
+streams under `go2rtc.streams` and a matching entry under `cameras` in the Pi
+config, with the substream as the `detect` input. Check the model's talkback
+support before using the microphone, then add its Frigate camera entity to the
+card. [Frigate camera-specific configuration](https://docs.frigate.video/configuration/camera_specific/)

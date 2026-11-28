@@ -98,7 +98,7 @@ projects** under **Settings → Automations & scenes → Scripts**. It applies
 | Dashboard | URL | Custom cards or integrations used for its controls |
 | --- | --- | --- |
 | Home | `/dashboard-main` | The overview uses native cards. |
-| Devices | `/dashboard-smart-devices` | Advanced Camera Card and WebRTC Camera for the Reolink, Bambu Lab for print status and AMS, Xiaomi Miot for the purifier. |
+| Devices | `/dashboard-smart-devices` | Advanced Camera Card and Frigate for camera live view and talkback, Bambu Lab for print status and AMS, Xiaomi Miot for the purifier. |
 | Vacuum | `/dashboard-dreame` | Dreame Vacuum and its map card provide live room selection. Xiaomi Vacuum Map Card handles zones and points. |
 | TV | `/dashboard-tv` | Firemote for the Mi Box remote. |
 
@@ -107,10 +107,10 @@ in **Settings → Devices & services → Entities**. When replacing a device, as
 its dashboard IDs to the replacement. Keep the integration's unique IDs, raw MAC
 addresses and serials in Home Assistant's registry.
 
-| Bitwarden item | Values used by Home Assistant on rpi0 |
+| Bitwarden item | Values used by the smart home services on rpi0 |
 | --- | --- |
 | `homeassistant.home` | `HA_BAMBU_PRINTER_DEVICE_ID` and `HA_BAMBU_AMS_DEVICE_ID`. The Bambu cards and unload action use the HA device registry. |
-| `reolink.camera` | The built-in username and password supply `REOLINK_USER` and `REOLINK_PASSWORD` for go2rtc. |
+| `reolink.camera` | The built-in username and password supply `REOLINK_USER` and `REOLINK_PASSWORD` for Frigate's go2rtc streams. |
 
 For recovery, include the SQLite database in Home Assistant backups. For a manual
 backup or restore, stop Home Assistant and copy the entire `configs/home-assistant/`
@@ -132,7 +132,7 @@ Save the new printer and AMS device IDs and a Home Assistant long-lived access
 token for Glance in `homeassistant.home` before running the regular Ansible
 environment sync.
 
-For camera credentials and talkback, see the [Reolink setup](home-assistant/reolink-camera.md).
+For Frigate, MQTT, camera credentials and talkback, see the [camera setup](home-assistant/reolink-camera.md).
 
 ## Immich on NAS and Titan
 

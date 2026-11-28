@@ -1,0 +1,53 @@
+version: 0.18-0
+
+tls:
+  enabled: false # Traefik terminates HTTPS.
+
+auth:
+  enabled: false
+
+proxy:
+  default_role: admin
+
+mqtt:
+  host: mosquitto
+
+# Live view, PTZ and two-way talk only. Object detection, recording, snapshots and
+# audio detection are off by default.
+motion:
+  enabled: false
+birdseye:
+  enabled: false
+
+go2rtc:
+  streams:
+    # The main RTSP stream carries the talkback channel; keep it free of # options.
+    e1pro:
+      - rtsp://{FRIGATE_REOLINK_USER}:{FRIGATE_REOLINK_PASSWORD}@192.168.2.120:554/Preview_01_main
+      - ffmpeg:e1pro#audio=opus
+    e1pro_sub:
+      - rtsp://{FRIGATE_REOLINK_USER}:{FRIGATE_REOLINK_PASSWORD}@192.168.2.120:554/Preview_01_sub#backchannel=0
+  webrtc:
+    candidates:
+      - 192.168.2.12:8555
+      - 100.64.0.12:8555
+
+cameras:
+  e1pro:
+    friendly_name: Living room
+    onvif:
+      host: 192.168.2.120
+      port: 8000
+      user: "{FRIGATE_REOLINK_USER}"
+      password: "{FRIGATE_REOLINK_PASSWORD}"
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/e1pro_sub
+          input_args: preset-rtsp-restream
+          roles: [detect]
+    detect:
+      fps: 1
+    live:
+      streams:
+        Main: e1pro
+        Sub: e1pro_sub

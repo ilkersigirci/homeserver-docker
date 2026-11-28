@@ -1,0 +1,21 @@
+services:
+  frigate:
+    cpus: "2.0"
+    mem_limit: 1536m
+    # Traefik reaches the UI on the Docker network. Keep unauthenticated ports on loopback.
+    ports: !override
+      - "127.0.0.1:5000:5000" # API for Home Assistant's Frigate integration
+      - "127.0.0.1:8554:8554" # RTSP restream for Home Assistant's camera stream
+      - "8555:8555/tcp" # WebRTC media
+      - "8555:8555/udp" # WebRTC media
+    group_add:
+      - "$PGID" # Write to the repository-owned config directory.
+    volumes:
+      - $REPO_PATH/configs/frigate/rpi0:/config
+      - type: tmpfs # Recording and snapshots are off; keep media writes off the SD card.
+        target: /media/frigate
+        tmpfs:
+          size: 64m
+    environment:
+      FRIGATE_REOLINK_USER: $REOLINK_USER
+      FRIGATE_REOLINK_PASSWORD: $REOLINK_PASSWORD

@@ -10,8 +10,6 @@ env_vars_mapping:
     item: "Homeserver.dell"
   DOMAINNAME:
     item: "Homeserver.dell"
-  FRIGATE_RTSP_HOST:
-    item: "Homeserver.dell"
   FRIGATE_RTSP_PORT:
     item: "Homeserver.dell"
   FRIGATE_RTSP_USER:

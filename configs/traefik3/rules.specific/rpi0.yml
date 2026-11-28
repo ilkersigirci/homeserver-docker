@@ -54,30 +54,6 @@ http:
         - chain-no-auth-media-devices
       service: home-assistant-svc
 
-    cam0-rtr:
-      rule: "Host(`cam0.{{env "DOMAINNAME"}}`)"
-      entryPoints:
-        - websecure
-      middlewares:
-        - chain-no-auth-relaxed
-      service: cam0-svc
-
-    cam0-ws-rtr:
-      rule: "Host(`cam0.{{env "DOMAINNAME"}}`) && Header(`Upgrade`, `websocket`)"
-      entryPoints:
-        - websecure
-      middlewares:
-        - chain-no-auth-relaxed
-      service: cam0-ws-svc
-
-    frigate-rtr:
-      rule: "Host(`frigate.{{env "DOMAINNAME"}}`)"
-      entryPoints:
-        - websecure
-      middlewares:
-        - chain-no-auth-relaxed
-      service: frigate-svc
-
     watchyourlan-rtr:
       rule: "Host(`lan.{{env "DOMAINNAME"}}`)"
       entryPoints:
@@ -128,21 +104,6 @@ http:
       loadBalancer:
         servers:
           - url: "http://192.168.2.12:8123"
-
-    cam0-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.2.120"
-
-    cam0-ws-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.2.120"
-
-    frigate-svc:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.2.118:8971"
 
     watchyourlan-svc:
       loadBalancer:

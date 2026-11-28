@@ -41,8 +41,14 @@ include:
   - ../apps/whoami.yml
   #### MEDIA ####
   - ../apps/aiostreams.yml
+  - path:
+      - ../apps/frigate.yml
+      - ./fragments/frigate/rpi0.yml
   #### MONITORING ####
   - ../apps/gatus-container-health.yml
+  - path:
+      - ../apps/mosquitto.yml
+      - ./fragments/mosquitto/rpi0.yml
   #### PROGRAMMING ####
   - ../apps/bifrost.yml
   #### READING ####

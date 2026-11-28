@@ -91,29 +91,15 @@ views:
         cards:
           - type: custom:advanced-camera-card
             cameras:
-              - camera_entity: camera.livingroomcamera_fluent
-          - type: button
-            name: Open two-way talk
-            icon: mdi:microphone
-            tap_action:
-              action: navigate
-              navigation_path: /dashboard-smart-devices/talk
-
-  - title: Two-way talk
-    path: talk
-    subview: true
-    back_path: /dashboard-smart-devices/camera
-    type: sections
-    max_columns: 1
-    sections:
-      - type: grid
-        cards:
-          - type: custom:webrtc-camera
-            url: e1pro
-            mode: webrtc
-            media: video,audio,microphone
-            ui: true
-            muted: false
+              - camera_entity: camera.e1pro
+                live_provider: go2rtc # Required for two-way audio.
+                capabilities:
+                  # Skip talkback detection; the camera probe exceeds the card's 2 s timeout.
+                  force: [2-way-audio]
+            menu:
+              buttons:
+                microphone:
+                  enabled: true
 
   - title: Printer
     path: printer

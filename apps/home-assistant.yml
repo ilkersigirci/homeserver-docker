@@ -30,8 +30,6 @@ services:
         bind:
           create_host_path: false
     environment:
-      REOLINK_USER: $REOLINK_USER
-      REOLINK_PASSWORD: $REOLINK_PASSWORD
       HA_BAMBU_AMS_DEVICE_ID: $HA_BAMBU_AMS_DEVICE_ID
       HA_BAMBU_PRINTER_DEVICE_ID: $HA_BAMBU_PRINTER_DEVICE_ID
       # Install custom integration requirements in the writable config mount.

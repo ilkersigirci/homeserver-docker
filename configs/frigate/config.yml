@@ -210,4 +210,4 @@ cameras:
       threshold: 50
       contour_area: 30
       improve_contrast: true
-version: 0.17-0
+version: 0.18-0

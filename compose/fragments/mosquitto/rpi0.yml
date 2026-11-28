@@ -1,0 +1,5 @@
+services:
+  mosquitto:
+    # The broker allows anonymous clients. Home Assistant uses the host network.
+    ports: !override
+      - "127.0.0.1:1883:1883"

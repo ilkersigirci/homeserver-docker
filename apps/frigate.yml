@@ -1,7 +1,7 @@
 # TODO: Harden
 services:
   frigate:
-    image: ghcr.io/blakeblackshear/frigate:0.17.2@sha256:d4351369984d4a9e2a49ac59736f6490856a7ea11f7790040746d21496967010
+    image: ghcr.io/blakeblackshear/frigate:0.18.3@sha256:d1a3e0008557bb3f3314d442ecd4ba68e9b16ab7872d64612649f7a6e5156635
     container_name: frigate
     restart: $RESTART_POLICY_MEDIA
     stop_grace_period: 30s # allow enough time to shut down the various services
@@ -12,9 +12,9 @@ services:
     networks:
       - t3_proxy
     ports:
-      - "1984:1984" # go2rtc web app
-      - "8971:8971" # frigate web app and api port. For HA connection.
-      - "8554:8554" # RTSP feeds
+      - "1984:1984" # go2rtc web UI and API
+      - "8971:8971" # Frigate web UI and API
+      - "8554:8554" # RTSP restreams
       - "8555:8555/tcp" # WebRTC over tcp
       - "8555:8555/udp" # WebRTC over udp
     security_opt:
@@ -40,28 +40,15 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - $REPO_PATH/configs/frigate:/config
-      # - $REPO_PATH/data/frigate:/media/frigate
-      - type: bind
-        source: $DIR_MEDIA/CamRecordings
-        target: /media/frigate
-        bind:
-          create_host_path: false
       - type: tmpfs # Optional: 1GB of memory, reduces SSD/SD Card wear
         target: /tmp/cache
         tmpfs:
           size: 1000000000
-    environment:
-      FRIGATE_RTSP_HOST: $FRIGATE_RTSP_HOST
-      FRIGATE_RTSP_PORT: $FRIGATE_RTSP_PORT
-      FRIGATE_RTSP_USER: $FRIGATE_RTSP_USER
-      FRIGATE_RTSP_PASSWORD: $FRIGATE_RTSP_PASSWORD
-      FRIGATE_MOSQUITTO_HOST: ${FRIGATE_MOSQUITTO_HOST:-mosquitto}
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "curl -fsS --max-time 3 http://127.0.0.1:8971/api/version >/dev/null || exit 1",
+          "test -f /dev/shm/.frigate-is-stopping || curl -fsS --max-time 3 http://127.0.0.1:5000/api/version >/dev/null",
         ]
       interval: 2m
       timeout: 5s
@@ -73,8 +60,7 @@ services:
       traefik.http.routers.frigate-rtr.entrypoints: "websecure"
       traefik.http.routers.frigate-rtr.rule: "Host(`kamera.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.frigate-rtr.middlewares: "chain-tinyauth-relaxed@file"
-      # traefik.http.routers.frigate-rtr.middlewares: "chain-tinyauth-headers-relaxed@file" # NOTE: For tinyauth proxy auth
+      traefik.http.routers.frigate-rtr.middlewares: "chain-tinyauth-media-devices@file"
       ## HTTP Services
       traefik.http.routers.frigate-rtr.service: "frigate-svc"
       traefik.http.services.frigate-svc.loadbalancer.server.port: "8971"
