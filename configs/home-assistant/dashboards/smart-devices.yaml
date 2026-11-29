@@ -53,10 +53,8 @@ views:
             heading: Computers
           - type: tile
             entity: switch.desktop
-            name: Desktop
           - type: tile
             entity: switch.nas
-            name: NAS
 
   - title: Camera
     path: camera

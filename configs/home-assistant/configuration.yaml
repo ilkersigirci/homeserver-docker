@@ -3,6 +3,12 @@ default_config:
 recorder:
   # Batch database writes to reduce wear on rpi0's SD card.
   commit_interval: 30
+  exclude:
+    # The plugs report voltage and current several times a minute, about half
+    # of all history writes; nothing uses their history.
+    entity_globs:
+      - sensor.*_smart_plug_voltage
+      - sensor.*_smart_plug_current
 
 script:
   update_marketplace_projects:

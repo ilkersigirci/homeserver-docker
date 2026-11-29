@@ -19,7 +19,7 @@ views:
             name: Air purifier
             tap_action:
               action: navigate
-              navigation_path: /dashboard-smart-devices/0
+              navigation_path: /dashboard-smart-devices/air-purifier
           - type: tile
             entity: vacuum.l10s_pro
             name: Vacuum
