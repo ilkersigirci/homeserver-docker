@@ -1,11 +1,12 @@
 name: local/silverbullet-http-classification
 description: "Classify expected SilverBullet workspace reads as static resources"
+# File reads are /.fs/ under the space's URL prefix, such as /notes/.fs/.
 filter: >-
   evt.Meta.service == 'http' &&
   evt.Meta.traefik_router_name == 'silverbullet-rtr@docker' &&
   evt.Meta.http_status == '200' &&
   evt.Meta.http_verb in ['GET', 'HEAD'] &&
-  evt.Meta.http_path startsWith '/.fs/'
+  evt.Meta.http_path matches '^/([^/]+/)*[.]fs/'
 statics:
   - target: evt.Parsed.static_ressource
     value: "true"
