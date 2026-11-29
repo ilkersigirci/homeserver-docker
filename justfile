@@ -22,6 +22,10 @@ install-prek:
 prek:
     uvx prek run --all-files
 
+# Print an image reference pinned to its digest
+get-image-sha image:
+    @scripts/get-image-sha.sh --pinned-only -- "$1"
+
 # Validate Renovate configuration
 renovate-validate:
     docker run --rm --pull=always \

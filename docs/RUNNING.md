@@ -98,7 +98,7 @@ Pin every image in `apps/*.yml` to an immutable digest (`image:tag@sha256:...`).
 Resolve the digest for a tag with:
 
 ```bash
-scripts/get-image-sha.sh --pinned-only ghcr.io/traefik/traefik:3.7.0-rc.2
+just get-image-sha ghcr.io/traefik/traefik:3.7.0-rc.2
 ```
 
 ## Custom Images
