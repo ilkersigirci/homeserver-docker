@@ -18,6 +18,10 @@ env_vars_mapping:
     field: "username"
   CHANGEDETECTION_API_KEY:
     item: "changedetection.rpi2"
+  DESKTOP_MACHINE_IP:
+    item: "Homeserver.devices"
+  DESKTOP_MACHINE_MAC:
+    item: "Homeserver.devices"
   DIR_HARDDISKROOT:
     item: "Homeserver.rpi0"
   DIR_NOTES:
@@ -44,6 +48,10 @@ env_vars_mapping:
     item: "jellyfin.nas"
   MAXMIND_LICENSE_KEY:
     item: "maxmind.com"
+  NAS_MACHINE_IP:
+    item: "Homeserver.devices"
+  NAS_MACHINE_MAC:
+    item: "Homeserver.devices"
   NETWORK_INTERFACE_NAMES:
     item: "Homeserver.rpi0"
   OPENAI_API_KEY:

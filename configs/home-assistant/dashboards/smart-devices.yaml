@@ -8,8 +8,8 @@ views:
           - type: heading
             heading: Lights
           - type: tile
-            entity: light.bedroom_lightbulb
-            name: Bedroom
+            entity: light.studyroom_lightbulb
+            name: StudyRoom
             features:
               - type: light-brightness
           - type: tile
@@ -66,21 +66,21 @@ views:
             entity: sensor.homeserver_smart_plug_current_consumption
             name: Server power
           - type: tile
-            entity: switch.smart_plug_nas
-            name: NAS plug
+            entity: switch.printer_smart_plug
+            name: Printer plug
             icon_tap_action:
               action: more-info
           - type: tile
-            entity: sensor.smart_plug_nas_current_consumption
-            name: NAS power
+            entity: sensor.printer_smart_plug_current_consumption
+            name: Printer power
           - type: heading
-            heading: Wake on LAN
+            heading: Computers
           - type: tile
-            entity: button.wake_desktop
-            name: Wake desktop
+            entity: switch.desktop
+            name: Desktop
           - type: tile
-            entity: button.wake_nas
-            name: Wake NAS
+            entity: switch.nas
+            name: NAS
 
   - title: Camera
     path: camera

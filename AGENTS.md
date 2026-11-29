@@ -19,6 +19,7 @@ Task routing:
 - Public ingress / Cloudflare changes: [docs/EDGE_NETWORKING.md](docs/EDGE_NETWORKING.md)
 - Docker egress policy changes: [docs/EGRESS_CONTROL.md](docs/EGRESS_CONTROL.md)
 - Telemetry/OTEL changes: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
+- Home Assistant docs: [docs/home-assistant/](docs/home-assistant/README.md)
 - Custom image additions: [docs/skills/create-custom-image/SKILL.md](docs/skills/create-custom-image/SKILL.md)
 - Renovate package-rule placement: [docs/RUNNING.md#renovate-package-rule-placement](docs/RUNNING.md#renovate-package-rule-placement)
 

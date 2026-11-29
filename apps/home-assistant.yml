@@ -1,3 +1,10 @@
+# NOTE: Runs as root with a writable root filesystem and Docker's default
+# capabilities, the setup Home Assistant supports. A non-root user gets no
+# effective capabilities, even from cap_add, so DHCP discovery and Bluetooth
+# fail. The image's ssh client also needs a passwd entry, and custom
+# integration requirements install into the image's site-packages. Root
+# reads the user-owned 0600 files in /config and /ssh through DAC_OVERRIDE.
+# Bluetooth would also need cap_add NET_ADMIN and /run/dbus:/run/dbus:ro.
 services:
   home-assistant:
     image: ghcr.io/home-assistant/home-assistant:2026.11.3@sha256:24e541ddae5818bf8eb27898b9ba00d0c344a655aa5097e9e9bd4b19356be847
@@ -7,11 +14,7 @@ services:
       - maintenance
       - home-assistant
     network_mode: host
-    user: $PUID:$PGID
-    read_only: true
-    tmpfs:
-      - /run:rw,exec,nosuid,nodev,size=64m,uid=$PUID,gid=$PGID,mode=755
-      - /tmp:rw,noexec,nosuid,nodev,size=256m,uid=$PUID,gid=$PGID,mode=1777
+    stop_grace_period: 60s
     security_opt:
       - no-new-privileges:true
     pids_limit: 256
@@ -29,12 +32,20 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # NOTE: SSH key, pinned host keys and targets for the poweroff shell commands.
+      - type: bind
+        source: $REPO_PATH/secrets/home-assistant/ssh
+        target: /ssh
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
+      DESKTOP_MACHINE_IP: $DESKTOP_MACHINE_IP
+      DESKTOP_MACHINE_MAC: $DESKTOP_MACHINE_MAC
       HA_BAMBU_AMS_DEVICE_ID: $HA_BAMBU_AMS_DEVICE_ID
       HA_BAMBU_PRINTER_DEVICE_ID: $HA_BAMBU_PRINTER_DEVICE_ID
-      # Install custom integration requirements in the writable config mount.
-      UV_CONFIG_FILE: /config/deps/uv.toml
-      PYTHONPATH: /config/deps
+      NAS_MACHINE_IP: $NAS_MACHINE_IP
+      NAS_MACHINE_MAC: $NAS_MACHINE_MAC
       TZ: $TZ
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--max-time", "3", "-o", "/dev/null", "http://127.0.0.1:8123/manifest.json"]

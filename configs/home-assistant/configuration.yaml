@@ -32,6 +32,28 @@ script:
                   data:
                     version: "{{ versions[repeat.item] }}"
 
+shell_command:
+  # The shell expands the IPs from the container environment. Each target's
+  # authorized_keys entry forces poweroff for the key in /ssh.
+  poweroff_desktop: ssh -F /ssh/config "$DESKTOP_MACHINE_IP"
+  poweroff_nas: ssh -F /ssh/config "$NAS_MACHINE_IP"
+
+switch:
+  # Each switch wakes with a magic packet, shuts down over SSH and reads its
+  # state from ping.
+  - platform: wake_on_lan
+    name: Desktop
+    mac: !env_var DESKTOP_MACHINE_MAC
+    host: !env_var DESKTOP_MACHINE_IP
+    turn_off:
+      - action: shell_command.poweroff_desktop
+  - platform: wake_on_lan
+    name: NAS
+    mac: !env_var NAS_MACHINE_MAC
+    host: !env_var NAS_MACHINE_IP
+    turn_off:
+      - action: shell_command.poweroff_nas
+
 lovelace:
   dashboards:
     dashboard-main:
