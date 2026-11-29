@@ -36,5 +36,6 @@ include:
   #### MONITORING ####
   - ../apps/changedetection.yml
   - ../apps/gatus-container-health.yml
+  - ../apps/homelable.yml
   #### READING ####
   - ../apps/rsshub.yml

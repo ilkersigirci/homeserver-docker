@@ -20,5 +20,11 @@ env_vars_mapping:
     item: "Homeserver.rpi2"
   GOTIFY_LOGGIFLY_APPRISE_URL:
     item: "gotify.remoteserver"
+  HOMELABLE_CLIENT_ID:
+    item: "pocketid.ilker"
+  HOMELABLE_CLIENT_SECRET:
+    item: "pocketid.ilker"
+  HOMELABLE_SECRET_KEY:
+    item: "homelable.rpi2"
   TWITTER_AUTH_TOKEN:
     item: "twitter.com"

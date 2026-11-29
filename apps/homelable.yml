@@ -1,0 +1,102 @@
+networks:
+  homelable_backend:
+
+x-homelable-service: &homelable-service
+  restart: $RESTART_POLICY_MAINTENANCE
+  profiles:
+    - monitoring
+    - homelable
+  user: $PUID:$PGID
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  cap_add: []
+  pids_limit: 256
+  cpus: "1.0"
+  mem_limit: "1G"
+  ulimits:
+    nofile:
+      soft: 4096
+      hard: 8192
+
+services:
+  homelable-backend:
+    <<: *homelable-service
+    image: ghcr.io/pouzor/homelable-backend:3.8.0@sha256:f4f8b8061af27084c793803614e0009f3440fbbf7cc12033438868a86452d60a
+    container_name: homelable-backend
+    init: true
+    networks:
+      - homelable_backend
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,uid=$PUID,gid=$PGID,mode=1777
+    volumes:
+      - $REPO_PATH/appdata/homelable:/app/data
+    environment:
+      TZ: $TZ
+      SQLITE_PATH: /app/data/homelab.db
+      CORS_ORIGINS: '["https://homelable.$DOMAINNAME"]'
+      ## OIDC
+      SECRET_KEY: $HOMELABLE_SECRET_KEY
+      AUTH_MODE: oidc
+      OIDC_DISCOVERY_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration
+      OIDC_CLIENT_ID: $HOMELABLE_CLIENT_ID
+      OIDC_CLIENT_SECRET: $HOMELABLE_CLIENT_SECRET
+      OIDC_REDIRECT_URI: https://homelable.$DOMAINNAME/api/v1/auth/oidc/callback
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "http://127.0.0.1:8000/api/v1/health"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+
+  homelable:
+    <<: *homelable-service
+    image: ghcr.io/pouzor/homelable-frontend:3.8.0@sha256:629a18054f13b54e9c6dfbab059aca27bbf4bcc083a8366d43706d59aa5c6520
+    container_name: homelable
+    depends_on:
+      homelable-backend:
+        condition: service_healthy
+    networks:
+      - t3_proxy
+      - homelable_backend
+    expose:
+      - 80
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,uid=$PUID,gid=$PGID,mode=1777
+      - /run:rw,noexec,nosuid,nodev,size=16m,uid=$PUID,gid=$PGID,mode=755
+      - /var/cache/nginx:rw,noexec,nosuid,nodev,size=64m,uid=$PUID,gid=$PGID,mode=755
+      # The image renders BACKEND_UPSTREAM into its nginx configuration at startup.
+      - /etc/nginx/conf.d:rw,noexec,nosuid,nodev,size=1m,uid=$PUID,gid=$PGID,mode=755
+    environment:
+      TZ: $TZ
+      BACKEND_UPSTREAM: homelable-backend:8000
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1/api/v1/health"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    labels:
+      traefik.enable: "true"
+      ## HTTP Routers
+      traefik.http.routers.homelable-rtr.entrypoints: "websecure"
+      traefik.http.routers.homelable-rtr.rule: "Host(`homelable.$DOMAINNAME`)"
+      ## Middlewares
+      traefik.http.routers.homelable-rtr.middlewares: "chain-no-auth@file"
+      ## HTTP Services
+      traefik.http.routers.homelable-rtr.service: "homelable-svc"
+      traefik.http.services.homelable-svc.loadbalancer.server.port: "80"
+      ####### HOMEPAGE #######
+      homepage.group: "Monitoring"
+      homepage.name: "Homelable"
+      homepage.icon: "https://homelable.$DOMAINNAME/favicon.svg"
+      homepage.href: "https://homelable.$DOMAINNAME"
+      homepage.target: "_blank"
+      homepage.description: "Homelab diagrams and live monitoring"
+      ####### GLANCE #######
+      glance.name: "Homelable"
+      glance.icon: "https://homelable.$DOMAINNAME/favicon.svg"
+      glance.url: "https://homelable.$DOMAINNAME"
+      glance.description: "Homelab diagrams and live monitoring"

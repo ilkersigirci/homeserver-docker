@@ -16,7 +16,8 @@ snippet in `.vscode/snippets/dockercompose.json`. Work from the repository root.
     [Image Digest Pinning](../../RUNNING.md#image-digest-pinning), align profiles
     with the host's groups, and mount paths under `$REPO_PATH/`. Keep the snippet's
     hardening; explain any exception, such as a required root identity, in a
-    comment in the app file.
+    comment in the app file. Use plain `$VARIABLE` references for host environment
+    values in service fragments and overlays.
 3. Replace the snippet's `healthcheck.disable: true` with an exec-form probe, as
     in [`apps/arcane.yml`](../../../apps/arcane.yml). If `curl` is unavailable, use
     another reliable in-container check. Keep `disable: true` only when no
