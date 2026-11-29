@@ -4,13 +4,9 @@ Compose-based homelab repository for running services across multiple machines (
 
 ![Services](./resources/services.png)
 
-## How It Works
-
-- Each machine has an entry compose file in `compose/`.
-- Machine files define shared networks and `include` active service fragments from `apps/`.
-- Service fragments not currently included by any host compose file are parked in `apps-not-used/`.
-- Service fragments are grouped by compose profiles (`core`, `desktop_apps`, `maintenance`, `media`, `monitoring`, `programming`, `reading`, `others`).
-- Runtime configs live in `configs/`; persistent state lives in `appdata/` and `data/`.
+Each machine has an entry Compose file in `compose/` that includes service
+fragments from `apps/`, selected by Compose profiles. See
+[Architecture](docs/ARCHITECTURE.md) for the repository map and invariants.
 
 ## Deploy from the controller
 
@@ -29,24 +25,8 @@ just local up
 
 See the [local operations runbook](docs/RUNNING.md#local-operations-on-one-host) for prerequisites and actions.
 
-## Repository Layout
-
-- `compose/` machine-level stack entrypoints
-- `apps/` active service compose fragments referenced by host files
-- `apps-not-used/` parked service compose fragments not referenced by host files
-- `configs/` service configuration files
-- `scripts/` operational scripts and maintenance tooling
-- `Dockerfiles/` custom image definitions built by per-image custom image workflows
-- `docs/` runbooks and architecture notes
-- `appdata/`, `data/`, `logs/`, `backups/` runtime state and artifacts
-
 ## Documentation
 
-Human/operator docs:
-1. [Running The Stack](docs/RUNNING.md)
-2. [Architecture](docs/ARCHITECTURE.md)
-3. [Edge Networking and Cloudflare](docs/EDGE_NETWORKING.md)
-4. [Observability and OpenTelemetry](docs/OBSERVABILITY.md)
-5. [Database Script Reference](scripts/database/README.md)
-
-For coding agents, start at [AGENTS.md](AGENTS.md).
+Start with [Running The Stack](docs/RUNNING.md) and
+[Architecture](docs/ARCHITECTURE.md). [AGENTS.md](AGENTS.md) lists every doc by
+task, for people and coding agents.

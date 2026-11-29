@@ -4,7 +4,7 @@ tls:
   enabled: false # Traefik terminates HTTPS.
 
 auth:
-  enabled: false
+  enabled: false # Tinyauth protects the UI; every session gets default_role.
 
 proxy:
   default_role: admin

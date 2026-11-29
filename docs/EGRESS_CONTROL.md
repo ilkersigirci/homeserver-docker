@@ -1,29 +1,28 @@
 # Egress Control
 
-Controlled outbound HTTP(S) for normal Traefik-backed Docker apps.
+Controlled outbound HTTP(S) for Traefik-backed Docker apps. The proxy is parked
+in [`apps-not-used/egress-proxy.yml`](../apps-not-used/egress-proxy.yml); move it
+into `apps/` and include it in the target host before enabling it.
 
 ## Model
 
-- `app_internal`: internal backend network for routed apps; no direct egress.
-- `egress`: outbound network used by Squid.
-- `egress-proxy`: Squid on both networks, fixed at `192.168.95.10`; port `3128` stays internal.
-- `egress-proxy-test`: curl client on `app_internal` that validates proxy env and direct-egress denial.
+- `app_internal` is the backend network for routed apps and has no direct egress.
+- `egress-proxy` (Squid) joins `app_internal` and the `egress` network, and is
+  the only way out.
+- `egress-proxy-test` checks a client's proxy environment and that direct egress
+  is denied.
 
 ## App Rules
 
-- Put proxied apps on `app_internal`; set `traefik.docker.network: "app_internal"`.
-- Configure lowercase `http_proxy`, `https_proxy`, and `no_proxy`.
-- Add allowed hosts to `configs/egress-proxy/allow-domains.txt`.
-- Add explicit IP exceptions to `configs/egress-proxy/allow-ips.txt`; keep it empty otherwise.
-- Keep one shared allowlist for one trust class; use Squid auth if apps need different allowlists.
-- Squid enforces destination host, IP, and port; it cannot enforce HTTPS paths without TLS interception.
-
-## Optional Deployment
-
-- Move `apps-not-used/egress-proxy.yml` into `apps/` and include it in the target
-  host before enabling the proxy.
-- `apps-not-used/presenton.yml` routes outbound HTTP(S) through `egress-proxy`.
-- `configs/egress-proxy/allow-domains.txt` contains the host from `$AIGATEWAY_BASE_URL`.
+- Put proxied apps on `app_internal`, and set `traefik.docker.network: "app_internal"`.
+- Set lowercase `http_proxy`, `https_proxy` and `no_proxy`, as in
+  [`apps-not-used/presenton.yml`](../apps-not-used/presenton.yml).
+- Add allowed hosts to `configs/egress-proxy/allow-domains.txt`. Add IP
+  exceptions to `configs/egress-proxy/allow-ips.txt` only when needed.
+- Keep one shared allowlist per trust class; use Squid auth if apps need
+  different allowlists.
+- Squid enforces destination host, IP, and port; it cannot enforce HTTPS paths
+  without TLS interception.
 
 ## Out Of Scope
 

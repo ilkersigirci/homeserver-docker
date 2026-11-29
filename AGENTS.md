@@ -1,27 +1,38 @@
 # AGENTS
 
-Primary entrypoint for coding agents working in this repository.
-`README.md` is human/operator oriented; use this file for agent navigation.
+Primary entrypoint for coding agents working in this repository, and the
+index of every doc by task.
 
-Read in this order:
+Start with [Running The Stack](docs/RUNNING.md) and
+[Architecture](docs/ARCHITECTURE.md), then read the doc for the task:
 
-1. [Running The Stack](docs/RUNNING.md) - host selection, safe day-to-day commands, and compose usage.
-2. [Architecture](docs/ARCHITECTURE.md) - repository codemap, boundaries, and invariants.
-3. [Edge Networking and Cloudflare](docs/EDGE_NETWORKING.md) - public ingress policy and Cloudflare rules.
-4. [Egress Control](docs/EGRESS_CONTROL.md) - Docker outbound policy, proxy allowlists, and exceptions.
-5. [Observability and OpenTelemetry](docs/OBSERVABILITY.md) - OTEL topology and service onboarding.
-6. [Database Script Reference](scripts/database/README.md) - script-level examples and defaults.
+- Deployment, local operations, custom images and Renovate, including
+  [package-rule placement](docs/RUNNING.md#renovate-package-rule-placement):
+  [docs/RUNNING.md](docs/RUNNING.md)
+- Repository map, boundaries and invariants: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Public ingress and Cloudflare: [docs/EDGE_NETWORKING.md](docs/EDGE_NETWORKING.md)
+- Docker egress policy: [docs/EGRESS_CONTROL.md](docs/EGRESS_CONTROL.md)
+- Telemetry and OTEL: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
+- Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)
+- Immich: [docs/immich/](docs/immich/README.md)
+- New service fragments: [docs/skills/create-docker-service/SKILL.md](docs/skills/create-docker-service/SKILL.md)
+- Custom images: [docs/skills/create-custom-image/SKILL.md](docs/skills/create-custom-image/SKILL.md)
+- Database backups: `scripts/database/postgres-backup.sh --help`
 
-Task routing:
+Documentation rules (KISS and DRY):
 
-- Stack lifecycle and compose commands: [docs/RUNNING.md](docs/RUNNING.md)
-- Repository structure and change locations: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Public ingress / Cloudflare changes: [docs/EDGE_NETWORKING.md](docs/EDGE_NETWORKING.md)
-- Docker egress policy changes: [docs/EGRESS_CONTROL.md](docs/EGRESS_CONTROL.md)
-- Telemetry/OTEL changes: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
-- Home Assistant docs: [docs/home-assistant/](docs/home-assistant/README.md)
-- Custom image additions: [docs/skills/create-custom-image/SKILL.md](docs/skills/create-custom-image/SKILL.md)
-- Renovate package-rule placement: [docs/RUNNING.md#renovate-package-rule-placement](docs/RUNNING.md#renovate-package-rule-placement)
+- Config files, scripts and workflows are the source of truth. Docs cover only
+  what those files cannot show: why a choice was made, steps outside the
+  repository (vault fields, UI actions, target hosts), relationships between
+  files, and failure handling.
+- Do not restate values, ports, addresses, environment variables, vault
+  mappings, entity IDs, file contents or snippets that a tracked file defines.
+  Link to the file, or to one existing example of a pattern.
+- Explain a non-obvious setting in a comment next to it, not in a doc.
+- Keep service-specific docs in `docs/<service>/`. `docs/RUNNING.md` stays
+  stack-wide.
+- Describe the current state only: no history, narrative or duplicate
+  examples. Remove obsolete text when touching related docs.
 
 Validation:
 

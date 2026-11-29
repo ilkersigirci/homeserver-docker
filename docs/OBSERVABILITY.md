@@ -1,81 +1,40 @@
 # Observability and OpenTelemetry
 
-This document describes the OpenTelemetry pattern used in this repository.
-
-## Intent
-
-- Use a local agent per host for telemetry collection.
-- Keep service instrumentation consistent across stacks.
-- Forward telemetry to central backends.
-
 ## Topology
 
-- Run `apps/grafana-lgtm.yml` on the coding machine (`compose/coding.yml`).
-- Grafana is available at `https://grafana.coding.ilkerflix.com`.
-- Run `apps/otel-collector-agent.yml` on every machine.
-- Instrumented services send OTLP to the local `otel-collector-agent`.
-- On coding, set `OTEL_COLLECTOR_GATEWAY_ENDPOINT=grafana-lgtm:4317` and
+- `grafana-lgtm` runs on `coding`, and every machine runs `otel-collector-agent`.
+- Instrumented services send OTLP to their host's agent, which forwards it to the
+  LGTM gateway.
+- Set the gateway in the vault: on `coding`,
+  `OTEL_COLLECTOR_GATEWAY_ENDPOINT=grafana-lgtm:4317` and
   `OTEL_COLLECTOR_GATEWAY_INSECURE=true`. Other hosts use
   `OTEL_COLLECTOR_GATEWAY_ENDPOINT=grafana-rpc.coding.ilkerflix.com:443` and
   `OTEL_COLLECTOR_GATEWAY_INSECURE=false`.
 
 ## LGTM Retention
 
-- Metrics, logs, traces, and profiles all have a 30-day retention policy.
-- Prometheus and Loki retention periods are set in `apps/grafana-lgtm.yml`;
-  Tempo retention is set in `configs/grafana-lgtm/tempo/default.yaml`, and Pyroscope
-  retention for both v1 and v2 storage is set in
-  `configs/grafana-lgtm/pyroscope/default.yaml`.
-- Loki requires `compactor.retention_enabled` and
-  `compactor.delete_request_store: filesystem` to delete expired logs. Preserve
-  `/data/loki/compactor`, which holds pending deletion markers.
+- Metrics, logs, traces, and profiles all keep 30 days. Prometheus and Loki
+  retention is set in `apps/grafana-lgtm.yml`, and Tempo and Pyroscope retention
+  in their files under `configs/grafana-lgtm/`.
+- Preserve `/data/loki/compactor`, which holds pending deletion markers.
 - Cleanup is asynchronous: Prometheus removes expired whole blocks, and Loki
   deletes marked chunks after its default two-hour delay.
 
 ## LGTM Readiness
 
-The container healthcheck covers Grafana, Loki, Tempo, Pyroscope, Prometheus, and
-the collector. A failure in any backend makes the whole container unhealthy.
-Check individual endpoints from `apps/grafana-lgtm.yml` with `docker exec` to
-identify the failing backend.
+The container healthcheck covers every backend, so a failure in any one makes
+the whole container unhealthy. To find the failing backend, run the individual
+checks from `apps/grafana-lgtm.yml` with `docker exec`.
 
 Preserve `/data/pyroscope/metastore` and its WAL and snapshots across restarts;
 Pyroscope replays the existing state without resetting profile storage.
 
-## Standard OTLP Environment
-
-Use this in telemetry-enabled services:
-
-```env
-OTEL_EXPORTER_OTLP_PROTOCOL=grpc
-OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector-agent:4317
-OTEL_EXPORTER_OTLP_INSECURE=true
-```
-
-Services outside `t3_proxy` use `http://<host LOCAL_STATIC_IP>:4317` (or `:4318` for HTTP).
-
-## Immich Metrics
-
-On `nas`, the collector scrapes the Immich API at `immich-server:8081`.
-On `titan`, it scrapes the background worker at `immich-worker:8082`.
-Both use `configs/otel-collector/immich-metrics.yaml` at a 30-second interval.
-The `immich_worker` label identifies the worker role. Application metrics are
-enabled with `IMMICH_TELEMETRY_INCLUDE=api,job,repo`; trace export is disabled.
-
-## Host Metrics Responsibility
-
-The per-host collector agent is expected to export host metrics including:
-
-- `cpu`
-- `memory`
-- `disk`
-- `filesystem`
-- `network`
-
 ## Service Onboarding Checklist
 
-- Add OTLP environment variables to the service.
+- Copy the OTLP environment from an instrumented service such as
+  [`apps/litellm.yml`](../apps/litellm.yml). Services outside `t3_proxy` use
+  `http://<host LOCAL_STATIC_IP>:4317`, or `:4318` for HTTP.
 - Ensure `otel-collector-agent` is included on that host.
 - Traefik tracing is opt-in. If the service's requests join application traces,
   set `traefik.http.routers.<router>.observability.tracing: "true"`.
-- Verify telemetry appears in the configured backend dashboards/logs/traces.
+- Verify telemetry appears in the configured backend dashboards, logs or traces.
