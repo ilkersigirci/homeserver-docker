@@ -17,30 +17,6 @@ views:
             name: LED strip
             features:
               - type: light-brightness
-          - type: heading
-            heading: Air purifier
-          - type: tile
-            entity: fan.air_purifier
-            name: Air purifier
-            features:
-              - type: fan-speed
-          - type: entities
-            show_header_toggle: false
-            entities:
-              - entity: number.air_purifier_favorite_level
-                name: Favorite level
-              - entity: select.air_purifier_aqi_interval
-                name: Air quality update interval
-              - entity: select.air_purifier_display_brightness
-                name: Display brightness
-              - entity: switch.air_purifier_child_lock
-                name: Child lock
-              - entity: switch.air_purifier_buzzer
-                name: Buzzer
-              - entity: button.air_purifier_reset_filter
-                name: Reset filter life
-              - entity: button.air_purifier_toggle
-                name: Toggle power
       - type: grid
         cards:
           - type: heading
@@ -155,6 +131,42 @@ views:
             camera_view: live
             show_name: false
             show_state: false
+
+  - title: Air purifier
+    path: air-purifier
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Air purifier
+          - type: tile
+            entity: fan.air_purifier
+            name: Air purifier
+            features:
+              - type: fan-speed
+      - type: grid
+        cards:
+          - type: heading
+            heading: Purifier settings
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: number.air_purifier_favorite_level
+                name: Favorite level
+              - entity: select.air_purifier_aqi_interval
+                name: Air quality update interval
+              - entity: select.air_purifier_display_brightness
+                name: Display brightness
+              - entity: switch.air_purifier_child_lock
+                name: Child lock
+              - entity: switch.air_purifier_buzzer
+                name: Buzzer
+              - entity: button.air_purifier_reset_filter
+                name: Reset filter life
+              - entity: button.air_purifier_toggle
+                name: Toggle power
 
   - title: All entities
     path: overview
