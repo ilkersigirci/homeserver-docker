@@ -14,7 +14,6 @@ views:
               - type: light-brightness
           - type: tile
             entity: light.led_strip_1
-            name: LED strip
             features:
               - type: light-brightness
       - type: grid
@@ -23,19 +22,16 @@ views:
             heading: Power
           - type: tile
             entity: switch.kitchen_smart_plug
-            name: Kitchen plug
           - type: tile
             entity: sensor.kitchen_smart_plug_current_consumption
             name: Kitchen power
           - type: tile
             entity: switch.bedroom_smart_plug
-            name: Bedroom plug
           - type: tile
             entity: sensor.bedroom_smart_plug_current_consumption
             name: Bedroom power
           - type: tile
             entity: switch.homeserver_smart_plug
-            name: Server plug
             icon_tap_action:
               action: more-info
           - type: tile
@@ -43,7 +39,6 @@ views:
             name: Server power
           - type: tile
             entity: switch.printer_smart_plug
-            name: Printer plug
             icon_tap_action:
               action: more-info
           - type: tile
@@ -165,9 +160,3 @@ views:
                 name: Reset filter life
               - entity: button.air_purifier_toggle
                 name: Toggle power
-
-  - title: All entities
-    path: overview
-    icon: mdi:view-dashboard
-    strategy:
-      type: original-states

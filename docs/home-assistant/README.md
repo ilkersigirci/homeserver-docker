@@ -13,6 +13,10 @@ Reference entities by readable IDs such as `switch.nas`, set in
 replacement the same IDs. Keep unique IDs, MAC addresses and serials out of
 tracked YAML; they belong in HA's registry or the vault.
 
+Name devices in HA, such as `Printer` or `Kitchen plug`. HA shows each entity as
+its device name followed by the entity name, so most cards need no `name:`. Set
+`name:` in a dashboard only for different wording.
+
 ## Marketplace projects
 
 Install custom integrations and cards from **Settings → Marketplace**. For a
