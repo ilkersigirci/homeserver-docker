@@ -111,7 +111,15 @@ services:
     container_name: forgejo-runner
     restart: $RESTART_POLICY_PROGRAMMING
     # command: '/bin/sh -c "while : ; do sleep 1 ; done ;"'
-    command: '/bin/sh -c "sleep 5; forgejo-runner daemon --config /config.yml"'
+    # NOTE: Wait until Traefik routes Forgejo. Docker starts every container at boot without
+    # depends_on, and an HTTP/2 connection opened before the forgejo router exists keeps the
+    # default TLS options, so Traefik's SNI check answers every poll on it with 421 for good.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        until wget -q --spider https://git.$DOMAINNAME/api/healthz; do sleep 5; done
+        exec forgejo-runner daemon --config /config.yml
     depends_on:
       forgejo-dind:
         condition: service_healthy
