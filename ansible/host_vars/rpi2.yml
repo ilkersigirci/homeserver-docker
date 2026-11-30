@@ -25,6 +25,6 @@ env_vars_mapping:
   HOMELABLE_CLIENT_SECRET:
     item: "pocketid.ilker"
   HOMELABLE_SECRET_KEY:
-    item: "homelable.rpi2"
+    item: "Homeserver.rpi2"
   TWITTER_AUTH_TOKEN:
     item: "twitter.com"
