@@ -1,6 +1,6 @@
 services:
   cloudbeaver:
-    image: dbeaver/cloudbeaver:26.2.2@sha256:7298c59289e9519d8913083c85f3ceb475aa12db0f58e87b6491445a9b298d2c
+    image: dbeaver/cloudbeaver:26.3.0@sha256:a5a7db2e9c0b7c657a148d97af1db8391f741124759278d8602f8ba4f4b636a0
     container_name: cloudbeaver
     restart: $RESTART_POLICY_PROGRAMMING
     profiles:
