@@ -1,5 +1,5 @@
-ARG IMAGE_VERSION=1.13.2
-FROM langflowai/langflow-backend:${IMAGE_VERSION}@sha256:bd2cfea24e281a105a196aaadc5b0f999f58a9ad6f67b850def31872c466da11
+ARG IMAGE_VERSION=1.13.5
+FROM langflowai/langflow-backend:${IMAGE_VERSION}@sha256:e7b5c701068ac3c0018a1f29b69d579b1c6a0ff3b1fcd79499a7bd26bc54a658
 
 USER 0
 
