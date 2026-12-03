@@ -341,7 +341,7 @@ unix_socket_permission: "0770"
 
 # OpenID Connect
 oidc:
-  # Block startup until the identity provider is available and healthy.
+  # Pocket ID is reached over this tailnet. Let existing nodes reconnect during an issuer outage.
   only_start_if_oidc_is_available: false
 
   # OpenID Connect Issuer URL from the identity provider

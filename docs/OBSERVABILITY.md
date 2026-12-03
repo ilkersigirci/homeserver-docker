@@ -2,14 +2,17 @@
 
 ## Topology
 
-- `grafana-lgtm` runs on `coding`, and every machine runs `otel-collector-agent`.
-- Instrumented services send OTLP to their host's agent, which forwards it to the
-  LGTM gateway.
-- Set the gateway in the vault: on `coding`,
-  `OTEL_COLLECTOR_GATEWAY_ENDPOINT=grafana-lgtm:4317` and
-  `OTEL_COLLECTOR_GATEWAY_INSECURE=true`. Other hosts use
-  `OTEL_COLLECTOR_GATEWAY_ENDPOINT=grafana-rpc.coding.ilkerflix.com:443` and
-  `OTEL_COLLECTOR_GATEWAY_INSECURE=false`.
+Each machine sends telemetry to its own agent. All agents forward to Grafana
+LGTM on `coding`. Set the gateway in the vault. On `coding`, use the LGTM
+service's internal gRPC endpoint. On other hosts, use the TLS gRPC route on
+`coding`. [LGTM service and routes](../apps/grafana-lgtm.yml)
+
+Traefik and LiteLLM wait for their local collector at Compose startup. Its
+healthcheck validates the local configuration, so a gateway outage does not
+block startup. The agent queues accepted telemetry on disk. A prolonged outage
+can lose data if the queue fills or retries expire.
+[Collector service](../apps/otel-collector-agent.yml) and
+[export settings](../configs/otel-collector/otelcol-agent-config.yaml)
 
 ## LGTM Retention
 
@@ -31,10 +34,9 @@ Pyroscope replays the existing state without resetting profile storage.
 
 ## Service Onboarding Checklist
 
-- Copy the OTLP environment from an instrumented service such as
-  [`apps/litellm.yml`](../apps/litellm.yml). Services outside `t3_proxy` use
-  `http://<host LOCAL_STATIC_IP>:4317`, or `:4318` for HTTP.
-- Ensure `otel-collector-agent` is included on that host.
-- Traefik tracing is opt-in. If the service's requests join application traces,
-  set `traefik.http.routers.<router>.observability.tracing: "true"`.
+- Host processes and containers using host networking send OTLP over IPv4
+  loopback. Containers on the agent's Docker network use its service name.
+  [Agent network and port bindings](../apps/otel-collector-agent.yml)
+- Copy the OTLP client settings and, if the service joins request traces, the
+  Traefik router's opt-in tracing label. [LiteLLM example](../apps/litellm.yml)
 - Verify telemetry appears in the configured backend dashboards, logs or traces.

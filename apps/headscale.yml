@@ -1,14 +1,10 @@
 services:
   # Configuration file: https://github.com/tale/headplane/blob/main/config.example.yamls
-  # NOTE: docker exec headscale headscale apikeys create --expiration 360d
   headscale:
     image: ghcr.io/juanfont/headscale:v0.29.8@sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0
     container_name: headscale
     command: serve
     restart: $RESTART_POLICY_CORE
-    depends_on:
-      traefik:
-        condition: service_healthy
     profiles:
       - core
     networks:
@@ -82,6 +78,9 @@ services:
     depends_on:
       headscale:
         condition: service_healthy
+      # Headplane checks its Docker integration once at startup.
+      docker-socket-proxy-write:
+        condition: service_healthy
     profiles:
       - core
     networks:
@@ -109,27 +108,23 @@ services:
         soft: 4096
         hard: 8192
     volumes:
-      - $REPO_PATH/configs/headplane/config.example.yml:/etc/headplane/config.yaml:ro
       - $REPO_PATH/data/headplane:/var/lib/headplane
-      ## Headscale related
       - $REPO_PATH/configs/headscale/config.yaml:/etc/headscale/config.yaml:ro
-      - $REPO_PATH/data/headscale:/var/lib/headscale:ro
-      # If using dns.extra_records in Headscale (recommended), this should
-      # match the headscale.dns_records_path in your config.yaml
-      # - $REPO_PATH/configs/headscale/dns_records.json:/etc/headscale/dns_records.json
     environment:
       ## SERVER
-      HEADPLANE_SERVER__HOST: 0.0.0.0
-      HEADPLANE_SERVER__PORT: 3000
       HEADPLANE_SERVER__BASE_URL: https://headscale.$DOMAINNAME
       HEADPLANE_SERVER__COOKIE_SECRET: $HEADPLANE_COOKIE_SECRET
       ## HEADSCALE
-      HEADPLANE_HEADSCALE__URL: https://headscale.$DOMAINNAME
+      HEADPLANE_HEADSCALE__URL: http://headscale:8080
       HEADPLANE_HEADSCALE__PUBLIC_URL: https://headscale.$DOMAINNAME
+      HEADPLANE_HEADSCALE__CONFIG_PATH: /etc/headscale/config.yaml
+      # NOTE: Create with `docker exec headscale headscale apikeys create --expiration 360d`
       HEADPLANE_HEADSCALE__API_KEY: $HEADSCALE_API_KEY
       ## INTEGRATION
       HEADPLANE_INTEGRATION__AGENT__ENABLED: true
       HEADPLANE_INTEGRATION__AGENT__HOST_NAME: $HEADPLANE_AGENT_HOST_NAME
+      # Let Docker select the outgoing interface for the agent on its two networks.
+      HEADPLANE_INTEGRATION__AGENT__TAILSCALE_NETNS: false
       HEADPLANE_INTEGRATION__DOCKER__ENABLED: true
       HEADPLANE_INTEGRATION__DOCKER__SOCKET: tcp://docker-socket-proxy-write:2375
       ## OIDC
@@ -172,6 +167,33 @@ services:
       glance.icon: "sh:headplane"
       glance.url: "https://headscale.$DOMAINNAME/admin"
       glance.description: "A feature-complete Web UI for Headscale"
+
+  # Headscale reaches Pocket ID on rpi0 over the tailnet it manages. If discovery
+  # fails at startup, Headscale stays in CLI registration mode until restarted.
+  # Restart only when discovery succeeds and Headscale is still in CLI fallback.
+  headscale-oidc-recovery:
+    image: node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+    command: ["node", "/recover-oidc.mjs", "headscale", https://pocketid.$BASE_DOMAINNAME]
+    restart: $RESTART_POLICY_CORE
+    profiles: [core]
+    depends_on:
+      headscale:
+        condition: service_healthy
+      docker-socket-proxy-write:
+        condition: service_healthy
+    networks: [t3_proxy, socket_proxy_write]
+    user: $PUID:$PGID
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+    cpus: "0.25"
+    mem_limit: 128M
+    volumes:
+      - $REPO_PATH/scripts/headscale/recover-oidc.mjs:/recover-oidc.mjs:ro
+    healthcheck:
+      disable: true # The polling worker has no readiness endpoint.
 
   # NOTE: When changing ACL in admin ui, restart the headscale container to make it take effect.
   headscale-admin:

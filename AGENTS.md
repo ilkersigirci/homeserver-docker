@@ -13,6 +13,7 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Public ingress and Cloudflare: [docs/EDGE_NETWORKING.md](docs/EDGE_NETWORKING.md)
 - Docker egress policy: [docs/EGRESS_CONTROL.md](docs/EGRESS_CONTROL.md)
 - Telemetry and OTEL: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
+- Headscale startup and OIDC recovery: [apps/headscale.yml](apps/headscale.yml)
 - Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)
 - Immich: [docs/immich/](docs/immich/README.md)
 - New service fragments: [docs/skills/create-docker-service/SKILL.md](docs/skills/create-docker-service/SKILL.md)
