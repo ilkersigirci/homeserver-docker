@@ -11,9 +11,11 @@ Enterprise source tree.
   auth, SSO, and [other license-gated features](#unlocked-features), copies
   token users' email and name onto their Internal User, and
   passes the files backend's [own fields](#file-extensions) through the
-  Files API and tells it [who is calling](#file-ownership);
-  [`src/`](src/) ships the `access_token.py` claim validator that
-  [authentication](ARCHITECTURE.md) configures.
+  Files API and tells it [who is calling](#file-ownership).
+- [`src/`](src/) ships two plugins beside the configuration: the
+  `access_token.py` claim validator that [authentication](ARCHITECTURE.md)
+  configures, and the `caller_identity.py` callback that tells a model
+  deployment [which user is calling](#caller-identity).
 - [`patches/temporary/`](patches/temporary/) holds
   [temporary upstream workarounds](#temporary-upstream-workarounds).
 - [`tests/`](tests/) holds the `verify_*.py` and Admin UI
@@ -91,8 +93,7 @@ file = client.files.create(
     extra_body={"language": "tr", "parse_method": "ocr", "metadata": {"source": "archive"}},
 )
 file.model_extra  # e.g. {"metadata": {...}}, if the backend returns it
-content = client.files.content(file.id, extra_query={"language": "tr"})
-original = client.files.content(file.id, extra_query={"raw": "true"})
+markdown = client.files.content(file.id, extra_query={"format": "markdown"})
 ```
 
 The backend receives the SDK's encoding: `metadata[source]=archive` for an
@@ -154,6 +155,49 @@ The patch needs two [temporary workarounds](#temporary-upstream-workarounds):
 operation as a user key, a service-account key, and a key with neither, while
 the caller sends forged headers. The user and service-account keys have
 non-ASCII aliases, and the backend must receive exactly the three headers.
+
+## Caller identity
+
+LiteLLM passes a client's `safety_identifier` and `user` fields to the
+provider as sent, so a backend cannot believe them.
+[`caller_identity.py`](src/caller_identity.py) makes them true for the
+deployments that ask, with no source patch: it is a LiteLLM
+[callback](https://docs.litellm.ai/docs/proxy/call_hooks). Enable it in the
+configuration:
+
+```yaml
+litellm_settings:
+  callbacks: caller_identity.stamp
+```
+
+A deployment whose `model_info` sets `caller_identity: true` then receives the
+authenticated caller's user id as `safety_identifier`, OpenAI's end-user field,
+on Responses and Chat Completions requests:
+
+```yaml
+- model_name: agent
+  litellm_params:
+    model: openai/agent
+    api_base: http://agent:8000/v1
+    api_key: os.environ/AGENT_API_KEY
+  model_info:
+    caller_identity: true
+```
+
+- The id is the key's or the access token's `user_id`, the one
+  [file ownership](#file-ownership) sends the files backend. A client's own
+  `safety_identifier` and `user` are dropped, and nothing in the request body
+  or headers can set the id.
+- A caller without a user id, such as a service account, is sent with neither
+  field: the backend sees no user.
+- The backend may believe the field only because this proxy alone holds its
+  `api_key`. Such a backend can act for the user it is told of, for example as
+  a [Files API administrator](ARCHITECTURE.md#files-api-ownership).
+- Other deployments are unchanged.
+
+[`verify_caller_identity.py`](tests/verify_caller_identity.py) calls the real
+Responses and Chat Completions routes as a user key and a service-account key
+that both send forged values, and checks what the provider receives.
 
 ## Images
 

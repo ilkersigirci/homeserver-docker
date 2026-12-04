@@ -92,7 +92,7 @@ COPY --from=builder /opt/prisma /opt/prisma
 COPY --from=pgbouncer-build /usr/local/bin/pgbouncer /usr/local/bin/pgbouncer
 COPY --from=source /app/LICENSE /app/LICENSE.litellm
 COPY LICENSE.patches /app/LICENSE.patches
-COPY src/access_token.py /app/litellm-config/access_token.py
+COPY src/ /app/litellm-config/
 COPY tests/ /tmp/litellm-checks/
 RUN chmod -R a+rX /opt/prisma \
     && test -x /opt/prisma/binaries/node_modules/.bin/prisma \

@@ -163,6 +163,10 @@ independent.
   with LiteLLM's `x-litellm-end-user-id` header; LiteLLM records that end user
   natively and can budget it through `/customer/new`, but per-user model
   policy does not apply.
+- A model backend that acts for the user is told who is calling by LiteLLM
+  ([caller identity](README.md#caller-identity)), whether the caller used an
+  access token or a key. It never receives the caller's credential, and keeps
+  using its own key.
 - Caller `x-` headers reach `langflow/*` deployments only, carrying Open
   WebUI's [Langflow session header](../LangflowBackend/README.md#open-webui).
   Langflow's Responses endpoint ignores its variable-override headers.
@@ -177,17 +181,24 @@ caller may do.
 | --- | --- | --- |
 | User | the key's `user_id` | Own files. The key's team does not matter. |
 | Service account | the key's `team_id` and `metadata.service_account_id` | Own files. |
-| Administrator | the service account set in `FILES_ADMIN_SERVICE_ACCOUNT_ID` and `FILES_ADMIN_TEAM_ID` | Every file. Its uploads stay its own. |
+| Administrator | a service account listed in `FILES_ADMINS` with its team | Every file. Its uploads stay its own. |
+| Administrator, for a user | an administrator sending `on_behalf_of=<user id>` | That user's files, as that user. |
 | Model server | `FILES_MODEL_TOKEN`, sent directly to Files API | Read any file by ID. No listing, upload, or delete. |
 
 - LiteLLM sends nothing else, so nothing else selects the owner: not a key
   alias, a key hash, an email, the request's `user` field, or end-user tracking.
 - A key with neither a `user_id` nor a service-account id is rejected. So is
   key metadata over 16 KiB.
-- A LiteLLM `proxy_admin` gets no extra access. Set both administrator
-  variables, or leave both empty to have no administrator.
+- A LiteLLM `proxy_admin` gets no extra access. Leave `FILES_ADMINS` empty to
+  have no administrator.
 - Regenerating a key keeps its owner.
 - Open WebUI's cross-owner re-indexing must use the administrator's key.
+- A model backend that works with its user's files is an administrator. It
+  calls LiteLLM's Files routes with its own key and names the user LiteLLM
+  told it of ([caller identity](README.md#caller-identity)) in the
+  `on_behalf_of` query parameter, which reaches Files API like any other
+  [file extension](README.md#file-extensions). `on_behalf_of` from any other
+  caller is refused.
 - The model server can read any file, so the application must check that a
   caller may use a file ID before passing it on.
 - `FILES_GATEWAY_TOKEN` lets its holder claim any owner. Never give it to
