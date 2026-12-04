@@ -1,6 +1,6 @@
 services:
   grafana-lgtm:
-    image: grafana/otel-lgtm:0.40.0@sha256:72e05804790e6e0d8c0b70a6d5ff1f721ef7b203463374631e99aa3429bd0cf6
+    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
     container_name: grafana-lgtm
     restart: $RESTART_POLICY_MAINTENANCE
     stop_grace_period: 90s
