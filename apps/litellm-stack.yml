@@ -146,7 +146,7 @@ services:
   # patches add no migrations, so this is the upstream image.
   litellm-migrate:
     <<: *litellm-service
-    image: ghcr.io/berriai/litellm-migrations:v1.110.0@sha256:a76d6c1c672db7156b98a00f10a3df69541a7f14710bc6ac03e44c6c77a6889c
+    image: ghcr.io/berriai/litellm-migrations:1.110.4@sha256:06e5a974d014fb80199a60bb29d7f33cf134e6d50b77709fd65f4a2b66d7dbae
     container_name: litellm-migrate
     restart: "no"
     depends_on:
