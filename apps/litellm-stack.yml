@@ -163,7 +163,7 @@ services:
   # LLM API (data plane): inference, models, files, responses, realtime.
   litellm-gateway:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm-gateway:1.110.0@sha256:cec25168b37af2ed65920a3bcfafc84bbc381b2ff07a8a8a780d530037f91ef1
+    image: ghcr.io/ilkersigirci/homeserver-litellm-gateway:1.110.0@sha256:366a9daa0de8728b51cdf8991c57ee6b67d712f4e38d09b63151bb9d39f9485a
     # container_name: litellm-gateway # NOTE: Omit container_name so Compose can run multiple gateway replicas.
     deploy:
       replicas: 1
@@ -226,7 +226,7 @@ services:
   # models, spend, SSO, SCIM, and MCP.
   litellm-backend:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm-backend:1.110.0@sha256:016477a5667eb2232aee04901cce8ab497ce9bf1c9760bda98fd1a4d029fba9d
+    image: ghcr.io/ilkersigirci/homeserver-litellm-backend:1.110.0@sha256:c68f8790eb6043bf0da35759e55e375b766ccb203a3c68e57558c7a6c38f2028
     # container_name: litellm-backend # NOTE: Omit container_name so Compose can run multiple backend replicas.
     deploy:
       replicas: 1
@@ -292,7 +292,7 @@ services:
   # Admin UI: the dashboard's static export served by nginx.
   litellm-ui:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm-ui:1.110.0@sha256:257b991a0a373534c3db68a40db8d652827dca284ec50097efbe876d03eb600a
+    image: ghcr.io/ilkersigirci/homeserver-litellm-ui:1.110.0@sha256:f098384663227f75d7c6ddfba126653b35ea28c15051bf0444a9bc379b1af255
     networks:
       - t3_proxy
     expose:

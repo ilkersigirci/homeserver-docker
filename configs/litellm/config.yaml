@@ -23,6 +23,8 @@ general_settings:
   disable_env_credential_login: true
 
 litellm_settings:
+  # Sends caller_identity deployments the authenticated caller's user id as safety_identifier.
+  callbacks: caller_identity.stamp
   # A first OIDC request or UI SSO login creates a user with a zero budget.
   # Empty user models allow all models; set a list in the UI to restrict access.
   default_internal_user_params:
