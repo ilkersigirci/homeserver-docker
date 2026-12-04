@@ -1,10 +1,17 @@
-server:
+http:
   port: 80
-  database: "/home/filebrowser/data/database.db"
+  externalUrl: "https://share.${DOMAINNAME}" # Used by share links if set. This is the base domain that share links will use
+  internalUrl: "http://filebrowser" # Euro Office fetches documents and posts save callbacks on the Docker network.
+  disableWebDAV: true
+  trustProxyHeaders: true
+  trustedProxies:
+    - "192.168.90.254" # Traefik on t3_proxy
+
+server:
+  database:
+    path: "/home/filebrowser/data/database.sqlite"
   cacheDir: "/home/filebrowser/data/tmp" # using the data volume so it can persist across restarts
   cacheDirCleanup: false
-  externalUrl: "https://share.ilkerflix.com" # Used by share links if set. This is the base domain that share links will use
-  disableWebDAV: true
   disableUpdateCheck: true
   disablePreviews: false
   disablePreviewResize: false
@@ -32,6 +39,12 @@ server:
       config:
         defaultEnabled: true
         # denyByDefault: true  # Deny all unless explicitly allowed
+        # defaultPermissions:
+        #   view: true
+        #   modify: false
+        #   delete: false
+        #   create: false
+        #   download: true
     # - path: "/path/to/source2" # not default enabled!
     #   name: "Secured Files"
     # - path: "/shared/common"
@@ -61,7 +74,7 @@ auth:
       enabled: true
       clientId: "xxx" # Use environment variable
       clientSecret: "xxx" # Use environment variable
-      issuerUrl: "https://pocketid.ilkerflix.com"
+      issuerUrl: "https://pocketid.${BASE_DOMAINNAME}"
       scopes: "openid email profile groups"
       userIdentifier: "preferred_username"
       adminGroup: "admin"
@@ -77,11 +90,11 @@ frontend:
   externalLinks:
     - text: "Blog Text"
       title: "Blog Title"
-      url: "https://blog.ilkerflix.com"
+      url: "https://blog.${BASE_DOMAINNAME}"
 
 integrations:
   office:
-    url: "https://office.ilkerflix.com" # Accessible from browser
+    url: "https://office.${DOMAINNAME}" # Accessible from browser
     internalUrl: "http://euro-office-documentserver" # optional this should be a local network address that FileBrowser can access.
     secret: "xxx" # Use environment variable
     viewOnly: false
@@ -95,13 +108,11 @@ userDefaults:
   #   office: true
   #   popup: true
   #   folder: true
-  # permissions:
-  #   api: false
-  #   admin: false
-  #   modify: false
-  #   share: false
-  #   realtime: false
-  #   delete: false
-  #   create: false
-  #   download: true
-  disableOnlyOfficeExt: ".md .txt .pdf .html .xml"
+  # account:
+  #   permissions:
+  #     api: false
+  #     admin: false
+  #     share: false
+  #     realtime: false
+  fileViewer:
+    disableOnlyOfficeExt: ".md .txt .pdf .html .xml"
