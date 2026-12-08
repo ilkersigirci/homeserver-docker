@@ -24,11 +24,10 @@ CONTENT_EXTRACTION_ENGINE=openai_files sends processed uploads with an
 OPENAI_FILES_API_FILE_EXTENSIONS extension to the Files API, as upstream's
 MINERU_FILE_EXTENSIONS does for its mineru engine; other files keep the
 built-in loaders. Loader.aload uploads the processing's local copy, waits
-with the OpenAI SDK's wait_for_processing, and reads files-api's extracted
-content JSON from GET /files/{file_id}/content by its type: a text file's text,
-a spreadsheet's row chunks, or, untyped, a parsed document's markdown results.
-Another type fails the processing until this patch reads it. Loader.load then
-returns that text through _get_loader, post-processed as for every engine.
+with the OpenAI SDK's wait_for_processing, and reads the markdown files-api's
+parser wrote from GET /files/{file_id}/content?format=markdown; any other
+content type fails the processing. Loader.load then returns that text through
+_get_loader, post-processed as for every engine.
 
 Both need OPENAI_FILES_API_BASE_URL. A pattern without it turns file IDs off
 with an error at startup, as an invalid pattern does; the engine, which can

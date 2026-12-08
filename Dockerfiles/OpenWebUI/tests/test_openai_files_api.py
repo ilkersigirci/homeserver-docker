@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
+from open_webui.models.users import UserModel
 from open_webui.retrieval.loaders.main import Loader
 from open_webui.routers import openai, retrieval
 from open_webui.utils import middleware, openai_files
@@ -22,8 +23,8 @@ GATEWAY = "https://gateway.example/v1"
 USER = SimpleNamespace(id="user-id", role="user", name="User", email="user@example.com")
 TOKEN = {"access_token": "user-token"}
 MARKDOWN = "# Rapor\n\nÇıkarılan metin."
-# The builtin tools offered for a chat's own files; display_file also serves knowledge bases.
-CHAT_FILE_TOOLS = {"list_chat_files", "query_chat_files", "grep_chat_files", "view_file"}
+# The builtin tools offered only for a chat's own files; view_file and display_file also serve knowledge bases.
+CHAT_FILE_TOOLS = {"list_chat_files", "query_chat_files", "grep_chat_files"}
 
 
 class FakeFilesApi:
@@ -420,9 +421,12 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
             patch.object(middleware, "generate_queries", AsyncMock(side_effect=Exception("no task model"))),
             patch.object(middleware, "get_sources_from_items", get_sources_from_items),
             patch.object(middleware, "get_builtin_tools", record_builtin_tools),
-            patch.object(builtin_tools, "has_permission", AsyncMock(return_value=True)),
+            # The permission the chat file tools need.
+            patch.object(builtin_tools, "get_permissions", AsyncMock(return_value={"chat": {"file_upload": True}})),
         ):
-            form_data, metadata, _, _ = await middleware.process_chat_payload(request, form_data, USER, metadata, model)
+            # The builtin tools read the user from a UserModel's dump.
+            user = UserModel(**vars(USER), last_active_at=0, updated_at=0, created_at=0)
+            form_data, metadata, _, _ = await middleware.process_chat_payload(request, form_data, user, metadata, model)
 
         content = form_data["messages"][-1]["content"]
         seen["text"] = " ".join(part.get("text", "") for part in content) if isinstance(content, list) else content

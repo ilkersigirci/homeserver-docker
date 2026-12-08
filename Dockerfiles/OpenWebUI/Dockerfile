@@ -1,5 +1,5 @@
-ARG IMAGE_VERSION=v0.13.4-slim
-FROM ghcr.io/open-webui/open-webui:${IMAGE_VERSION}@sha256:0c4439e78c24c85e3e7a41936771d3b02f0df38daf28a086cd83ca74804f7676
+ARG IMAGE_VERSION=v0.14.0-slim
+FROM ghcr.io/open-webui/open-webui:${IMAGE_VERSION}@sha256:a1f53f3eef2c36ea9881940691eeed6a99fea48288485b78a8d3eba860814a1e
 
 RUN --mount=type=bind,source=patches,target=/tmp/open-webui-patches \
     set -eux; \

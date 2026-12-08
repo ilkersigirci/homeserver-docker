@@ -59,9 +59,12 @@ class ResponsesModelIdsTest(unittest.IsolatedAsyncioTestCase):
 
         url, body, result = await chat(config, "langflow/flow")
         self.assertEqual(url, f"{GATEWAY}/responses")
-        self.assertEqual(body["instructions"], "Be brief.")
         self.assertEqual(
-            body["input"], [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Hello"}]}]
+            body["input"],
+            [
+                {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "Be brief."}]},
+                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Hello"}]},
+            ],
         )
         self.assertNotIn("messages", body)
         self.assertEqual(result["choices"][0]["message"]["content"], "Hi")

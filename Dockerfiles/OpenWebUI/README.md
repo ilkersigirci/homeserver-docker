@@ -53,15 +53,16 @@ patch changes, and its removal check.
   still apply to chat only.
 - [`image-connections-env.patch`](patches/image-connections-env.patch):
   `IMAGE_CONNECTIONS` holds a JSON array of the image connections that image
-  generation and editing run on, in the shape the Admin Settings **Images**
-  page saves through `POST /api/v1/images/config/update`. Unless persistent
-  config already stores image connections, startup loads it in place of the
-  legacy single-engine image settings, which it then ignores, so a connection
-  can use any upstream auth type, such as `system_oauth`, and keep a stable
-  `id` for its `{id}:{model}` model references. An invalid value, such as bad
-  JSON, an invalid connection, or a repeated `id`, stops startup rather than
-  falling back to the legacy defaults, which send `OPENAI_API_KEY`. A
-  connection without `access_grants` is admin-only, as upstream treats it.
+  generation and editing run on, in the shape the Admin Settings **Images &
+  Videos** page saves through `POST /api/v1/images/config/update`. Unless
+  persistent config already stores image connections, startup loads it in
+  place of the legacy single-engine image settings, which it then ignores, so
+  a connection can use any upstream auth type, such as `system_oauth`, and
+  keep a stable `id` for its `{id}:{model}` model references. An invalid
+  value, such as bad JSON, an invalid connection, or a repeated `id`, stops
+  startup rather than falling back to the legacy defaults, which send
+  `OPENAI_API_KEY`. A connection without `access_grants` is admin-only, as
+  upstream treats it.
 - [`openai-files-api.patch`](patches/openai-files-api.patch): chat documents
   and images use an OpenAI-compatible Files API, such as one behind LiteLLM's
   `files_settings`. Models that read files by ID receive both by ID, and
