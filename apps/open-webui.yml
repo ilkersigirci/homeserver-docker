@@ -115,11 +115,19 @@ services:
       ## INTERPRETER ##
       ENABLE_CODE_INTERPRETER: true
       CODE_INTERPRETER_ENGINE: pyodide
-      ############# RAG #############
+      ############# CHAT ONLY #############
+      # Open WebUI only chats: knowledge, memory, and document search belong to
+      # external services. Attachments reach models whole, never as retrieved chunks.
       BYPASS_EMBEDDING_AND_RETRIEVAL: true
+      ENABLE_RETRIEVAL_QUERY_GENERATION: false # The bypass ignores retrieval queries.
+      # Native tool calling otherwise offers every model the knowledge base tools.
+      DEFAULT_MODEL_METADATA: '{"builtinTools": {"knowledge": false}}'
+      ENABLE_MEMORIES: false
+      ENABLE_NOTES: false
+      ENABLE_CALENDAR: false
+      ENABLE_AUTOMATIONS: false
       CONTENT_EXTRACTION_ENGINE: mistral_ocr # docling mineru
       MISTRAL_OCR_API_KEY: $MISTRAL_API_KEY
-      # EMBEDDING_ENGINE: openai
       MISTRAL_API_KEY: $MISTRAL_API_KEY
       ############# USER PERMISSIONS #############
       USER_PERMISSIONS_CHAT_CONTROLS: true
