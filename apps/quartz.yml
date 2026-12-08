@@ -63,6 +63,7 @@ services:
       - /tmp
       - /usr/src/app/quartz/.quartz-cache:uid=$PUID,gid=$PGID
       - /usr/src/app/.quartz-cache:uid=$PUID,gid=$PGID
+      - /usr/src/app/.quartz:uid=$PUID,gid=$PGID
     volumes:
       - type: bind
         source: $DIR_NOTES
@@ -73,6 +74,7 @@ services:
       - $REPO_PATH/data/quartz/site:/site
       - $REPO_PATH/configs/quartz/quartz.config.yaml:/usr/src/app/quartz.config.yaml:ro
       - $REPO_PATH/configs/quartz/custom.scss:/usr/src/app/quartz/styles/custom.scss:ro
+      - $REPO_PATH/scripts/quartz/silverbullet-expressions:/usr/src/app/silverbullet-expressions:ro
       - $REPO_PATH/scripts/quartz/publish.sh:/publish.sh:ro
     environment:
       HOME: /tmp

@@ -17,6 +17,9 @@ configuration:
       body: Inter
       code: Fira Code
 plugins:
+  - source: "./silverbullet-expressions"
+    enabled: true
+    order: 15
   - source: "@quartz-community/created-modified-date"
     options:
       priority: [frontmatter, filesystem]
