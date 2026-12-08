@@ -57,5 +57,6 @@ include:
   - ../apps/gatus-container-health.yml
   #### READING ####
   - ../apps/linkwarden.yml
+  - ../apps/quartz.yml
   - ../apps/readeck.yml
   - ../apps/silverbullet.yml

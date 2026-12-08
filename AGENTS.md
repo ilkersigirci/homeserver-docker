@@ -15,6 +15,7 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Telemetry and OTEL: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
 - Headscale startup and OIDC recovery: [apps/headscale.yml](apps/headscale.yml)
 - Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)
+- Quartz publishing: [docs/quartz/](docs/quartz/README.md)
 - Immich: [docs/immich/](docs/immich/README.md)
 - New service fragments: [docs/skills/create-docker-service/SKILL.md](docs/skills/create-docker-service/SKILL.md)
 - Custom images: [docs/skills/create-custom-image/SKILL.md](docs/skills/create-custom-image/SKILL.md)

@@ -1,0 +1,71 @@
+extends: default
+configuration:
+  pageTitle: SilverBullet Notes
+  baseUrl: quartz.nas.ilkerflix.com
+  analytics: null
+  # Fetch the current export on navigation. Prefetched pages and hover previews can outlive a release.
+  enableSPA: false
+  prefetch: "off"
+  enablePopovers: false
+  ignorePatterns: ["Library/**"]
+  publishAssets: referenced
+  fonts:
+    fontOrigin: selfHosted
+  theme:
+    typography:
+      header: Inter
+      body: Inter
+      code: Fira Code
+plugins:
+  - source: "@quartz-community/created-modified-date"
+    options:
+      priority: [frontmatter, filesystem]
+  - source: "@quartz-themes/core"
+    enabled: true
+    options:
+      theme: Baseline
+      version: "4.1.2"
+      mode: dark
+      themeFonts: false
+  - source: "@quartz-community/page-title"
+    layout:
+      position: header
+      priority: 10
+      condition: is-index
+  - source: "@quartz-community/breadcrumbs"
+    layout:
+      position: header
+      priority: 10
+  - source: "@quartz-community/explorer"
+    options:
+      # Use the client defaults without serializing callbacks that require eval.
+      filterFn: ""
+      mapFn: ""
+  - source: "@quartz-community/note-properties"
+    options:
+      collapsed: true
+  - source: "@quartz-community/search"
+    layout:
+      position: header
+      priority: 20
+      group: null
+  - source: "@quartz-community/darkmode"
+    enabled: false
+  - source: "@quartz-community/reader-mode"
+    enabled: false
+  - source: "@quartz-community/content-meta"
+    enabled: false
+  - source: "@quartz-community/footer"
+    enabled: false
+  # Build equations into SVG so readers can open them without a CDN.
+  - source: "@quartz-community/latex"
+    options:
+      renderEngine: mathjax
+  # The graph plugin downloads D3 and PixiJS in the reader's browser.
+  - source: "@quartz-community/graph"
+    enabled: false
+layout:
+  byPageType:
+    content:
+      # The toolbar already shows the note name. Keep headings in the authored order.
+      exclude: [article-title]

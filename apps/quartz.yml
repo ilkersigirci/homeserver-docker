@@ -1,0 +1,78 @@
+services:
+  quartz:
+    image: nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    container_name: quartz
+    restart: $RESTART_POLICY_OTHERS
+    profiles: [reading]
+    networks: [t3_proxy]
+    user: $PUID:$PGID
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 256M
+    tmpfs:
+      - /tmp
+    volumes:
+      - $REPO_PATH/data/quartz/site:/site:ro
+      - $REPO_PATH/configs/quartz/reader.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/static/contentIndex.json]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+      start_interval: 2s
+    labels:
+      traefik.enable: "true"
+      ## HTTP Routers
+      traefik.http.routers.quartz-rtr.entrypoints: "websecure"
+      traefik.http.routers.quartz-rtr.rule: "Host(`quartz.$DOMAINNAME`)"
+      ## Middlewares
+      traefik.http.routers.quartz-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      ## HTTP Services
+      traefik.http.routers.quartz-rtr.service: "quartz-svc"
+      traefik.http.services.quartz-svc.loadbalancer.server.port: "8080"
+      ####### HOMEPAGE #######
+      homepage.group: "Reading"
+      homepage.name: "Quartz"
+      homepage.icon: "obsidian.svg"
+      homepage.href: "https://quartz.$DOMAINNAME"
+      homepage.target: "_blank"
+      homepage.description: "Published SilverBullet notes"
+
+  quartz-build:
+    image: ghcr.io/jackyzha0/quartz:5.5.0@sha256:b4f9d1d427070b2fc789eb05b24341449b9499cecb84e8cc9d4d7c3fd5b1b079
+    profiles: [quartz-publish]
+    restart: "no"
+    command: [sh, /publish.sh]
+    user: $PUID:$PGID
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    cpus: "2.0"
+    mem_limit: 4G
+    tmpfs:
+      - /tmp
+      - /usr/src/app/quartz/.quartz-cache:uid=$PUID,gid=$PGID
+      - /usr/src/app/.quartz-cache:uid=$PUID,gid=$PGID
+    volumes:
+      - type: bind
+        source: $DIR_NOTES
+        target: /vault
+        read_only: true
+        bind:
+          create_host_path: false
+      - $REPO_PATH/data/quartz/site:/site
+      - $REPO_PATH/configs/quartz/quartz.config.yaml:/usr/src/app/quartz.config.yaml:ro
+      - $REPO_PATH/configs/quartz/custom.scss:/usr/src/app/quartz/styles/custom.scss:ro
+      - $REPO_PATH/scripts/quartz/publish.sh:/publish.sh:ro
+    environment:
+      HOME: /tmp

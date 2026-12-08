@@ -46,6 +46,10 @@ renovate-local:
 local action:
     @bash scripts/docker-manage.sh "$1"
 
+# Publish saved SilverBullet notes to the NAS Quartz site
+quartz-publish:
+    docker compose -f compose/nas.yml --env-file .env --env-file compose/profiles.env run --rm --no-deps -T quartz-build
+
 # Install the Ansible collections on coding
 ansible-collections:
     @{{ ansible_uv }} ansible-galaxy collection install -r collections/requirements.yml
