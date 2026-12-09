@@ -1,7 +1,7 @@
 # TODO: enable strict_sni_check: https://www.reddit.com/r/AdGuardHome/comments/1shenvp/how_i_secured_my_public_adguard_home_instance/
 services:
   adguardhome:
-    image: adguard/adguardhome:v1.0.0@sha256:f00a586f0d1caa74f149340bfb225014960310488ffa838406b89256900a96c2
+    image: adguard/adguardhome:v1.0.2@sha256:bf07bd1fcdc47c4b5878897442d77ff8ed103de9cbe65c6b1d868829bf86d152
     container_name: adguardhome
     restart: $RESTART_POLICY_CORE
     profiles:
