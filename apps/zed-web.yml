@@ -1,6 +1,6 @@
 services:
   zed-web:
-    image: ghcr.io/zee295/zed-web:1.27.0-web.1@sha256:9591803b6ced5ac1f133cb44064a30aef774f145775e8e87c04747f912da51d6
+    image: ghcr.io/zee295/zed-web:1.30.2-web.1@sha256:65479c443342909bea2160e8496ffc610dfe08f5b36589ca5c0ef067f1ef0deb
     container_name: zed-web
     restart: $RESTART_POLICY_PROGRAMMING
     profiles:
