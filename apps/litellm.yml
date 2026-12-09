@@ -49,9 +49,16 @@ services:
       start_period: 30s
 
   litellm:
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.110.0@sha256:6b45d9c9c391b08aa3be4eebb7e839e7966d5304a243a8bf271de6626be8127f
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:a4dd11e505bb36efc98f4f5e160b577353f80e8c6fc6861d65af98744446ae7d
     container_name: litellm
     restart: $RESTART_POLICY_PROGRAMMING
+    command:
+      - --port
+      - "4000"
+      - --telemetry
+      - "False"
+      - --config
+      - /app/litellm-config/config.yaml
     profiles:
       - programming
       - litellm
@@ -65,7 +72,6 @@ services:
       - litellm_backend
     expose:
       - 4000
-    user: root # NOTE: Upstream writes Prisma engine files inside the image before startup.
     read_only: false
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
@@ -81,13 +87,6 @@ services:
       nofile:
         soft: 4096
         hard: 8192
-    command:
-      - --port
-      - "4000"
-      - --telemetry
-      - "False"
-      - --config
-      - /app/litellm-config/config.yaml
     volumes:
       - $REPO_PATH/configs/litellm/config.yaml:/app/litellm-config/config.yaml:ro
     environment:
