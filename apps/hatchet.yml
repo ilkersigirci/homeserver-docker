@@ -45,7 +45,7 @@ services:
       start_period: 30s
 
   hatchet:
-    image: ghcr.io/ilkersigirci/homeserver-hatchet:v0.120.0@sha256:b7600fa7c60733c328b9610dcc2c0d304451b9e4fba600d2983167fc0d63e87b
+    image: ghcr.io/ilkersigirci/homeserver-hatchet:v0.124.3@sha256:4874b7a6a29228b6e617079722053c4039137797af6ab1469764159e5c212a21
     container_name: hatchet
     restart: $RESTART_POLICY_PROGRAMMING
     depends_on:
