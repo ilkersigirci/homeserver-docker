@@ -1,6 +1,6 @@
 services:
   chhoto-url:
-    image: ghcr.io/sintan1729/chhoto-url:7.11.11-alpine@sha256:060b1946c4672f5f3e0978a3a46d47accef052695ccba9f27c46c18199ec896a
+    image: ghcr.io/sintan1729/chhoto-url:7.11.13-alpine@sha256:f10bc8bf9d4cb6c4dd651ae905dde556d8fe97a69394a55a02fa2a4007f6fe39
     container_name: chhoto-url
     restart: $RESTART_POLICY_CORE
     tty: true
