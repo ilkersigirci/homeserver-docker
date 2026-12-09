@@ -207,9 +207,10 @@ One patched source build publishes `homeserver-litellm`, which replaces
 upstream's `litellm` image. Like upstream's, it is one image for every
 component and runs as uid 65532: upstream's `docker-entrypoint.sh` runs the
 proxy by default, or the component its first argument names (`gateway`,
-`backend`, `ui`, `migrations`), with upstream's ports and defaults. The `ui`
-component serves the patched dashboard through nginx with upstream's
-`nginx.conf`. The image includes the SAML and Bedrock realtime extras and the
+`backend`, `ui`, `migrations`, and the `metrics` and `collector` sidecars),
+with upstream's ports and defaults, so upstream's Helm chart can run it in
+place of `ghcr.io/berriai/litellm`. The `ui` component serves the patched
+dashboard through nginx with upstream's `nginx.conf`. The image includes the SAML and Bedrock realtime extras and the
 in-container PgBouncer. It leaves out the LiteAdmin MCP connector, which needs an
 Enterprise license to host, the optional LiteAdmin Slack agent
 (`--admin-agent`), and the opt-in Rust HTTP server (`litellm-gateway`, from the
