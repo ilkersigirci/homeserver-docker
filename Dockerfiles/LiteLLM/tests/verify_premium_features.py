@@ -72,26 +72,32 @@ async def _verify_key_regeneration() -> None:
 
 async def _verify_team_admins() -> None:
     from litellm.proxy import proxy_server
-    from litellm.proxy.management_endpoints.team_endpoints import team_call_validation_checks, team_member_update
+    from litellm.proxy.management_endpoints import team_endpoints
 
-    team_call_validation_checks(
+    team_endpoints.team_call_validation_checks(
         prisma_client=MagicMock(),
         data=TeamMemberAddRequest(team_id="team-1", member=Member(role="admin", user_id="user-1")),
         premium_user=False,
     )
 
-    # An admin role passes the old license gate and fails later, at the mocked database.
-    with patch.object(proxy_server, "prisma_client", MagicMock()):
+    class ReachedDatabase(Exception):
+        pass
+
+    # An admin role passes every check before the team lookup.
+    with (
+        patch.object(proxy_server, "prisma_client", MagicMock()),
+        patch.object(team_endpoints, "_team_db", MagicMock(side_effect=ReachedDatabase)),
+    ):
         try:
-            await team_member_update(
+            await team_endpoints.team_member_update(
                 data=TeamMemberUpdateRequest(team_id="team-1", user_id="user-1", role="admin"),
                 http_request=MagicMock(),
                 user_api_key_dict=_ADMIN,
             )
-        except Exception as error:
-            assert "premium feature" not in _message(error), _message(error)
+        except ReachedDatabase:
+            pass
         else:
-            raise AssertionError("team member update unexpectedly succeeded without a database")
+            raise AssertionError("team member update never reached the team lookup")
 
 
 async def _verify_audit_logs() -> None:
@@ -100,8 +106,8 @@ async def _verify_audit_logs() -> None:
     from litellm.proxy.management_helpers import audit_logs
 
     repository = MagicMock()
-    repository.return_value.table.create = AsyncMock()
-    repository.return_value.table.create_many = AsyncMock()
+    repository.return_value.insert = AsyncMock()
+    repository.return_value.insert_many = AsyncMock()
     entry = LiteLLM_AuditLogs(
         id="audit-1",
         updated_at=litellm.utils.get_utc_datetime(),
@@ -118,8 +124,8 @@ async def _verify_audit_logs() -> None:
         # /key/delete writes its rows through the bulk writer.
         await audit_logs.create_audit_logs_for_updates([entry])
         await audit_logs.drain_audit_tasks()
-    repository.return_value.table.create.assert_awaited_once()
-    repository.return_value.table.create_many.assert_awaited_once()
+    repository.return_value.insert.assert_awaited_once()
+    repository.return_value.insert_many.assert_awaited_once()
 
 
 async def _verify_region_outage_alert_setting() -> None:

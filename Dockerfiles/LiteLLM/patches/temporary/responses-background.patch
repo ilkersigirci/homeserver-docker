@@ -10,7 +10,7 @@ Removal check: tests/verify_background.py
 diff --git a/litellm/proxy/response_api_endpoints/endpoints.py b/litellm/proxy/response_api_endpoints/endpoints.py
 --- a/litellm/proxy/response_api_endpoints/endpoints.py
 +++ b/litellm/proxy/response_api_endpoints/endpoints.py
-@@ -937,6 +937,8 @@ async def get_response(
+@@ -1012,6 +1012,8 @@ async def get_response(
          fastapi_response=fastapi_response,
          read_settles_billing=read_settles_billing,
      )
@@ -19,7 +19,7 @@ diff --git a/litellm/proxy/response_api_endpoints/endpoints.py b/litellm/proxy/r
      return response
 
 
-@@ -2031,6 +2033,8 @@ async def cancel_response(
+@@ -2125,6 +2127,8 @@ async def cancel_response(
          fastapi_response=fastapi_response,
          read_settles_billing=read_settles_billing,
      )

@@ -159,7 +159,7 @@ describe("key page without a license", () => {
     renderKey();
 
     expect(
-      await screen.findByRole("button", { name: /Regenerate Key/ }),
+      await screen.findByRole("button", { name: /Regenerate key/i }),
     ).toBeEnabled();
   });
 

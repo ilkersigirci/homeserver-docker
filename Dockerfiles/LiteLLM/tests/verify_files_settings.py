@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import Response
 from starlette.requests import Request
@@ -96,8 +96,8 @@ async def _provider_calls() -> dict[str, dict[str, Any]]:
     with (
         patch.object(
             common_utils,
-            "get_team_provider_credentials",
-            lambda **_kwargs: dict(TEAM_DEPLOYMENT),
+            "model_less_provider_credentials",
+            AsyncMock(return_value=dict(TEAM_DEPLOYMENT)),
         ),
         patch.object(litellm, "afile_retrieve", record("retrieve")),
         # OpenAI file content streams, so it never reaches litellm.afile_content.

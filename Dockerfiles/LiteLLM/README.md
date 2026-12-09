@@ -218,13 +218,14 @@ Enterprise license to host, the optional LiteAdmin Slack agent
 ### Compose
 
 `apps/litellm.yml` runs the default `proxy` component. `apps/litellm-stack.yml`
-follows upstream's componentized Helm chart. `litellm-migrate` runs upstream's
-`litellm-migrations` image, since no patch changes the schema, and exits once
-the migrations and request-log indexes are in place. The gateway serves the LLM
+follows upstream's componentized Helm chart, with each service running the
+image's component named by its command. `litellm-migrate` exits once the
+migrations and request-log indexes are in place. The gateway serves the LLM
 API, the backend serves the management API, SSO, and MCP, and the UI serves the
 dashboard. On the shared hostname, Traefik sends inference requests to the
-gateway, dashboard pages and navigation assets to the UI, and other routes to the backend. Features LiteLLM
-loads on first use, such as SCIM, run on the component that receives them.
+gateway, dashboard pages and navigation assets to the UI, and other routes to
+the backend. Features LiteLLM loads on first use, such as SCIM, run on the
+component that receives them.
 [`verify_components.py`](tests/verify_components.py) checks that each component
 serves the routes the patches and configuration use.
 

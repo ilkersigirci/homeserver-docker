@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.25@sha256:0adf442eae370b6087e08edc7c50b552d80ddf261576f4ebd6421006b2461f12
 # renovate: datasource=github-tags depName=BerriAI/litellm
-ARG IMAGE_VERSION=1.111.1
-ARG UPSTREAM_COMMIT=5da7b2353e560e137bfff716fa7247692fed7883
+ARG IMAGE_VERSION=1.113.0
+ARG UPSTREAM_COMMIT=b9004d743bf0c20355f864104bae2796ebd491c1
 # Upstream's in-container PgBouncer (LITELLM_PGBOUNCER_ENABLED), as pinned upstream.
 ARG PGBOUNCER_VERSION=1.26.0
 ARG PGBOUNCER_SHA256=afd25dd61ee6775d37b40629b87ce08736b3e6955f3057bb212e410fbf21c71d
@@ -44,7 +44,6 @@ FROM --platform=$BUILDPLATFORM node:24.19-alpine3.24@sha256:d32cdf619f63fe047118
 ENV NEXT_TELEMETRY_DISABLED=1 npm_config_fund=false npm_config_audit=false
 WORKDIR /ui
 COPY --from=source /app/litellm/ui/litellm-dashboard/package*.json ./
-COPY --from=source /app/litellm/ui/litellm-dashboard/vendor/ ./vendor/
 RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline
 COPY --from=source /app/litellm/ui/litellm-dashboard/ ./
 COPY tests/verify_*.integration.test.tsx tests/
@@ -116,6 +115,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PRISMA_CLI_QUERY_ENGINE_TYPE=binary \
     PRISMA_SKIP_POSTINSTALL_GENERATE=1 \
     PRISMA_HIDE_UPDATE_MESSAGE=1 \
+    CHECKPOINT_DISABLE=1 \
     PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING=1 \
     PRISMA_OFFLINE_MODE=true
 COPY --from=builder /app/.venv /app/.venv

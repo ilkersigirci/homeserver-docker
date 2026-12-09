@@ -48,8 +48,13 @@ def main() -> None:
             for node in ast.walk(tree)
         ), f"{path} still applies the free-tier SSO user cap"
 
-    sso = root / "litellm/proxy/management_endpoints/ui_sso.py"
-    assert "count_billable_users" not in sso.read_text(), "SSO still counts users for the free-tier gate"
+    sso = ast.parse((root / "litellm/proxy/management_endpoints/ui_sso.py").read_text())
+    debug_login = next(
+        node for node in sso.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "debug_sso_login"
+    )
+    assert not any(
+        isinstance(node, ast.Name) and node.id == "premium_user" for node in ast.walk(debug_login)
+    ), "the SSO debug login still requires a license"
     print("OSS source and SSO checks passed")
 
 

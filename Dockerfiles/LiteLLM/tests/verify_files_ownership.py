@@ -8,7 +8,7 @@ is on, the setting under which a caller's own headers travel furthest.
 import asyncio
 import json
 from typing import Any, Final
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import FastAPI
@@ -144,7 +144,8 @@ async def check_configured_headers() -> int:
     assert entry["extra_headers"] == CONFIGURED, entry["extra_headers"]
     # From team credentials.
     files_endpoints.set_files_config([dict(files.BACKEND)])
-    with patch.object(common_utils, "get_team_provider_credentials", lambda **_: {"extra_headers": dict(CONFIGURED)}):
+    team_credentials: Final = AsyncMock(return_value={"extra_headers": dict(CONFIGURED)})
+    with patch.object(common_utils, "model_less_provider_credentials", team_credentials):
         requests += await check_caller(auth, expected, configured=True)
     return requests
 

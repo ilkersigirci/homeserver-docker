@@ -23,7 +23,9 @@ def main() -> None:
         with tracer.start_as_current_span("proxy request") as request_span:
             set_request_root_span(request_span)
 
-            original: Final = "00-11111111111111111111111111111111-2222222222222222-01"
+            # The request span's context, as LiteLLM forwards it before the model call starts.
+            request_context: Final = request_span.get_span_context()
+            original: Final = f"00-{request_context.trace_id:032x}-{request_context.span_id:016x}-01"
             headers: dict[str, str] = {"traceparent": original}
             litellm.forward_traceparent_to_llm_provider = True
             logger.log_pre_api_call(

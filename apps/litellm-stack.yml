@@ -1,7 +1,7 @@
 # Split LiteLLM deployment following upstream's componentized chart: the
-# upstream migrations job plus the patched gateway, backend, and UI images, with
-# Valkey for cross-instance coordination. Shares the database and config with
-# apps/litellm.yml; include only one of them per host.
+# patched image runs the migrations job, gateway, backend, and UI, each picked
+# by its command, with Valkey for cross-instance coordination. Shares the
+# database and config with apps/litellm.yml; include only one of them per host.
 networks:
   litellm_backend:
     internal: true
@@ -142,11 +142,12 @@ services:
       retries: 3
       start_period: 10s
 
-  # Applies migrations and builds the request-log indexes, then exits. The
-  # patches add no migrations, so this is the upstream image.
+  # Applies migrations and builds the request-log indexes, then exits.
   litellm-migrate:
     <<: *litellm-service
-    image: ghcr.io/berriai/litellm-migrations:v1.110.0@sha256:a76d6c1c672db7156b98a00f10a3df69541a7f14710bc6ac03e44c6c77a6889c
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.111.1@sha256:5586db05b92d02cbc7045212e753d094dec827d9ed87f5edf06680bf6247df06
+    command:
+      - migrations
     container_name: litellm-migrate
     restart: "no"
     depends_on:
@@ -163,7 +164,9 @@ services:
   # LLM API (data plane): inference, models, files, responses, realtime.
   litellm-gateway:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm-gateway:1.110.0@sha256:366a9daa0de8728b51cdf8991c57ee6b67d712f4e38d09b63151bb9d39f9485a
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.111.1@sha256:5586db05b92d02cbc7045212e753d094dec827d9ed87f5edf06680bf6247df06
+    command:
+      - gateway
     # container_name: litellm-gateway # NOTE: Omit container_name so Compose can run multiple gateway replicas.
     deploy:
       replicas: 1
@@ -201,8 +204,8 @@ services:
     labels:
       traefik.enable: "true"
       ## HTTP Routers
-      # Match gateway/routes/allowlist.py on path segments. The unversioned chat
-      # API shares /chat with the UI's static export.
+      # Match litellm/runtime/gateway/routes/allowlist.py on path segments. The
+      # unversioned chat API shares /chat with the UI's static export.
       traefik.http.routers.litellm-gateway-rtr.entrypoints: "websecure"
       traefik.http.routers.litellm-gateway-rtr.rule: >-
         Host(`litellm.$DOMAINNAME`) && (Path(`/test`) || Path(`/debug/memory/summary`)
@@ -226,7 +229,9 @@ services:
   # models, spend, SSO, SCIM, and MCP.
   litellm-backend:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm-backend:1.110.0@sha256:c68f8790eb6043bf0da35759e55e375b766ccb203a3c68e57558c7a6c38f2028
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.111.1@sha256:5586db05b92d02cbc7045212e753d094dec827d9ed87f5edf06680bf6247df06
+    command:
+      - backend
     # container_name: litellm-backend # NOTE: Omit container_name so Compose can run multiple backend replicas.
     deploy:
       replicas: 1
@@ -292,7 +297,9 @@ services:
   # Admin UI: the dashboard's static export served by nginx.
   litellm-ui:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm-ui:1.110.0@sha256:f098384663227f75d7c6ddfba126653b35ea28c15051bf0444a9bc379b1af255
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.111.1@sha256:5586db05b92d02cbc7045212e753d094dec827d9ed87f5edf06680bf6247df06
+    command:
+      - ui
     networks:
       - t3_proxy
     expose:
@@ -303,7 +310,13 @@ services:
     cpus: "0.5"
     mem_limit: "256M"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/healthz"]
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/healthz', timeout=3)",
+        ]
       interval: 5m
       timeout: 5s
       retries: 3

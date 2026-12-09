@@ -17,7 +17,7 @@ Checks: tests/verify_premium_ui.integration.test.tsx
 diff --git a/litellm/ui/litellm-dashboard/src/components/Teams.tsx b/litellm/ui/litellm-dashboard/src/components/Teams.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/Teams.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/Teams.tsx
-@@ -221,7 +221,9 @@ const getAdminOrganizations = (
+@@ -222,7 +222,9 @@ const getAdminOrganizations = (
  };
 
  // @deprecated
@@ -45,13 +45,18 @@ diff --git a/litellm/ui/litellm-dashboard/src/components/chat/KeysPanel.tsx b/li
 diff --git a/litellm/ui/litellm-dashboard/src/components/key_team_helpers/ModelMaxBudgetEditor.tsx b/litellm/ui/litellm-dashboard/src/components/key_team_helpers/ModelMaxBudgetEditor.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/key_team_helpers/ModelMaxBudgetEditor.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/key_team_helpers/ModelMaxBudgetEditor.tsx
-@@ -95,9 +95,10 @@ export function ModelMaxBudgetEditor({
-   value,
-   onChange,
-   availableModels,
+@@ -91,13 +91,9 @@ interface ModelMaxBudgetEditorProps {
+   usage?: Record<string, ModelBudgetUsage> | null;
+ }
+
+-export function ModelMaxBudgetEditor({
+-  value,
+-  onChange,
+-  availableModels,
 -  premiumUser,
-   usage,
- }: ModelMaxBudgetEditorProps) {
+-  usage,
+-}: ModelMaxBudgetEditorProps) {
++export function ModelMaxBudgetEditor({ value, onChange, availableModels, usage }: ModelMaxBudgetEditorProps) {
 +  // This image's proxy serves these features without a license (premium-features.patch).
 +  const premiumUser = true;
    const { t } = useTranslation();
@@ -60,7 +65,7 @@ diff --git a/litellm/ui/litellm-dashboard/src/components/key_team_helpers/ModelM
 diff --git a/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx b/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx
-@@ -264,7 +264,9 @@ export const fetchUserModels = async (
+@@ -262,7 +262,9 @@ export const fetchUserModels = async (
   * ─────────────────────────────────────────────────────────────────────────
   */
  const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOpenCreate, prefillData }) => {
@@ -74,8 +79,8 @@ diff --git a/litellm/ui/litellm-dashboard/src/components/organisms/create_key_bu
 diff --git a/litellm/ui/litellm-dashboard/src/components/settings.tsx b/litellm/ui/litellm-dashboard/src/components/settings.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/settings.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/settings.tsx
-@@ -672,29 +672,13 @@ const Settings: React.FC<SettingsPageProps> = ({ accessToken, userRole, userID,
-                   {Object.entries(alerts_to_UI_NAME).map(([key, value], index) => (
+@@ -695,29 +695,13 @@ const Settings: React.FC<SettingsPageProps> = ({ accessToken, userRole, userID,
+                   {slackAlertTypes.map((key, index) => (
                      <TableRow key={index}>
                        <TableCell>
 -                        {key == "region_outage_alerts" ? (
@@ -110,31 +115,32 @@ diff --git a/litellm/ui/litellm-dashboard/src/components/settings.tsx b/litellm/
 +                        />
                        </TableCell>
                        <TableCell className="whitespace-normal break-words">
-                         <p>{t(value)}</p>
+                         <p>{t(alerts_to_UI_NAME[key])}</p>
 diff --git a/litellm/ui/litellm-dashboard/src/components/team/TeamInfo.tsx b/litellm/ui/litellm-dashboard/src/components/team/TeamInfo.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/team/TeamInfo.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/team/TeamInfo.tsx
-@@ -606,9 +606,10 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
+@@ -650,10 +650,11 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
    is_proxy_admin,
    userModels,
    editTeam,
 -  premiumUser = false,
    onUpdate,
+   framed = false,
  }) => {
 +  // This image's proxy serves these features without a license (premium-features.patch).
 +  const premiumUser = true;
-   const { t } = useTranslation();
+   const { t, i18n: locale } = useTranslation();
+   const rootClassName = framed ? undefined : "p-4";
    const teamUpdateSchema = useMemo(
-     () =>
 diff --git a/litellm/ui/litellm-dashboard/src/components/templates/key_info_view.tsx b/litellm/ui/litellm-dashboard/src/components/templates/key_info_view.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/templates/key_info_view.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/templates/key_info_view.tsx
-@@ -117,7 +117,9 @@ export default function KeyInfoView({
+@@ -119,7 +119,9 @@ export default function KeyInfoView({
    tabParam = "detail_tab",
  }: KeyInfoViewProps) {
-   const { t } = useTranslation();
--  const { accessToken, userId: userID, userRole, premiumUser } = useAuthorized();
-+  const { accessToken, userId: userID, userRole } = useAuthorized();
+   const { t, i18n: locale } = useTranslation();
+-  const { accessToken, userId: userID, userRole, premiumUser, isViewOnly } = useAuthorized();
++  const { accessToken, userId: userID, userRole, isViewOnly } = useAuthorized();
 +  // This image's proxy serves these features without a license (premium-features.patch).
 +  const premiumUser = true;
    const accessGroupNames = useModelAccessGroupNames();

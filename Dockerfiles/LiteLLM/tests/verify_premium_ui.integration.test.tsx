@@ -84,7 +84,7 @@ describe("per-model budgets for users, keys, and teams", () => {
   it("leaves a stored budget editable", () => {
     renderEditor({ "gpt-4o": { budget_limit: 5, time_period: "30d" } });
 
-    expect(screen.getByPlaceholderText("Max spend ($)")).toBeEnabled();
+    expect(screen.getByPlaceholderText("Max Budget")).toBeEnabled();
     expect(
       screen.getByRole("button", { name: /Add Model Budget/i }),
     ).toBeEnabled();
@@ -145,9 +145,8 @@ describe("region outage alerts", () => {
       await screen.findByRole("tab", { name: "Alerting Types" }),
     );
 
-    const row = screen.getByText("Region Outage Alerts").closest("tr");
-    expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByRole("switch")).toBeEnabled();
+    const row = screen.getByRole("row", { name: /Region Outage Alerts/ });
+    expect(within(row).getByRole("switch")).toBeEnabled();
     expect(screen.queryByText(/Enterprise Feature/)).not.toBeInTheDocument();
   });
 });

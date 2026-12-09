@@ -1,7 +1,25 @@
+Unlock LiteLLM's MIT-licensed SSO (ui_sso.py, outside litellm/enterprise/)
+past its free tier; the image has no license.
+
+- Create new SSO users without the five-user cap that UserRepository applies
+  inside free_sso_user_creation.
+- Serve the SSO debug login (/sso/debug/login) without a license.
+
+Checks: tests/verify_oss.py
+
 diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/management_endpoints/ui_sso.py
 --- a/litellm/proxy/management_endpoints/ui_sso.py
 +++ b/litellm/proxy/management_endpoints/ui_sso.py
-@@ -2962,20 +2962,10 @@ async def insert_sso_user(
+@@ -161,7 +161,7 @@ from litellm.repositories.chunked_in import find_many_in
+ from litellm.repositories.prisma_protocols import TableActions
+ from litellm.repositories.table_repositories import SSOConfigRepository
+ from litellm.repositories.team_repository import TeamRepository
+-from litellm.repositories.user_repository import UserRepository, free_sso_user_creation
++from litellm.repositories.user_repository import UserRepository
+ from litellm.secret_managers.main import get_secret_bool, get_secret_str
+ from litellm.types.llms.base import LiteLLMBaseModel
+ from litellm.types.proxy.management_endpoints.ui_sso import *  # noqa: F403
+@@ -3013,20 +3013,10 @@ async def insert_sso_user(
          metadata={"auth_provider": getattr(result_openid, "provider")} if hasattr(result_openid, "provider") else {},
      )
 
@@ -26,7 +44,7 @@ diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/manage
 
 
  DefaultTeamJoin: TypeAlias = Callable[
-@@ -5159,22 +5149,10 @@ async def debug_sso_login(request: Request):
+@@ -5214,22 +5204,10 @@ async def debug_sso_login(request: Request):
      """
      _raise_if_sso_debug_disabled()
 

@@ -1,6 +1,6 @@
 """Build-time checks for OIDC access tokens through LiteLLM's native JWT auth.
 
-Runs the installed auth chain; mocks only the JWKS fetch, database, and spend reads.
+Runs the installed auth chain; mocks only the auth host's JWKS fetch, database, and spend reads.
 """
 
 import asyncio
@@ -190,11 +190,16 @@ async def _verify_profile(call, token, load_user, user) -> None:
     unchanged values and missing claims write nothing, and the email never
     selects the user.
     """
-    import litellm.proxy.auth.handle_jwt as jwt_module
+    import litellm.proxy.auth.host.python as host_module
     from litellm.proxy import proxy_server
 
-    update = AsyncMock()
-    repository = SimpleNamespace(table=SimpleNamespace(update=update))
+    def store(user_id, data, id_field):
+        """Write the update where the next request's user lookup reads it, as the database would."""
+        for name, value in data.items():
+            setattr(user, name, value)
+
+    update = AsyncMock(side_effect=store)
+    repository = SimpleNamespace(update=update)
     cases = (
         ({"email": "Ada@Example.test", "name": "Ada"}, {"user_email": "ada@example.test", "user_alias": "Ada"}),
         ({"email": "ada@example.test", "name": "Ada"}, None),
@@ -203,7 +208,7 @@ async def _verify_profile(call, token, load_user, user) -> None:
     )
     with (
         patch.object(proxy_server, "prisma_client", object()),
-        patch.object(jwt_module, "UserRepository", lambda _client: repository),
+        patch.object(host_module, "UserRepository", lambda _client: repository),
     ):
         for claims, written in cases:
             update.reset_mock()
@@ -213,7 +218,7 @@ async def _verify_profile(call, token, load_user, user) -> None:
             if written is None:
                 update.assert_not_awaited()
             else:
-                update.assert_awaited_once_with(where={"user_id": _SUBJECT}, data=written)
+                update.assert_awaited_once_with(_SUBJECT, written, id_field="user_id")
     user.user_email = user.user_alias = None
 
 
@@ -297,8 +302,6 @@ async def _verify_mcp(call, app, user, authorization) -> None:
     server is forwarded to it and still admits its user.
     """
     import litellm.proxy.auth.auth_checks as auth_checks
-    import litellm.proxy.auth.handle_jwt as jwt_module
-    import litellm.proxy.auth.user_api_key_auth as auth_module
     from litellm.proxy import proxy_server
     from litellm.proxy._experimental.mcp_server.auth.user_api_key_auth_mcp import (
         MCPRequestHandler,
@@ -323,10 +326,6 @@ async def _verify_mcp(call, app, user, authorization) -> None:
         for patcher in (
             patch.object(auth_checks, "get_user_object", AsyncMock(return_value=user)),
             patch.object(auth_checks, "get_team_object", AsyncMock(return_value=team)),
-            patch.object(auth_checks, "get_team_membership", AsyncMock(return_value=None)),
-            patch.object(jwt_module, "get_team_object", AsyncMock(return_value=team)),
-            patch.object(jwt_module, "get_team_membership", AsyncMock(return_value=None)),
-            patch.object(auth_module, "get_team_object", AsyncMock(return_value=team)),
             patch.object(proxy_server, "prisma_client", object()),
             patch.dict(global_mcp_server_manager.config_mcp_servers, servers, clear=True),
         ):
@@ -377,7 +376,7 @@ async def _verify_mcp(call, app, user, authorization) -> None:
 
 
 async def _verify() -> None:
-    import litellm.proxy.auth.handle_jwt as jwt_module
+    import litellm.proxy.auth.host.python as host_module
     import litellm.proxy.auth.user_api_key_auth as auth_module
     from litellm.caching.caching import DualCache
     from litellm.proxy import proxy_server
@@ -388,8 +387,8 @@ async def _verify() -> None:
     user = LiteLLM_UserTable(user_id=_SUBJECT, user_role="internal_user", models=["allowed"], spend=0, max_budget=10)
     load_user = AsyncMock(return_value=user)
     # LiteLLM follows the discovery document's jwks_uri to the signing keys.
-    discover = AsyncMock(return_value=_JWKS_URL)
-    fetch_keys = AsyncMock(return_value=[public_jwk])
+    documents = {_DISCOVERY_URL: {"issuer": _ISSUER, "jwks_uri": _JWKS_URL}, _JWKS_URL: {"keys": [public_jwk]}}
+    fetch_json = AsyncMock(side_effect=documents.__getitem__)
 
     async def user_spend(**_kwargs):
         return user.spend
@@ -403,18 +402,15 @@ async def _verify() -> None:
             patch.object(proxy_server, "master_key", _MASTER_KEY),
             patch.object(proxy_server, "llm_router", litellm.Router(model_list=_MODELS)),
             patch.object(proxy_server, "llm_model_list", _MODELS),
-            patch.object(proxy_server, "user_model", None),
             patch.object(proxy_server, "prisma_client", None),
             patch.object(proxy_server, "get_current_spend", user_spend),
             patch.object(proxy_server, "model_max_budget_limiter", _PROXY_VirtualKeyModelMaxBudgetLimiter(DualCache())),
-            patch.object(proxy_server, "_get_caller_byok_team_scope", AsyncMock(return_value=set())),
-            patch.object(proxy_server.jwt_handler, "_fetch_jwks_uri_from_discovery", discover),
-            patch.object(proxy_server.jwt_handler, "_fetch_jwks_keys", fetch_keys),
-            patch.object(jwt_module, "get_user_object", load_user),
-            patch.object(jwt_module, "get_end_user_object", AsyncMock(return_value=None)),
+            patch.object(host_module.PythonAuthHost, "fetch_json", fetch_json),
+            patch.object(host_module, "get_user_object", load_user),
+            patch.object(host_module, "get_end_user_object", AsyncMock(return_value=None)),
             patch.object(auth_module, "get_user_object", AsyncMock(return_value=user)),
-            patch.object(auth_module, "get_end_user_object", AsyncMock(return_value=None)),
-            patch.object(auth_module, "get_global_proxy_spend", AsyncMock(return_value=0)),
+            # No customer apps are configured, so the app hierarchy reads no tables.
+            patch.object(auth_module, "resolve_app_hierarchy", AsyncMock(side_effect=lambda hierarchy, *_: hierarchy)),
         ):
             stack.enter_context(patcher)
         proxy_server.ProxyStartupEvent._initialize_jwt_auth(
@@ -430,8 +426,8 @@ async def _verify() -> None:
                 return await client.post(path, headers=headers, json={"model": model, "input": "hi", **body})
 
             await _verify_tokens(call, token, load_user)
-            discover.assert_awaited_with(_DISCOVERY_URL)
-            fetch_keys.assert_awaited_with(_JWKS_URL)
+            fetch_json.assert_any_await(_DISCOVERY_URL)
+            fetch_json.assert_any_await(_JWKS_URL)
             await _verify_profile(call, token, load_user, user)
             await _verify_routes(call, user)
             await _verify_models(client, call, user, headers)
@@ -445,14 +441,14 @@ def _verify_jwks_tls() -> None:
 
     Removal check for patches/temporary/jwt-jwks-ssl.patch.
     """
-    from litellm.proxy.auth.handle_jwt import JWTHandler
+    from litellm.llms.custom_httpx.httpx_handler import HTTPHandler
 
     for verify, verified in ((None, True), ("true", True), ("false", False)):
         env = {name: value for name, value in os.environ.items() if name != "SSL_VERIFY"}
         if verify is not None:
             env["SSL_VERIFY"] = verify
         with patch.dict(os.environ, env, clear=True):
-            context = JWTHandler().http_handler.client._transport._pool._ssl_context
+            context = HTTPHandler().client._transport._pool._ssl_context
         assert context.check_hostname is verified, verify
         assert (context.verify_mode == ssl.CERT_REQUIRED) is verified, verify
 

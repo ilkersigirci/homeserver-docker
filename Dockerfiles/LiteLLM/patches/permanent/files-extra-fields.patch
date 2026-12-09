@@ -18,7 +18,7 @@ Checks: tests/verify_files_extra_fields.py
 diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
 --- a/litellm/llms/openai/openai.py
 +++ b/litellm/llms/openai/openai.py
-@@ -2003,8 +2003,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2101,8 +2101,9 @@ class OpenAIFilesAPI(BaseLLM):
          self,
          file_id: str,
          openai_client: AsyncOpenAI,
@@ -29,7 +29,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
          return response
 
      def retrieve_file(
-@@ -2018,6 +2019,7 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2116,6 +2117,7 @@ class OpenAIFilesAPI(BaseLLM):
          organization: str | None,
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
@@ -37,7 +37,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2042,8 +2044,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2140,8 +2142,9 @@ class OpenAIFilesAPI(BaseLLM):
              return self.aretrieve_file(
                  file_id=file_id,
                  openai_client=openai_client,
@@ -48,7 +48,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
 
          return response
 
-@@ -2051,8 +2054,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2149,8 +2152,9 @@ class OpenAIFilesAPI(BaseLLM):
          self,
          file_id: str,
          openai_client: AsyncOpenAI,
@@ -59,7 +59,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
          return response
 
      def delete_file(
-@@ -2066,6 +2070,7 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2164,6 +2168,7 @@ class OpenAIFilesAPI(BaseLLM):
          organization: str | None,
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
@@ -67,7 +67,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2090,8 +2095,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2188,8 +2193,9 @@ class OpenAIFilesAPI(BaseLLM):
              return self.adelete_file(
                  file_id=file_id,
                  openai_client=openai_client,
@@ -78,7 +78,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
 
          return response
 
-@@ -2099,11 +2105,12 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2197,11 +2203,12 @@ class OpenAIFilesAPI(BaseLLM):
          self,
          openai_client: AsyncOpenAI,
          purpose: str | None = None,
@@ -93,7 +93,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
          return response
 
      def list_files(
-@@ -2117,6 +2124,7 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2215,6 +2222,7 @@ class OpenAIFilesAPI(BaseLLM):
          purpose: str | None = None,
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
@@ -101,7 +101,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2141,12 +2149,13 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2239,12 +2247,13 @@ class OpenAIFilesAPI(BaseLLM):
              return self.alist_files(
                  purpose=purpose,
                  openai_client=openai_client,
@@ -120,7 +120,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
 diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/proxy/openai_files_endpoints/files_endpoints.py
 --- a/litellm/proxy/openai_files_endpoints/files_endpoints.py
 +++ b/litellm/proxy/openai_files_endpoints/files_endpoints.py
-@@ -26,6 +26,7 @@ from fastapi import (
+@@ -37,6 +37,7 @@ from fastapi import (
      status,
  )
  from pydantic import TypeAdapter
@@ -128,16 +128,26 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
  from typing_extensions import ReadOnly
 
  import litellm
-@@ -199,6 +200,29 @@ class UploadedFileInfo(TypedDict):
+@@ -219,6 +220,39 @@ class UploadedFileInfo(TypedDict):
  files_config = None
 
 
 +# The proxy's own upload, routing, and logging fields. Every other form field and query
 +# parameter, list pagination included, belongs to the files backend.
-+_FILE_PROXY_FIELDS: Final = frozenset({
-+    "file", "purpose", "expires_after", "provider", "custom_llm_provider", "model",
-+    "target_model_names", "target_storage", "passthrough", "litellm_metadata",
-+})
++_FILE_PROXY_FIELDS: Final = frozenset(
++    {
++        "file",
++        "purpose",
++        "expires_after",
++        "provider",
++        "custom_llm_provider",
++        "model",
++        "target_model_names",
++        "target_storage",
++        "passthrough",
++        "litellm_metadata",
++    }
++)
 +
 +
 +def _file_backend_fields(fields: ImmutableMultiDict) -> dict[str, Any]:
@@ -147,7 +157,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
 +    key[] becomes key with a list, so the provider SDK sends key[] again, not key[][].
 +    A repeated plain key keeps its last value, as FastAPI reads it.
 +    """
-+    backend_fields: dict[str, Any] = {}
++    backend_fields: Final[dict[str, Any]] = {}
 +    for key in fields:
 +        values = [value for value in fields.getlist(key) if isinstance(value, str)]
 +        if values and key.split("[", 1)[0] not in _FILE_PROXY_FIELDS:
@@ -155,10 +165,10 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
 +    return backend_fields
 +
 +
- def set_files_config(config):
+ def set_files_config(config: object):
      global files_config
      if config is None:
-@@ -713,6 +737,8 @@ async def create_file(
+@@ -801,6 +835,8 @@ async def create_file(
          # Parse expires_after if provided
          expires_after: FileExpiresAfter | None = None
          form_data_raw: Final = await request.form()
@@ -167,7 +177,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
          form_data_dict: Final[Mapping[str, object]] = dict(form_data_raw)
          extracted_litellm_metadata: Final[Mapping[str, object] | None] = extract_nested_form_metadata(
              form_data=form_data_dict, prefix="litellm_metadata["
-@@ -1010,7 +1036,7 @@ async def get_file_content(
+@@ -1102,7 +1138,7 @@ async def get_file_content(
          version,
      )
 
@@ -176,7 +186,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
      try:
          await validate_managed_id_requirement(
              resource_id=file_id,
-@@ -1317,7 +1343,7 @@ async def get_file(
+@@ -1409,7 +1445,7 @@ async def get_file(
          version,
      )
 
@@ -185,7 +195,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
      try:
          await validate_managed_id_requirement(
              resource_id=file_id,
-@@ -1518,7 +1544,7 @@ async def delete_file(
+@@ -1610,7 +1646,7 @@ async def delete_file(
          version,
      )
 
@@ -194,7 +204,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
      try:
          await validate_managed_id_requirement(
              resource_id=file_id,
-@@ -1925,7 +1951,7 @@ async def list_files(
+@@ -2028,7 +2064,7 @@ async def list_files(
          version,
      )
 
@@ -206,7 +216,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
 diff --git a/litellm/types/llms/openai.py b/litellm/types/llms/openai.py
 --- a/litellm/types/llms/openai.py
 +++ b/litellm/types/llms/openai.py
-@@ -393,6 +393,9 @@ LITELLM_DETAILS_FALLBACK_RESPONSE_FIELD: Final = "litellm_details_fallback"
+@@ -430,6 +430,9 @@ def _serialized_by(handler: _SerializeHandler, value: builtins.object) -> builti
 
 
  class OpenAIFileObject(LiteLLMBaseModel):
@@ -216,7 +226,7 @@ diff --git a/litellm/types/llms/openai.py b/litellm/types/llms/openai.py
      id: str
      """The file identifier, which can be referenced in the API endpoints."""
 
-@@ -545,6 +548,7 @@ class CreateFileRequest(TypedDict, total=False):
+@@ -585,6 +588,7 @@ class CreateFileRequest(TypedDict, total=False):
      expires_after: FileExpiresAfter | None
      extra_headers: dict[str, str] | None
      extra_body: dict[str, str] | None
@@ -224,7 +234,7 @@ diff --git a/litellm/types/llms/openai.py b/litellm/types/llms/openai.py
      timeout: float | None
 
 
-@@ -565,6 +569,7 @@ class FileContentRequest(TypedDict, total=False):
+@@ -605,6 +609,7 @@ class FileContentRequest(TypedDict, total=False):
      file_id: str
      extra_headers: dict[str, str] | None
      extra_body: dict[str, str] | None
@@ -235,7 +245,7 @@ diff --git a/litellm/types/llms/openai.py b/litellm/types/llms/openai.py
 diff --git a/litellm/files/main.py b/litellm/files/main.py
 --- a/litellm/files/main.py
 +++ b/litellm/files/main.py
-@@ -215,6 +215,7 @@ def create_file(
+@@ -227,6 +227,7 @@ def create_file(
                  expires_after=expires_after,
                  extra_headers=extra_headers,
                  extra_body=extra_body,
@@ -243,7 +253,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
              )
          else:
              _create_file_request = CreateFileRequest(
-@@ -222,6 +223,7 @@ def create_file(
+@@ -234,6 +235,7 @@ def create_file(
                  purpose=purpose,
                  extra_headers=extra_headers,
                  extra_body=extra_body,
@@ -251,7 +261,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
              )
 
          provider_config: Final = ProviderConfigManager.get_provider_files_config(
-@@ -386,6 +388,7 @@ def file_retrieve(
+@@ -398,6 +400,7 @@ def file_retrieve(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.retrieve_file(
@@ -259,7 +269,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
                  file_id=file_id,
                  _is_async=_is_async,
                  api_base=openai_creds.api_base,
-@@ -560,6 +563,7 @@ def file_delete(
+@@ -573,6 +576,7 @@ def file_delete(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.delete_file(
@@ -267,7 +277,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
                  file_id=file_id,
                  _is_async=_is_async,
                  api_base=openai_creds.api_base,
-@@ -763,6 +767,7 @@ def file_list(
+@@ -778,6 +782,7 @@ def file_list(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.list_files(
@@ -275,7 +285,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
                  purpose=purpose,
                  _is_async=_is_async,
                  api_base=openai_creds.api_base,
-@@ -901,6 +906,7 @@ def file_content(
+@@ -916,6 +921,7 @@ def file_content(
              file_id=file_id,
              extra_headers=extra_headers,
              extra_body=extra_body,

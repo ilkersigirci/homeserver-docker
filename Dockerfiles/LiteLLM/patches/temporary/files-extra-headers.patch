@@ -12,7 +12,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
 diff --git a/litellm/files/main.py b/litellm/files/main.py
 --- a/litellm/files/main.py
 +++ b/litellm/files/main.py
-@@ -388,6 +388,7 @@ def file_retrieve(
+@@ -400,6 +400,7 @@ def file_retrieve(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.retrieve_file(
@@ -20,7 +20,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
                  extra_query=kwargs.get("extra_query"),
                  file_id=file_id,
                  _is_async=_is_async,
-@@ -563,6 +564,7 @@ def file_delete(
+@@ -576,6 +577,7 @@ def file_delete(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.delete_file(
@@ -28,7 +28,7 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
                  extra_query=kwargs.get("extra_query"),
                  file_id=file_id,
                  _is_async=_is_async,
-@@ -767,6 +769,7 @@ def file_list(
+@@ -782,6 +784,7 @@ def file_list(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.list_files(
@@ -39,18 +39,20 @@ diff --git a/litellm/files/main.py b/litellm/files/main.py
 diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
 --- a/litellm/llms/openai/openai.py
 +++ b/litellm/llms/openai/openai.py
-@@ -2004,8 +2004,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2102,8 +2102,11 @@ class OpenAIFilesAPI(BaseLLM):
          file_id: str,
          openai_client: AsyncOpenAI,
          extra_query: Mapping[str, object] | None = None,
 +        extra_headers: Mapping[str, str] | None = None,
      ) -> FileObject:
 -        response: Final = await openai_client.files.retrieve(file_id=file_id, extra_query=extra_query)
-+        response: Final = await openai_client.files.retrieve(file_id=file_id, extra_query=extra_query, extra_headers=extra_headers)
++        response: Final = await openai_client.files.retrieve(
++            file_id=file_id, extra_query=extra_query, extra_headers=extra_headers
++        )
          return response
 
      def retrieve_file(
-@@ -2020,6 +2021,7 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2118,6 +2121,7 @@ class OpenAIFilesAPI(BaseLLM):
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -58,29 +60,33 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2045,8 +2047,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2143,8 +2147,11 @@ class OpenAIFilesAPI(BaseLLM):
                  file_id=file_id,
                  openai_client=openai_client,
                  extra_query=extra_query,
 +                extra_headers=extra_headers,
              )
 -        response: Final = openai_client.files.retrieve(file_id=file_id, extra_query=extra_query)
-+        response: Final = openai_client.files.retrieve(file_id=file_id, extra_query=extra_query, extra_headers=extra_headers)
++        response: Final = openai_client.files.retrieve(
++            file_id=file_id, extra_query=extra_query, extra_headers=extra_headers
++        )
 
          return response
 
-@@ -2055,8 +2058,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2153,8 +2160,11 @@ class OpenAIFilesAPI(BaseLLM):
          file_id: str,
          openai_client: AsyncOpenAI,
          extra_query: Mapping[str, object] | None = None,
 +        extra_headers: Mapping[str, str] | None = None,
      ) -> FileDeleted:
 -        response: Final = await openai_client.files.delete(file_id=file_id, extra_query=extra_query)
-+        response: Final = await openai_client.files.delete(file_id=file_id, extra_query=extra_query, extra_headers=extra_headers)
++        response: Final = await openai_client.files.delete(
++            file_id=file_id, extra_query=extra_query, extra_headers=extra_headers
++        )
          return response
 
      def delete_file(
-@@ -2071,6 +2075,7 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2169,6 +2179,7 @@ class OpenAIFilesAPI(BaseLLM):
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -88,18 +94,20 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2096,8 +2101,9 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2194,8 +2205,11 @@ class OpenAIFilesAPI(BaseLLM):
                  file_id=file_id,
                  openai_client=openai_client,
                  extra_query=extra_query,
 +                extra_headers=extra_headers,
              )
 -        response: Final = openai_client.files.delete(file_id=file_id, extra_query=extra_query)
-+        response: Final = openai_client.files.delete(file_id=file_id, extra_query=extra_query, extra_headers=extra_headers)
++        response: Final = openai_client.files.delete(
++            file_id=file_id, extra_query=extra_query, extra_headers=extra_headers
++        )
 
          return response
 
-@@ -2106,11 +2112,12 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2204,11 +2218,14 @@ class OpenAIFilesAPI(BaseLLM):
          openai_client: AsyncOpenAI,
          purpose: str | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -107,14 +115,16 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          if isinstance(purpose, str):
 -            response = await openai_client.files.list(purpose=purpose, extra_query=extra_query)
-+            response = await openai_client.files.list(purpose=purpose, extra_query=extra_query, extra_headers=extra_headers)
++            response = await openai_client.files.list(
++                purpose=purpose, extra_query=extra_query, extra_headers=extra_headers
++            )
          else:
 -            response = await openai_client.files.list(extra_query=extra_query)
 +            response = await openai_client.files.list(extra_query=extra_query, extra_headers=extra_headers)
          return response
 
      def list_files(
-@@ -2125,6 +2132,7 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2223,6 +2240,7 @@ class OpenAIFilesAPI(BaseLLM):
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -122,7 +132,7 @@ diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2150,12 +2158,13 @@ class OpenAIFilesAPI(BaseLLM):
+@@ -2248,12 +2266,13 @@ class OpenAIFilesAPI(BaseLLM):
                  purpose=purpose,
                  openai_client=openai_client,
                  extra_query=extra_query,

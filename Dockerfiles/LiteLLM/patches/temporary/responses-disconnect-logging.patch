@@ -5,25 +5,26 @@ delivered output, so a cancellation during reasoning leaves no row.
 
 Record that cancellation as a 499 failure through native failure callbacks and
 the proxy failure hook, which persists the row and releases the request slot;
-final usage stays unknown. Upstream first settles the budget reservation of a
-request cancelled before the provider's first chunk at its input cost, so the
-failure hook cannot refund it. Cancellations after output stay with upstream's
-partial billing.
+final usage stays unknown. Like partial billing, this is best effort: if the
+failure callbacks raise, the slot is released as before. Upstream first settles
+the budget reservation of a request cancelled before the provider's first chunk
+at its input cost, so the failure hook cannot refund it. Cancellations after
+output stay with upstream's partial billing.
 
 Removal check: tests/verify_responses_disconnect.py
 
 diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_request_processing.py
 --- a/litellm/proxy/common_request_processing.py
 +++ b/litellm/proxy/common_request_processing.py
-@@ -203,6 +203,7 @@ from litellm.proxy.utils import (  # noqa: F401  # legacy module exports
-     run_hook_subscribers,
+@@ -216,6 +216,7 @@ from litellm.proxy.utils import (  # noqa: F401  # legacy module exports
  )
  from litellm.responses.mcp.parked_stream_dispatch import in_flight_round_biller, parked_success
-+from litellm.responses.streaming_iterator import BaseResponsesAPIStreamingIterator
- from litellm.responses.streaming_iterator import partial_responses_incomplete_event_on_disconnect, spawn_logging_task
- from litellm.router import Router
- from litellm.router_api import RoutingContext
-@@ -644,6 +645,41 @@ async def _dispatch_disconnect_billing_event(logging_obj: LiteLLMLoggingObj, par
+ from litellm.responses.streaming_iterator import (
++    BaseResponsesAPIStreamingIterator,
+     OutlivesItsConsumer,
+     partial_responses_incomplete_event_on_disconnect,
+     settle_responses_stream_after_consumer_left,
+@@ -711,6 +712,45 @@ async def _dispatch_disconnect_billing_event(logging_obj: LiteLLMLoggingObj, par
      return True
 
 
@@ -53,7 +54,11 @@ diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_r
 +        llm_provider=response.custom_llm_provider or "",
 +        model=response.model or "",
 +    )
-+    await logging_obj.dispatch_failure_handlers(exception, traceback_exception="", prefer_async_handlers=True)
++    try:
++        await logging_obj.dispatch_failure_handlers(exception, traceback_exception="", prefer_async_handlers=True)
++    except Exception as e:  # noqa: BLE001  # disconnect logging is best-effort; never break stream teardown
++        verbose_proxy_logger.debug("Failed to dispatch cancelled Responses stream failure event: %s", e)
++        return False
 +    await proxy_logging_obj.post_call_failure_hook(
 +        request_data=request_data,
 +        original_exception=exception,
@@ -65,7 +70,7 @@ diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_r
  _TOTAL_TIMEOUT_ROUTE_TYPES: Final = frozenset({"acompletion", "aresponses", "anthropic_messages"})
 
 
-@@ -5425,18 +5461,23 @@ class ProxyBaseLLMRequestProcessing:
+@@ -5655,18 +5695,23 @@ class ProxyBaseLLMRequestProcessing:
                      success_event_owns_slot_release = await _bill_partial_streamed_spend_on_disconnect(
                          request_data, response
                      )

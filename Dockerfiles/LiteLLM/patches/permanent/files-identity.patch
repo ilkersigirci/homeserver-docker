@@ -28,18 +28,18 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
  import functools
  import itertools
 +import json
+ import tempfile
  import traceback
  from collections.abc import Iterable, Iterator, Mapping, Sequence
- from dataclasses import dataclass
-@@ -63,6 +64,7 @@ from litellm.proxy.common_utils.openai_error_payload import (
-     openai_error_param,
+@@ -76,6 +77,7 @@ from litellm.proxy.common_utils.openai_error_payload import (
      openai_error_type,
+     with_notice_when_the_create_may_exist,
  )
 +from litellm.proxy.litellm_pre_call_utils import LiteLLMProxyRequestSetup
  from litellm.proxy.openai_files_endpoints.batch_file_validation import (
      BATCH_LINE_SHAPE,
      PASSTHROUGH_BATCH_LINE_SHAPE,
-@@ -240,6 +242,35 @@ def set_files_config(config):
+@@ -270,6 +272,35 @@ def set_files_config(config: object):
      files_config = config
 
 
@@ -75,19 +75,19 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
  def get_files_provider_config(
      custom_llm_provider: str,
  ):
-@@ -568,6 +599,11 @@ async def route_create_file(
-             # add llm_provider_config to data
-             _create_file_request.update(llm_provider_config)
-         _create_file_request.pop("custom_llm_provider", None)
-+        add_user_information_headers(
-+            data=cast(dict, _create_file_request),  # cast-ok: TypedDict is a plain dict at runtime; merged in place
-+            user_api_key_dict=user_api_key_dict,
-+            custom_llm_provider=custom_llm_provider,
-+        )
-         # for now use custom_llm_provider=="openai" -> this will change as LiteLLM adds more providers for acreate_batch
-         response = await litellm.acreate_file(**_create_file_request, custom_llm_provider=custom_llm_provider)
-
-@@ -1182,6 +1218,11 @@ async def get_file_content(
+@@ -657,6 +688,11 @@ async def route_create_file(
+     if llm_provider_config is not None:
+         _create_file_request.update(llm_provider_config)
+     _create_file_request.pop("custom_llm_provider", None)
++    add_user_information_headers(
++        data=cast(dict, _create_file_request),  # cast-ok: TypedDict is a plain dict at runtime; merged in place
++        user_api_key_dict=user_api_key_dict,
++        custom_llm_provider=custom_llm_provider,
++    )
+     provider_upload_request: Final = cast(  # cast-ok: files_settings and router defaults add undeclared keys
+         CreateFileRequest, {**_create_file_request, **router_default_drop_params(llm_router, _create_file_request)}
+     )
+@@ -1284,6 +1320,11 @@ async def get_file_content(
                      user_api_key_dict=user_api_key_dict,
                      custom_llm_provider=custom_llm_provider,
                  )
@@ -99,7 +99,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
 
              from litellm.proxy.openai_files_endpoints.file_content_streaming_handler import (
                  FileContentStreamingHandler,
-@@ -1447,6 +1488,11 @@ async def get_file(
+@@ -1549,6 +1590,11 @@ async def get_file(
                  user_api_key_dict=user_api_key_dict,
                  custom_llm_provider=custom_llm_provider,
              )
@@ -111,7 +111,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
              response = await litellm.afile_retrieve(
                  custom_llm_provider=custom_llm_provider,
                  file_id=file_id,
-@@ -1666,6 +1712,11 @@ async def delete_file(
+@@ -1769,6 +1815,11 @@ async def delete_file(
                  user_api_key_dict=user_api_key_dict,
                  custom_llm_provider=custom_llm_provider,
              )
@@ -123,7 +123,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
              response = await litellm.afile_delete(
                  custom_llm_provider=custom_llm_provider,
                  file_id=file_id,
-@@ -2068,6 +2119,11 @@ async def list_files(
+@@ -2186,6 +2237,11 @@ async def list_files(
                      user_api_key_dict=user_api_key_dict,
                      custom_llm_provider=resolved_custom_llm_provider,
                  )
@@ -133,5 +133,5 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
 +                    custom_llm_provider=resolved_custom_llm_provider,
 +                )
 
-                 response = await litellm.afile_list(
-                     custom_llm_provider=resolved_custom_llm_provider,
+                 response = _as_file_list_page(
+                     await litellm.afile_list(

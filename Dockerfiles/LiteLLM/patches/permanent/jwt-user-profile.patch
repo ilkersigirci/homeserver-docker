@@ -5,74 +5,61 @@ Upstream JWT auth creates the `sub`-keyed user without either. Its
 `user_email_jwt_field` adds the email but also looks up an unknown `sub` by
 email, which this image rules out, and nothing sets the alias.
 
-After the user is resolved by `sub`, apply the SSO login's update
-(`_build_sso_user_update_data`) to the token's standard OIDC claims, the way
-`sync_user_role_and_teams` applies roles. Missing claims and unchanged values
-write nothing.
+When an authorized JWT identity becomes a token, apply the SSO login's update
+(`_build_sso_user_update_data`) to the token's standard OIDC claims through
+the auth host, the way it applies `sync_user_role_and_teams` roles. Missing
+claims and unchanged values write nothing.
 
 Checks: tests/verify_jwt_auth.py
 
-diff --git a/litellm/proxy/auth/handle_jwt.py b/litellm/proxy/auth/handle_jwt.py
---- a/litellm/proxy/auth/handle_jwt.py
-+++ b/litellm/proxy/auth/handle_jwt.py
-@@ -2272,6 +2272,47 @@ class JWTAuthManager:
-                 )
-         return
+diff --git a/litellm/proxy/auth/host/identity.py b/litellm/proxy/auth/host/identity.py
+--- a/litellm/proxy/auth/host/identity.py
++++ b/litellm/proxy/auth/host/identity.py
+@@ -125,6 +125,8 @@ async def project(outcome: RustAuthOutcome, host: PythonAuthHost) -> UserAPIKeyA
+         ):
+             return with_project(auto_registered_key(key, claims, end_user_id, user_email, org_id, policy_user), project)
+         case RustIdentity.Jwt() as jwt_identity:
++            if jwt_identity.user is not None:
++                await host.sync_user_profile(jwt_identity.user, jwt_identity.claims)
+             jwt_token: Final = auth_from_result(jwt_result(jwt_identity, host.api_key), host.parent_otel_span)
+             if jwt_token.managed_agent_context is None and RouteChecks.check_route_access(
+                 route=host.route, allowed_routes=LiteLLMRoutes.mcp_inference_routes.value
+diff --git a/litellm/proxy/auth/host/python.py b/litellm/proxy/auth/host/python.py
+--- a/litellm/proxy/auth/host/python.py
++++ b/litellm/proxy/auth/host/python.py
+@@ -701,6 +701,35 @@ class PythonAuthHost:
+         )
+         return user
 
-+    @staticmethod
-+    async def sync_user_profile(
-+        jwt_valid_token: dict,
-+        user_object: LiteLLM_UserTable | None,
-+        prisma_client: PrismaClient | None,
-+        user_api_key_cache: UserApiKeyCache,
-+    ) -> None:
-+        """Apply the Admin UI SSO login's email and alias update to the token's OIDC claims.
++    @with_service_target(AUTH_OBJECTS_TARGET)
++    async def sync_user_profile(self, user: LiteLLM_UserTable, claims: Mapping[str, object]) -> LiteLLM_UserTable:
++        """Apply the Admin UI SSO login's email and alias update to a JWT user's standard OIDC claims.
 +
 +        The user stays selected by ``sub``. Missing claims and unchanged values write nothing.
 +        """
-+        if user_object is None or prisma_client is None:
-+            return
-+        from litellm.proxy.management_endpoints.ui_sso import _build_sso_user_update_data
++        if self.prisma_client is None:
++            return user
++        from litellm.proxy.management_endpoints.ui_sso import (  # noqa: PLC0415  # ui_sso imports the proxy
++            _build_sso_user_update_data,
++        )
 +
 +        sso_update: Final = _build_sso_user_update_data(
 +            result={
-+                "id": jwt_valid_token.get("sub"),
-+                "display_name": jwt_valid_token.get("name"),
-+                "first_name": jwt_valid_token.get("given_name"),
-+                "last_name": jwt_valid_token.get("family_name"),
++                "id": claims.get("sub"),
++                "display_name": claims.get("name"),
++                "first_name": claims.get("given_name"),
++                "last_name": claims.get("family_name"),
 +            },
-+            user_email=jwt_valid_token.get("email"),
-+            user_id=user_object.user_id,
-+            existing_user_alias=user_object.user_alias,
++            user_email=claims.get("email"),
++            user_id=user.user_id,
++            existing_user_alias=user.user_alias,
 +        )
-+        update: Final = {
-+            name: value for name, value in sso_update.items() if value and value != getattr(user_object, name)
-+        }
++        update: Final = {name: value for name, value in sso_update.items() if value and value != getattr(user, name)}
 +        if not update:
-+            return
-+        await UserRepository(prisma_client).table.update(where={"user_id": user_object.user_id}, data=update)
-+        for name, value in update.items():
-+            setattr(user_object, name, value)
-+        await user_api_key_cache.async_set_cache(
-+            key=user_object.user_id,
-+            value=user_object,
-+            model_type=LiteLLM_UserTable,
-+            ttl=get_management_object_ttl(user_api_key_cache),
-+        )
++            return user
++        stored: Final = await UserRepository(self.prisma_client).update(user.user_id, update, id_field="user_id")
++        return await self._recache_user(stored or user.model_copy(update=update))
 +
-     @staticmethod
-     async def _attach_team_from_header_for_admin(
-         admin_result: JWTAuthBuilderResult,
-@@ -3002,6 +3043,12 @@ class JWTAuthManager:
-                 prisma_client=prisma_client,
-                 user_api_key_cache=user_api_key_cache,
-             )
-+            await JWTAuthManager.sync_user_profile(
-+                jwt_valid_token=jwt_valid_token,
-+                user_object=user_object,
-+                prisma_client=prisma_client,
-+                user_api_key_cache=user_api_key_cache,
-+            )
-
-         # If JWT did not resolve team_id, attempt a team fallback.
-         if selected_team_id is None and db_team_fallback:
+     @with_service_target(AUTH_OBJECTS_TARGET)
+     async def set_user_role(self, user: LiteLLM_UserTable, role: str) -> LiteLLM_UserTable:
+         stored: Final = await UserRepository(self._db()).set_role(user.user_id, role)

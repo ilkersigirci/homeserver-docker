@@ -1,39 +1,23 @@
 Upstream bug: JWT auth never authorizes client-supplied fallbacks
 (`fallbacks`, `context_window_fallbacks`, ...). common_checks covers only the
-primary model; the virtual-key, custom-auth, and Responses WebSocket
-first-frame paths call enforce_key_and_fallback_model_access, but the HTTP
-JWT path does not, so a JWT user restricted to one model can name a denied
-model as a fallback and be served by it.
+primary model; the virtual-key projection asks the central checks to run
+enforce_key_and_fallback_model_access (`requires_key_model_check`), but the
+JWT projection does not, so a JWT user restricted to one model can name a
+denied model as a fallback and be served by it.
 
-Run the same check on the JWT path after the token is built.
+Ask for the same check when a JWT identity becomes a token.
 
 Removal check: fallback check in tests/verify_jwt_auth.py
-diff --git a/litellm/proxy/auth/user_api_key_auth.py b/litellm/proxy/auth/user_api_key_auth.py
---- a/litellm/proxy/auth/user_api_key_auth.py
-+++ b/litellm/proxy/auth/user_api_key_auth.py
-@@ -2468,6 +2468,7 @@ async def user_api_key_auth_builder(
-         general_settings,
-         jwt_handler,
-         litellm_proxy_admin_name,
-+        llm_model_list,
-         llm_router,
-         master_key,
-         model_max_budget_limiter,
-@@ -2784,6 +2785,17 @@ async def user_api_key_auth_builder(
-                     and master_key is not None
-                 )
-                 if not falls_through_to_key_checks:
-+                    # Same as the virtual-key path: common_checks covers only the primary
-+                    # model, so authorize client-supplied fallbacks here too.
-+                    await enforce_key_and_fallback_model_access(
-+                        valid_token=valid_token,
-+                        request_data=request_data,
-+                        route=route,
-+                        request=request,
-+                        llm_model_list=llm_model_list,
-+                        llm_router=llm_router,
-+                    )
-+
-                     # Check if model has zero cost - if so, skip all budget checks
-                     model = _get_model_from_request_context(
-                         request_data=request_data,
+diff --git a/litellm/proxy/auth/host/identity.py b/litellm/proxy/auth/host/identity.py
+--- a/litellm/proxy/auth/host/identity.py
++++ b/litellm/proxy/auth/host/identity.py
+@@ -132,6 +132,9 @@ async def project(outcome: RustAuthOutcome, host: PythonAuthHost) -> UserAPIKeyA
+                 route=host.route, allowed_routes=LiteLLMRoutes.mcp_inference_routes.value
+             ):
+                 return await _admitted_mcp_user(jwt_token)
++            # As for a virtual key: common_checks covers only the primary model, so the
++            # central checks also authorize client-supplied fallbacks.
++            host.call().request.state.requires_key_model_check = True
+             return jwt_token
+         case None:
+             raise RuntimeError("rust auth projected an outcome with no identity")

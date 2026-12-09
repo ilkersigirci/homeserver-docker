@@ -11,14 +11,16 @@ Removal check: tests/verify_logging.py
 diff --git a/litellm/litellm_core_utils/litellm_logging.py b/litellm/litellm_core_utils/litellm_logging.py
 --- a/litellm/litellm_core_utils/litellm_logging.py
 +++ b/litellm/litellm_core_utils/litellm_logging.py
-@@ -5978,20 +5978,22 @@ class Logging(LiteLLMLoggingBaseClass):
+@@ -6526,20 +6526,24 @@ class Logging(LiteLLMLoggingBaseClass):
              result,
              (ResponseCompletedEvent, ResponseIncompleteEvent, ResponseFailedEvent),
          ):
-+            response = result.response
-+            if isinstance(response, dict):
-+                # The stream parser's validation fallback leaves nested dicts.
-+                response = ResponsesAPIResponse.model_construct(**response)
++            # The stream parser's validation fallback leaves nested dicts.
++            response: Final = (
++                ResponsesAPIResponse.model_construct(**result.response)
++                if isinstance(result.response, dict)
++                else result.response
++            )
              ## return unified Usage object
 -            if isinstance(result.response.usage, ResponseAPIUsage):
 +            if isinstance(response.usage, (ResponseAPIUsage, dict)):
@@ -41,7 +43,7 @@ diff --git a/litellm/litellm_core_utils/litellm_logging.py b/litellm/litellm_cor
                      "usage",
                      (
                          transformed_usage.model_dump()
-@@ -5999,7 +6001,7 @@ class Logging(LiteLLMLoggingBaseClass):
+@@ -6547,7 +6551,7 @@ class Logging(LiteLLMLoggingBaseClass):
                          else dict(transformed_usage)
                      ),
                  )

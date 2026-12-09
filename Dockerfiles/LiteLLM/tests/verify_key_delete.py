@@ -15,17 +15,18 @@ from litellm.proxy.common_utils.user_api_key_cache import UserApiKeyCache
 from litellm.proxy.management_endpoints.key_management_endpoints import (
     delete_verification_tokens,
 )
+from litellm.redis.stores.auth_cache import AuthObject
 
 
 async def main() -> None:
     hashed_token: Final = hash_token("sk-key-delete-check")
+    cache_key: Final = AuthObject.virtual_key(hashed_token)
     key_row: Final = LiteLLM_VerificationToken(token=hashed_token, user_id="user-check", key_alias="check")
     prisma_client: Final = AsyncMock()
     prisma_client.db.litellm_verificationtoken.find_many = AsyncMock(return_value=[key_row])
-    prisma_client.db.litellm_jwtkeymapping.find_many = AsyncMock(return_value=[])
     prisma_client.delete_data = AsyncMock(return_value=[hashed_token])
     cache: Final = UserApiKeyCache()
-    cache.set_cache(key=hashed_token, value=UserAPIKeyAuth(token=hashed_token, user_id="user-check"))
+    cache.set_cache(key=cache_key, value=UserAPIKeyAuth(token=hashed_token, user_id="user-check"))
     broadcast: Final[list[str]] = []
 
     async def publish(cache_keys: Sequence[str]) -> None:
@@ -34,6 +35,11 @@ async def main() -> None:
     with (
         patch("litellm.proxy.proxy_server.prisma_client", prisma_client),
         patch("litellm.proxy.auth.auth_checks.broadcast_evictions", publish),
+        # The key has no JWT key mappings to evict.
+        patch(
+            "litellm.proxy.management_endpoints.key_management_endpoints.get_jwt_key_mapping_cache_keys_for_token",
+            AsyncMock(return_value=()),
+        ),
     ):
         await delete_verification_tokens(
             tokens=["sk-key-delete-check"],
@@ -41,9 +47,9 @@ async def main() -> None:
             user_api_key_dict=UserAPIKeyAuth(user_role=LitellmUserRoles.PROXY_ADMIN),
         )
 
-    assert cache.get_cache(key=hashed_token) is None
+    assert cache.get_cache(key=cache_key) is None
     # Other workers drop their cached copy when the eviction is broadcast.
-    assert broadcast == [hashed_token], broadcast
+    assert cache_key.key in broadcast, broadcast
     print("Key delete eviction checks passed")
 
 
