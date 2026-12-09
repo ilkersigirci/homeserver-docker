@@ -94,7 +94,7 @@ services:
       start_period: 30s
 
   rybbit-backend:
-    image: ghcr.io/rybbit-io/rybbit-backend:v2.6.1@sha256:d354b1abf15841fa107260546c524cc6254980fbcf0c3f9780fec669a4dc6297
+    image: ghcr.io/rybbit-io/rybbit-backend:v2.10.0@sha256:5e965d50ce7c541c086d246387a86412902670508a074a9e2a6ff170804f17ce
     container_name: rybbit-backend
     restart: $RESTART_POLICY_MAINTENANCE
     depends_on:
@@ -172,7 +172,7 @@ services:
       glance.description: "OSS alternative API to Google Analytics"
 
   rybbit-client:
-    image: ghcr.io/rybbit-io/rybbit-client:v2.6.1@sha256:c8ea9acfad5c90695f262e91e111a7ba5b148c25bb6650ab34a0eae2a03d97ff
+    image: ghcr.io/rybbit-io/rybbit-client:v2.10.0@sha256:24e8b0d6f8008f6f58c1ee34845a87ec2d3e3ce2578ea18a076f7396fef5f7f3
     container_name: rybbit-client
     restart: $RESTART_POLICY_MAINTENANCE
     depends_on:
