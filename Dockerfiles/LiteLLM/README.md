@@ -72,6 +72,8 @@ the patch changes, and its removal check.
   files_settings on file retrieve, content, delete, and list
 - [`files-extra-headers.patch`](patches/temporary/files-extra-headers.patch):
   per-request headers on OpenAI file retrieve, list, and delete
+- [`image-generation-headers.patch`](patches/temporary/image-generation-headers.patch):
+  request headers kept out of image generation bodies
 
 At each LiteLLM upgrade, test the pinned release without each workaround. Remove
 a patch, its source hashes, and its entry above only when its removal check

@@ -1,0 +1,35 @@
+Upstream bug: OpenAI image generation maps the request's extra_headers into the
+JSON body, so the provider rejects POST /v1/images/generations with HTTP 400
+"Unknown parameter: 'extra_headers'". With forward_traceparent_to_llm_provider
+the proxy puts the caller's traceparent in extra_headers, so a plain request
+fails unless the deployment sets additional_drop_params: ["extra_headers"].
+
+https://github.com/BerriAI/litellm/issues/40628
+https://github.com/BerriAI/litellm/pull/41811
+
+Adapted from the pull request's litellm/images/main.py change, for image
+generation only: keep extra_headers and headers out of body parameter mapping
+for every provider, not only chatgpt/. The merged headers still reach the
+OpenAI SDK as HTTP headers. The pull request's image edit, Azure, and OpenAI
+handler changes are not carried.
+
+Removal check: tests/verify_image_generation_headers.py
+
+--- a/litellm/images/main.py
++++ b/litellm/images/main.py
+@@ -332,11 +332,11 @@
+             "quality",
+             "size",
+             "style",
++            # Header containers: HTTP headers only, never request body fields.
++            "extra_headers",
++            "headers",
+         ]
+-        non_default_params: Final = filter_out_litellm_params(
+-            kwargs,
+-            excluding=[*openai_params, "extra_headers", "headers"] if chatgpt_params is not None else openai_params,
+-        )
++        non_default_params: Final = filter_out_litellm_params(kwargs, excluding=openai_params)
+
+         image_generation_config: BaseImageGenerationConfig | None = None
+         if custom_llm_provider is not None and custom_llm_provider in LlmProviders._member_map_.values():
