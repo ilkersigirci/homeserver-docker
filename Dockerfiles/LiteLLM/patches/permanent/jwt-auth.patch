@@ -3,9 +3,9 @@ outside litellm/enterprise/) so an OIDC access token acts as its Internal User.
 
 - Remove the premium_user gates in front of `general_settings.enable_jwt_auth`:
   in the Rust auth planner that picks JWT auth for a request
-  (gateway-auth-core plan), and in the MCP check that identifies the caller
-  behind a bearer sent to `delegate_auth_to_upstream` servers. OAuth2
-  introspection keeps its gate.
+  (gateway-auth-core plan, whose unit tests now expect it), and in the MCP
+  check that identifies the caller behind a bearer sent to
+  `delegate_auth_to_upstream` servers. OAuth2 introspection keeps its gate.
 - Require the RFC 9068 section 4 `typ: at+jwt` header so ID tokens and other
   JWTs are never accepted as access tokens. Upstream JWT auth serves any IdP
   JWT, including Keycloak's default `typ: JWT`, so this is this image's token
@@ -119,4 +119,32 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/plan/mod.rs b/litellm/rus
 +            Self::JwtWithOperatorCode | Self::Jwt => None,
              Self::Public | Self::OAuth2Proxy | Self::PassThroughOpen | Self::Key => None,
          }
+     }
+@@ -226,14 +227,14 @@ mod tests {
+     }
+
+     #[rstest]
+-    fn jwt_without_license_is_refused(settings: Settings) {
++    fn jwt_without_license_is_allowed(settings: Settings) {
+         let settings = Settings {
+             premium: false,
+             ..settings
+         };
+         assert_eq!(
+             plan(&request("/chat/completions", &Token::new(JWT)), &settings),
+-            Err(PremiumRequired::Jwt)
++            Ok(Plan::Jwt)
+         );
+         assert_eq!(
+             plan(&request("/chat/completions", &Token::new(KEY)), &settings),
+@@ -336,9 +337,10 @@ mod tests {
+             ..request("/chat/completions", &token)
+         };
+         assert_eq!(plan(&routed, &settings), Err(PremiumRequired::OAuth2));
++        // OAuth2 keeps its license; JWT does not need one here.
+         assert_eq!(
+             plan(&request("/team/new", &token), &settings),
+-            Err(PremiumRequired::Jwt)
++            Ok(Plan::Jwt)
+         );
      }

@@ -281,6 +281,12 @@ OpenTelemetry SDK assigns each process its own ID.
     the installed proxy. Fix failures without skipping checks or accepting patch
     fuzz. Verify startup with an isolated configuration if entrypoint or
     migration behavior changed; do not restart the live stack for a patch rebase.
+
+    While iterating, add `--build-arg MATURIN_PEP517_ARGS="--profile ci"` to
+    compile the Rust native module with upstream's unoptimized `ci` profile; the
+    final build and the publish workflow keep the release profile. Test Rust
+    patches with `cargo test -p <crate>` in the patched checkout's `litellm/rust`,
+    which pins upstream's toolchain.
 5. Run `uvx prek run --files <changed-files>`.
 
 Renovate proposes version bumps; each needs the source commit, hashes, patches,

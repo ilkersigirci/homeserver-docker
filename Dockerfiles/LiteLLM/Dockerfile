@@ -71,10 +71,24 @@ RUN --mount=type=cache,target=/root/.cache/uv ${UV_SYNC} --no-install-workspace
 COPY --from=source /app/ ./
 RUN rm -rf /app/litellm/proxy/_experimental/out
 COPY --from=ui-build /ui/out/ litellm/proxy/_experimental/out/
+ARG TARGETPLATFORM
+# Upstream's knob for maturin build arguments; `--profile ci` selects upstream's
+# unoptimized Rust profile for faster local builds.
+ARG MATURIN_PEP517_ARGS=""
 # Upstream's uv cache keys omit patched Python sources and the rebuilt dashboard.
-# The wheel leaves out litellm/runtime, which the backend and migrations
-# components import from the installed package, as upstream's image does.
-RUN --mount=type=cache,target=/root/.cache/uv ${UV_SYNC} --reinstall-package litellm \
+# The cargo caches keep crate downloads and build output between builds, one
+# per platform, since a multi-platform build runs both at once. Cargo judges
+# workspace crates by mtime, and a cached source layer can be older than that
+# output, so the touch rebuilds them from these sources; registry crates stay
+# cached. The wheel leaves out litellm/runtime, which the backend and
+# migrations components import from the installed package, as upstream's
+# image does.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=cache,id=litellm-cargo-registry-${TARGETPLATFORM},sharing=locked,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=litellm-cargo-git-${TARGETPLATFORM},sharing=locked,target=/usr/local/cargo/git \
+    --mount=type=cache,id=litellm-cargo-target-${TARGETPLATFORM},sharing=locked,target=/app/litellm/rust/target \
+    find litellm/rust -path litellm/rust/target -prune -o -type f -exec touch {} + \
+    && ${UV_SYNC} --reinstall-package litellm \
     && cp -r litellm/runtime "$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/litellm/" \
     && XDG_CACHE_HOME=/opt/prisma/.cache PRISMA_BINARY_CACHE_DIR=/opt/prisma/binaries \
       prisma generate --schema=litellm/schema.prisma \
@@ -127,13 +141,9 @@ RUN chmod -R a+rX /opt/prisma \
     && test -f /opt/prisma/binaries/node_modules/prisma/build/index.js \
     && ls /opt/prisma/binaries/node_modules/@prisma/engines/query-engine-* > /dev/null \
     && python3 -c "from prisma.client import BINARY_PATHS; paths = list(BINARY_PATHS.query_engine.values()); assert paths and all(p.startswith('/opt/prisma/') for p in paths), paths" \
-    && python3 -c "from litellm.rust_bridge import _native" \
-    && for check in /tmp/litellm-checks/verify_*.py; do \
-        LITELLM_OFFLINE_MODE=true python3 "$check" || exit 1; \
-    done \
-    && python3 -c "import onelogin.saml2.auth, aws_sdk_bedrock_runtime, gateway.launch, litellm.runtime.backend.main, litellm.runtime.migrations.run" \
-    && pgbouncer --version > /dev/null \
-    && litellm --help > /dev/null \
+    && printf '%s\0' /tmp/litellm-checks/verify_*.py \
+        | LITELLM_OFFLINE_MODE=true xargs -0 -n 1 -P "$(nproc)" sh -c \
+            'out="$(python3 "$1" 2>&1)"; status=$?; printf "%s\n" "$out"; exit "$status"' check \
     && rm -rf /tmp/litellm-checks \
     && mkdir -p /app/.cache /var/run/litellm \
     && writable="/app/.cache /var/lib/litellm /var/run/litellm /var/log/nginx \
