@@ -1,8 +1,8 @@
 diff --git a/api-contracts/openapi/openapi.yaml b/api-contracts/openapi/openapi.yaml
-index ab4c9c7..45d6be8 100644
+index 77c7e70..03a7dbd 100644
 --- a/api-contracts/openapi/openapi.yaml
 +++ b/api-contracts/openapi/openapi.yaml
-@@ -122,4 +122,8 @@ paths:
+@@ -130,4 +130,8 @@ paths:
    /api/v1/users/github/callback:
      $ref: "./paths/user/user.yaml#/oauth-callback-github"
 +  /api/v1/users/oidc/start:
@@ -12,16 +12,17 @@ index ab4c9c7..45d6be8 100644
    /api/v1/tenants/{tenant}/slack/start:
      $ref: "./paths/user/user.yaml#/oauth-start-slack"
 diff --git a/api-contracts/openapi/paths/user/user.yaml b/api-contracts/openapi/paths/user/user.yaml
-index fcc3652..634738b 100644
+index fcc3652..c8845c5 100644
 --- a/api-contracts/openapi/paths/user/user.yaml
 +++ b/api-contracts/openapi/paths/user/user.yaml
-@@ -245,4 +245,36 @@ oauth-callback-github:
+@@ -245,4 +245,38 @@ oauth-callback-github:
      tags:
        - User
 +oauth-start-oidc:
 +  get:
 +    description: Starts the OIDC OAuth flow
 +    operationId: user:update:oidc-oauth-start
++    x-payloads: false
 +    responses:
 +      "302":
 +        description: Successfully started the OAuth flow
@@ -38,6 +39,7 @@ index fcc3652..634738b 100644
 +  get:
 +    description: Completes the OIDC OAuth flow
 +    operationId: user:update:oidc-oauth-callback
++    x-payloads: false
 +    responses:
 +      "302":
 +        description: Successfully completed the OAuth flow
@@ -52,17 +54,6 @@ index fcc3652..634738b 100644
 +      - User
  oauth-start-slack:
    get:
-diff --git a/api/v1/server/authz/rbac.yaml b/api/v1/server/authz/rbac.yaml
-index 98efe24..9c4fd8b 100644
---- a/api/v1/server/authz/rbac.yaml
-+++ b/api/v1/server/authz/rbac.yaml
-@@ -148,4 +148,6 @@ roles:
-       - TenantEntitlementsGet
-       - UserUpdateGoogleOauthStart
-+      - UserUpdateOidcOauthStart
-+      - UserUpdateOidcOauthCallback
-       - V1CelDebug
-       - V1WorkflowRunGetTimings
 diff --git a/api/v1/server/handlers/metadata/get.go b/api/v1/server/handlers/metadata/get.go
 index 5fc1656..38f31d9 100644
 --- a/api/v1/server/handlers/metadata/get.go
@@ -76,9 +67,41 @@ index 5fc1656..38f31d9 100644
 +		}
  	}
 
+diff --git a/api/v1/server/handlers/users/direct_login_test.go b/api/v1/server/handlers/users/direct_login_test.go
+index b8f22f7..072d7cd 100644
+--- a/api/v1/server/handlers/users/direct_login_test.go
++++ b/api/v1/server/handlers/users/direct_login_test.go
+@@ -6,7 +6,9 @@ import (
+ 	"testing"
+
++	"github.com/coreos/go-oidc/v3/oidc"
+ 	"github.com/labstack/echo/v4"
+ 	"github.com/rs/zerolog"
+ 	"github.com/stretchr/testify/require"
++	"golang.org/x/oauth2"
+
+ 	"github.com/hatchet-dev/hatchet/api/v1/server/middleware/redirect"
+@@ -42,4 +44,6 @@ func exchangeTokenConfig() *server.ServerConfig {
+ 				},
+ 			},
++			OIDCOAuthConfig: &oauth2.Config{},
++			OIDCProvider:    &oidc.Provider{},
+ 		},
+ 	}
+@@ -113,4 +117,10 @@ func assertDirectLoginRejected(t *testing.T, svc *UserService, operationID strin
+ 		_, err := svc.UserUpdateGithubOauthCallback(c, gen.UserUpdateGithubOauthCallbackRequestObject{})
+ 		requireSignupDisabledRedirect(t, err, rec)
++	case "UserUpdateOidcOauthStart":
++		_, err := svc.UserUpdateOidcOauthStart(c, gen.UserUpdateOidcOauthStartRequestObject{})
++		requireSignupDisabledRedirect(t, err, rec)
++	case "UserUpdateOidcOauthCallback":
++		_, err := svc.UserUpdateOidcOauthCallback(c, gen.UserUpdateOidcOauthCallbackRequestObject{})
++		requireSignupDisabledRedirect(t, err, rec)
+ 	default:
+ 		t.Fatalf("public operation %s is not rejected when exchange tokens are enabled", operationID)
 diff --git a/api/v1/server/handlers/users/oidc_oauth_callback.go b/api/v1/server/handlers/users/oidc_oauth_callback.go
 new file mode 100644
-index 0000000..dfdd48a
+index 0000000..040b8b2
 --- /dev/null
 +++ b/api/v1/server/handlers/users/oidc_oauth_callback.go
 @@ -0,0 +1,224 @@
@@ -109,7 +132,7 @@ index 0000000..dfdd48a
 +// Note: we want all errors to redirect, otherwise the user will be greeted with raw JSON in the middle of the login flow.
 +func (u *UserService) UserUpdateOidcOauthCallback(ctx echo.Context, _ gen.UserUpdateOidcOauthCallbackRequestObject) (gen.UserUpdateOidcOauthCallbackResponseObject, error) {
 +	if u.config.Auth.ConfigFile.DirectUserLoginDisabled() || u.config.Auth.OIDCOAuthConfig == nil || u.config.Auth.OIDCProvider == nil {
-+		return nil, redirect.GetRedirectWithError(ctx, u.config.Logger, nil, "OIDC authentication is not configured.")
++		return nil, redirect.GetRedirectWithError(ctx, u.config.Logger, nil, "User signup is disabled.")
 +	}
 +
 +	helpers := authn.NewSessionHelpers(u.config.SessionStore)
@@ -879,7 +902,7 @@ index 0000000..e264a67
 +}
 diff --git a/api/v1/server/handlers/users/oidc_oauth_start.go b/api/v1/server/handlers/users/oidc_oauth_start.go
 new file mode 100644
-index 0000000..cf67cbd
+index 0000000..0b65505
 --- /dev/null
 +++ b/api/v1/server/handlers/users/oidc_oauth_start.go
 @@ -0,0 +1,56 @@
@@ -909,7 +932,7 @@ index 0000000..cf67cbd
 +// Note: we want all errors to redirect, otherwise the user will be greeted with raw JSON in the middle of the login flow.
 +func (u *UserService) UserUpdateOidcOauthStart(ctx echo.Context, _ gen.UserUpdateOidcOauthStartRequestObject) (gen.UserUpdateOidcOauthStartResponseObject, error) {
 +	if u.config.Auth.ConfigFile.DirectUserLoginDisabled() || u.config.Auth.OIDCOAuthConfig == nil {
-+		return nil, redirect.GetRedirectWithError(ctx, u.config.Logger, nil, "OIDC authentication is not configured.")
++		return nil, redirect.GetRedirectWithError(ctx, u.config.Logger, nil, "User signup is disabled.")
 +	}
 +
 +	helpers := authn.NewSessionHelpers(u.config.SessionStore)
@@ -940,10 +963,10 @@ index 0000000..cf67cbd
 +	}, nil
 +}
 diff --git a/api/v1/server/oas/gen/openapi.gen.go b/api/v1/server/oas/gen/openapi.gen.go
-index 5073b72..a252ae8 100644
+index e234e79..3e2bb2d 100644
 --- a/api/v1/server/oas/gen/openapi.gen.go
 +++ b/api/v1/server/oas/gen/openapi.gen.go
-@@ -4567,4 +4567,10 @@ type ServerInterface interface {
+@@ -4609,4 +4609,10 @@ type ServerInterface interface {
  	// (GET /api/v1/users/memberships)
  	TenantMembershipsList(ctx echo.Context) error
 +	// Complete OIDC OAuth flow
@@ -954,7 +977,7 @@ index 5073b72..a252ae8 100644
 +	UserUpdateOidcOauthStart(ctx echo.Context) error
  	// Change user password
  	// (POST /api/v1/users/password)
-@@ -8952,4 +8958,22 @@ func (w *ServerInterfaceWrapper) TenantMembershipsList(ctx echo.Context) error {
+@@ -9206,4 +9212,22 @@ func (w *ServerInterfaceWrapper) TenantMembershipsList(ctx echo.Context) error {
  }
 
 +// UserUpdateOidcOauthCallback converts echo context to params.
@@ -977,14 +1000,14 @@ index 5073b72..a252ae8 100644
 +
  // UserUpdatePassword converts echo context to params.
  func (w *ServerInterfaceWrapper) UserUpdatePassword(ctx echo.Context) error {
-@@ -9397,4 +9421,6 @@ func RegisterHandlersWithBaseURL(router EchoRouter, si ServerInterface, baseURL
+@@ -9660,4 +9684,6 @@ func RegisterHandlersWithBaseURL(router EchoRouter, si ServerInterface, baseURL
  	router.POST(baseURL+"/api/v1/users/logout", wrapper.UserUpdateLogout)
  	router.GET(baseURL+"/api/v1/users/memberships", wrapper.TenantMembershipsList)
 +	router.GET(baseURL+"/api/v1/users/oidc/callback", wrapper.UserUpdateOidcOauthCallback)
 +	router.GET(baseURL+"/api/v1/users/oidc/start", wrapper.UserUpdateOidcOauthStart)
  	router.POST(baseURL+"/api/v1/users/password", wrapper.UserUpdatePassword)
  	router.POST(baseURL+"/api/v1/users/register", wrapper.UserCreate)
-@@ -16342,4 +16368,46 @@ func (response TenantMembershipsList429JSONResponse) VisitTenantMembershipsListR
+@@ -17031,4 +17057,46 @@ func (response TenantMembershipsList429JSONResponse) VisitTenantMembershipsListR
  }
 
 +type UserUpdateOidcOauthCallbackRequestObject struct {
@@ -1031,7 +1054,7 @@ index 5073b72..a252ae8 100644
 +
  type UserUpdatePasswordRequestObject struct {
  	Body *UserUpdatePasswordJSONRequestBody
-@@ -17311,4 +17379,8 @@ type StrictServerInterface interface {
+@@ -18018,4 +18086,8 @@ type StrictServerInterface interface {
  	TenantMembershipsList(ctx echo.Context, request TenantMembershipsListRequestObject) (TenantMembershipsListResponseObject, error)
 
 +	UserUpdateOidcOauthCallback(ctx echo.Context, request UserUpdateOidcOauthCallbackRequestObject) (UserUpdateOidcOauthCallbackResponseObject, error)
@@ -1040,7 +1063,7 @@ index 5073b72..a252ae8 100644
 +
  	UserUpdatePassword(ctx echo.Context, request UserUpdatePasswordRequestObject) (UserUpdatePasswordResponseObject, error)
 
-@@ -20770,4 +20842,44 @@ func (sh *strictHandler) TenantMembershipsList(ctx echo.Context) error {
+@@ -21689,4 +21761,44 @@ func (sh *strictHandler) TenantMembershipsList(ctx echo.Context) error {
  }
 
 +// UserUpdateOidcOauthCallback operation
@@ -1085,76 +1108,156 @@ index 5073b72..a252ae8 100644
 +
  // UserUpdatePassword operation
  func (sh *strictHandler) UserUpdatePassword(ctx echo.Context) error {
-@@ -21550,35 +21662,36 @@ var swaggerSpec = []string{
- 	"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",
-+	"AP//Lfs7XmVRBAA=",
+@@ -22466,75 +22578,76 @@ var swaggerSpec = []string{
+ 	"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",
+-	"oCVLo5P3JyfPP57/HwAA///9drAMJpwEAA==",
++	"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",
++	"BJ8EAA==",
  }
 
 diff --git a/frontend/app/src/pages/auth/components/auth-page.tsx b/frontend/app/src/pages/auth/components/auth-page.tsx
-index 8076460..cddff6f 100644
+index e7aaebe..d83d7fc 100644
 --- a/frontend/app/src/pages/auth/components/auth-page.tsx
 +++ b/frontend/app/src/pages/auth/components/auth-page.tsx
 @@ -32,4 +32,5 @@ export function AuthPage({
@@ -1166,9 +1269,9 @@ index 8076460..cddff6f 100644
 @@ -37,5 +38,6 @@ export function AuthPage({
      githubEnabled && 'github',
      ssoEnabled && 'sso',
--  ].filter(Boolean) as Array<'google' | 'github' | 'sso'>;
+-  ].filter(Boolean) as ('google' | 'github' | 'sso')[];
 +    oidcEnabled && 'oidc',
-+  ].filter(Boolean) as Array<'google' | 'github' | 'sso' | 'oidc'>;
++  ].filter(Boolean) as ('google' | 'github' | 'sso' | 'oidc')[];
 
    const localAuthVisible = showLocalAuth ?? basicEnabled;
 diff --git a/frontend/app/src/pages/auth/components/social-auth.tsx b/frontend/app/src/pages/auth/components/social-auth.tsx
@@ -1199,10 +1302,10 @@ index 11e10fc..4b7b6a3 100644
  };
 
 diff --git a/frontend/docs/content/docs/self-hosting/configuration-options.mdx b/frontend/docs/content/docs/self-hosting/configuration-options.mdx
-index 9eca07e..586fb73 100644
+index 3b629de..c533192 100644
 --- a/frontend/docs/content/docs/self-hosting/configuration-options.mdx
 +++ b/frontend/docs/content/docs/self-hosting/configuration-options.mdx
-@@ -328,4 +328,13 @@ Variables marked with ⚠️ are conditionally required when specific features a
+@@ -373,4 +373,13 @@ The remaining variables override the matching `DATABASE_` setting for the OLAP p
  | `SERVER_AUTH_GITHUB_CLIENT_SECRET` ⚠️  | GitHub auth client secret (required if GitHub auth enabled) |                                  |
  | `SERVER_AUTH_GITHUB_SCOPES`            | GitHub auth scopes                                          | `["read:user", "user:email"]`    |
 +| `SERVER_AUTH_OIDC_ENABLED`             | Whether generic OIDC auth is enabled                        | `false`                          |
@@ -1217,7 +1320,7 @@ index 9eca07e..586fb73 100644
 
  ## Task Queue Configuration
 diff --git a/go.mod b/go.mod
-index b5c4a75..574fedd 100644
+index f1f9ebd..1c194fc 100644
 --- a/go.mod
 +++ b/go.mod
 @@ -17,4 +17,5 @@ require (
@@ -1225,31 +1328,42 @@ index b5c4a75..574fedd 100644
  	github.com/containerd/errdefs v1.0.0
 +	github.com/coreos/go-oidc/v3 v3.18.0
  	github.com/creasty/defaults v1.11.0
- 	github.com/docker/go-sdk/context v0.1.0-alpha013
-@@ -26,4 +27,5 @@ require (
+ 	github.com/daytonaio/daytona/libs/sdk-go v0.190.0
+@@ -27,4 +28,5 @@ require (
  	github.com/go-chi/chi/v5 v5.5.0
- 	github.com/go-co-op/gocron/v2 v2.22.0
+ 	github.com/go-co-op/gocron/v2 v2.23.2
 +	github.com/go-jose/go-jose/v4 v4.1.4
  	github.com/google/go-github/v57 v57.0.0
  	github.com/google/jsonschema-go v0.4.3
 diff --git a/go.sum b/go.sum
-index eafa386..8a42729 100644
+index af793a3..af405d9 100644
 --- a/go.sum
 +++ b/go.sum
-@@ -141,4 +141,6 @@ github.com/containerd/log v0.1.0/go.mod h1:VRRf09a7mHDIRezVKTRCrOq78v577GXq3bSa3
+@@ -143,4 +143,6 @@ github.com/containerd/log v0.1.0/go.mod h1:VRRf09a7mHDIRezVKTRCrOq78v577GXq3bSa3
  github.com/containerd/platforms v0.2.1 h1:zvwtM3rz2YHPQsF2CHYM8+KtB5dvhISiXh5ZpSBQv6A=
  github.com/containerd/platforms v0.2.1/go.mod h1:XHCb+2/hzowdiut9rkudds9bE5yJ7npe7dG/wG+uFPw=
 +github.com/coreos/go-oidc/v3 v3.18.0 h1:V9orjXynvu5wiC9SemFTWnG4F45v403aIcjWo0d41+A=
 +github.com/coreos/go-oidc/v3 v3.18.0/go.mod h1:DYCf24+ncYi+XkIH97GY1+dqoRlbaSI26KVTCI9SrY4=
  github.com/cpuguy83/dockercfg v0.3.2 h1:DlJTyZGBDlXqUZ2Dk2Q3xHs/FtnooJJVaad2S9GKorA=
  github.com/cpuguy83/dockercfg v0.3.2/go.mod h1:sugsbF4//dDlL/i+S+rtpIWp+5h0BHJHfjj5/jFyUJc=
-@@ -205,4 +207,6 @@ github.com/go-co-op/gocron/v2 v2.22.0/go.mod h1:hiH/U9RMhTi1BBZJmef9s3KC9QwhpBF6
+@@ -213,4 +215,6 @@ github.com/go-co-op/gocron/v2 v2.23.2/go.mod h1:QwAfxPmGC9tPDL5R9R3inaJYPDvYEXs/
  github.com/go-errors/errors v1.4.2 h1:J6MZopCL4uSllY1OfXM374weqZFFItUbrImctkmUxIA=
  github.com/go-errors/errors v1.4.2/go.mod h1:sIVyrIiJhuEF+Pj9Ebtd6P/rEYROXFi3BopGUQ5a5Og=
 +github.com/go-jose/go-jose/v4 v4.1.4 h1:moDMcTHmvE6Groj34emNPLs/qtYXRVcd6S7NHbHz3kA=
 +github.com/go-jose/go-jose/v4 v4.1.4/go.mod h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=
  github.com/go-logfmt/logfmt v0.6.1 h1:4hvbpePJKnIzH1B+8OR/JPbTx37NktoI9LE2QZBBkvE=
  github.com/go-logfmt/logfmt v0.6.1/go.mod h1:EV2pOAQoZaT1ZXZbqDl5hrymndi4SY9ED9/z6CO0XAk=
+diff --git a/internal/permissions/users.yaml b/internal/permissions/users.yaml
+index 4fae075..a4ff54f 100644
+--- a/internal/permissions/users.yaml
++++ b/internal/permissions/users.yaml
+@@ -181,4 +181,6 @@ roles:
+       - TenantEntitlementsGet
+       - UserUpdateGoogleOauthStart
++      - UserUpdateOidcOauthStart
++      - UserUpdateOidcOauthCallback
+       - V1CelDebug
+       - V1WorkflowRunGetTimings
 diff --git a/pkg/auth/oauth/configs.go b/pkg/auth/oauth/configs.go
 index a0d1812..98701c5 100644
 --- a/pkg/auth/oauth/configs.go
@@ -1293,17 +1407,17 @@ index a0d1812..98701c5 100644
 +	}
 +}
 diff --git a/pkg/config/loader/loader.go b/pkg/config/loader/loader.go
-index a9ac58d..1edd9cb 100644
+index 63ed05b..9039f5c 100644
 --- a/pkg/config/loader/loader.go
 +++ b/pkg/config/loader/loader.go
-@@ -23,4 +23,6 @@ import (
+@@ -24,4 +24,6 @@ import (
  	"golang.org/x/oauth2"
 
 +	"github.com/coreos/go-oidc/v3/oidc"
 +
  	"github.com/hatchet-dev/hatchet/internal/integrations/alerting"
  	"github.com/hatchet-dev/hatchet/internal/services/ingestor"
-@@ -724,4 +726,57 @@ func createControllerLayer(dc *database.Layer, cf *server.ServerConfigFile, vers
+@@ -830,4 +832,57 @@ func createControllerLayer(dc *database.Layer, cf *server.ServerConfigFile, vers
  	}
 
 +	if cf.Auth.OIDC.Enabled {
@@ -1362,23 +1476,23 @@ index a9ac58d..1edd9cb 100644
  	encryptionSvc, err := LoadEncryptionSvc(cf)
 
 diff --git a/pkg/config/server/server.go b/pkg/config/server/server.go
-index aad8e39..01c757a 100644
+index a17bfd7..4382b78 100644
 --- a/pkg/config/server/server.go
 +++ b/pkg/config/server/server.go
-@@ -7,4 +7,5 @@ import (
+@@ -6,4 +6,5 @@ import (
 
  	"connectrpc.com/connect"
 +	"github.com/coreos/go-oidc/v3/oidc"
- 	"github.com/google/uuid"
  	"github.com/labstack/echo/v4"
-@@ -536,4 +537,6 @@ type ConfigFileAuth struct {
+ 	"github.com/rs/zerolog"
+@@ -553,4 +554,6 @@ type ConfigFileAuth struct {
  	Github ConfigFileAuthGithub `mapstructure:"github" json:"github,omitempty"`
 
 +	OIDC ConfigFileAuthOIDC `mapstructure:"oidc" json:"oidc,omitempty"`
 +
  	ControlPlaneExchangeTokenConfig ConfigFileAuthControlPlaneExchangeToken `mapstructure:"controlPlaneExchangeToken" json:"controlPlaneExchangeToken,omitempty"`
  }
-@@ -596,4 +599,16 @@ type ConfigFileAuthGithub struct {
+@@ -613,4 +616,16 @@ type ConfigFileAuthGithub struct {
  }
 
 +type ConfigFileAuthOIDC struct {
@@ -1395,7 +1509,7 @@ index aad8e39..01c757a 100644
 +
  type ConfigFileAuthCookie struct {
  	Name     string `mapstructure:"name" json:"name,omitempty" default:"hatchet"`
-@@ -839,4 +854,10 @@ type AuthConfig struct {
+@@ -875,4 +890,10 @@ type AuthConfig struct {
  	GithubOAuthConfig *oauth2.Config
 
 +	OIDCOAuthConfig *oauth2.Config
@@ -1406,7 +1520,7 @@ index aad8e39..01c757a 100644
 +
  	JWTManager token.JWTManager
 
-@@ -1174,4 +1195,10 @@ func BindAllEnv(v *viper.Viper) {
+@@ -1216,4 +1237,10 @@ func BindAllEnv(v *viper.Viper) {
  	_ = v.BindEnv("auth.github.clientSecret", "SERVER_AUTH_GITHUB_CLIENT_SECRET")
  	_ = v.BindEnv("auth.github.scopes", "SERVER_AUTH_GITHUB_SCOPES")
 +	_ = v.BindEnv("auth.oidc.enabled", "SERVER_AUTH_OIDC_ENABLED")
@@ -1418,7 +1532,7 @@ index aad8e39..01c757a 100644
 
  	// task queue options
 diff --git a/pkg/repository/user.go b/pkg/repository/user.go
-index 28d64be..a399f2d 100644
+index 8c12b10..8fdf930 100644
 --- a/pkg/repository/user.go
 +++ b/pkg/repository/user.go
 @@ -33,5 +33,5 @@ type CreateUserOpts struct {

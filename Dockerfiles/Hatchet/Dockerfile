@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.26@sha256:ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32
 # renovate: datasource=github-releases depName=hatchet-dev/hatchet
-ARG IMAGE_VERSION=v0.120.0
-ARG UPSTREAM_COMMIT=c8fe0f2ecdd6294209d28cd3d4fdcdf7f070d747
+ARG IMAGE_VERSION=v0.124.3
+ARG UPSTREAM_COMMIT=9a2b1c6511107a724bbaf0a183c2bd99870698f9
 
 FROM golang:1.26.10-alpine@sha256:27f2d3b83cfc5803c8078f8e730af0f7c431bf067afaec8f60a36fb763187cba AS server-build
 
@@ -24,7 +24,9 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     go test \
       ./api/v1/server/handlers/users \
       ./api/v1/server/authn \
-      -run 'OIDC|OAuth|Session' -count=1 \
+      ./api/v1/server/authz \
+      ./internal/permissions \
+      -count=1 \
     && go build -ldflags="-w -s -X 'main.Version=${IMAGE_VERSION}'" \
       -o /out/hatchet-lite ./cmd/hatchet-lite \
     && go build -ldflags="-w -s -X 'main.Version=${IMAGE_VERSION}'" \
@@ -37,8 +39,8 @@ FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f407
 WORKDIR /app
 
 COPY --from=server-build /src/frontend/app/package.json /src/frontend/app/pnpm-lock.yaml ./
-RUN corepack pnpm@10.16.1 install --frozen-lockfile \
-    && corepack pnpm@10.16.1 store prune
+RUN corepack pnpm@10.34.9 install --frozen-lockfile \
+    && corepack pnpm@10.34.9 store prune
 
 COPY --from=server-build /src/frontend/app/ ./
 RUN npm run build
@@ -63,7 +65,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 FROM alpine:3.24.1@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b AS api
 
 WORKDIR /hatchet
-RUN apk add --no-cache bash ca-certificates openssl tzdata
+# --upgrade zlib follows upstream servers.dockerfile: the base tag lags its zlib fix.
+RUN apk add --no-cache --upgrade zlib bash ca-certificates openssl tzdata
 COPY --from=api-build /out/hatchet-api ./
 
 EXPOSE 8080
