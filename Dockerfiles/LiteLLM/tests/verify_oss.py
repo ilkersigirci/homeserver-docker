@@ -25,9 +25,9 @@ def main() -> None:
             dist.metadata["Name"].lower().replace("_", "-") == "litellm-enterprise"
             for dist in importlib.metadata.distributions()
         )
-        assert not Path("/app/enterprise").exists()
+        assert not Path("/app/litellm/enterprise").exists()
 
-    for relative in ("enterprise", "litellm/proxy/enterprise", "tests/enterprise"):
+    for relative in ("litellm/enterprise", "litellm/proxy/enterprise"):
         path = root / relative
         assert not path.exists() and not path.is_symlink(), path
 

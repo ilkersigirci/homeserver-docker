@@ -9,9 +9,10 @@ no ownership policy; custom identity injection lives in files-identity.patch.
 Removal check: tests/verify_files_ownership.py must pass without this patch once
 upstream forwards the headers (with the permanent ownership integration enabled).
 
+diff --git a/litellm/files/main.py b/litellm/files/main.py
 --- a/litellm/files/main.py
 +++ b/litellm/files/main.py
-@@ -391,6 +391,7 @@
+@@ -388,6 +388,7 @@ def file_retrieve(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.retrieve_file(
@@ -19,7 +20,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
                  extra_query=kwargs.get("extra_query"),
                  file_id=file_id,
                  _is_async=_is_async,
-@@ -566,6 +567,7 @@
+@@ -563,6 +564,7 @@ def file_delete(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.delete_file(
@@ -27,7 +28,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
                  extra_query=kwargs.get("extra_query"),
                  file_id=file_id,
                  _is_async=_is_async,
-@@ -770,6 +772,7 @@
+@@ -767,6 +769,7 @@ def file_list(
                  organization=optional_params.organization,
              )
              response = openai_files_instance.list_files(
@@ -35,9 +36,10 @@ upstream forwards the headers (with the permanent ownership integration enabled)
                  extra_query=kwargs.get("extra_query"),
                  purpose=purpose,
                  _is_async=_is_async,
+diff --git a/litellm/llms/openai/openai.py b/litellm/llms/openai/openai.py
 --- a/litellm/llms/openai/openai.py
 +++ b/litellm/llms/openai/openai.py
-@@ -2001,8 +2001,9 @@
+@@ -2004,8 +2004,9 @@ class OpenAIFilesAPI(BaseLLM):
          file_id: str,
          openai_client: AsyncOpenAI,
          extra_query: Mapping[str, object] | None = None,
@@ -48,7 +50,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
          return response
 
      def retrieve_file(
-@@ -2017,6 +2018,7 @@
+@@ -2020,6 +2021,7 @@ class OpenAIFilesAPI(BaseLLM):
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -56,19 +58,18 @@ upstream forwards the headers (with the permanent ownership integration enabled)
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2042,8 +2044,9 @@
+@@ -2045,8 +2047,9 @@ class OpenAIFilesAPI(BaseLLM):
                  file_id=file_id,
                  openai_client=openai_client,
                  extra_query=extra_query,
--            )
--        response: Final = openai_client.files.retrieve(file_id=file_id, extra_query=extra_query)
 +                extra_headers=extra_headers,
-+            )
+             )
+-        response: Final = openai_client.files.retrieve(file_id=file_id, extra_query=extra_query)
 +        response: Final = openai_client.files.retrieve(file_id=file_id, extra_query=extra_query, extra_headers=extra_headers)
 
          return response
 
-@@ -2052,8 +2055,9 @@
+@@ -2055,8 +2058,9 @@ class OpenAIFilesAPI(BaseLLM):
          file_id: str,
          openai_client: AsyncOpenAI,
          extra_query: Mapping[str, object] | None = None,
@@ -79,7 +80,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
          return response
 
      def delete_file(
-@@ -2068,6 +2072,7 @@
+@@ -2071,6 +2075,7 @@ class OpenAIFilesAPI(BaseLLM):
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -87,19 +88,18 @@ upstream forwards the headers (with the permanent ownership integration enabled)
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2093,8 +2098,9 @@
+@@ -2096,8 +2101,9 @@ class OpenAIFilesAPI(BaseLLM):
                  file_id=file_id,
                  openai_client=openai_client,
                  extra_query=extra_query,
--            )
--        response: Final = openai_client.files.delete(file_id=file_id, extra_query=extra_query)
 +                extra_headers=extra_headers,
-+            )
+             )
+-        response: Final = openai_client.files.delete(file_id=file_id, extra_query=extra_query)
 +        response: Final = openai_client.files.delete(file_id=file_id, extra_query=extra_query, extra_headers=extra_headers)
 
          return response
 
-@@ -2103,11 +2109,12 @@
+@@ -2106,11 +2112,12 @@ class OpenAIFilesAPI(BaseLLM):
          openai_client: AsyncOpenAI,
          purpose: str | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -114,7 +114,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
          return response
 
      def list_files(
-@@ -2122,6 +2129,7 @@
+@@ -2125,6 +2132,7 @@ class OpenAIFilesAPI(BaseLLM):
          client: OpenAI | AsyncOpenAI | None = None,
          litellm_params: Mapping[str, object] | None = None,
          extra_query: Mapping[str, object] | None = None,
@@ -122,7 +122,7 @@ upstream forwards the headers (with the permanent ownership integration enabled)
      ):
          openai_client: Final[OpenAI | AsyncOpenAI | None] = self.get_openai_client(
              api_key=api_key,
-@@ -2147,12 +2155,13 @@
+@@ -2150,12 +2158,13 @@ class OpenAIFilesAPI(BaseLLM):
                  purpose=purpose,
                  openai_client=openai_client,
                  extra_query=extra_query,

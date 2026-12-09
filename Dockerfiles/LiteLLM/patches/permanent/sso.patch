@@ -1,7 +1,7 @@
 diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/management_endpoints/ui_sso.py
 --- a/litellm/proxy/management_endpoints/ui_sso.py
 +++ b/litellm/proxy/management_endpoints/ui_sso.py
-@@ -2927,20 +2927,10 @@ async def insert_sso_user(
+@@ -2962,20 +2962,10 @@ async def insert_sso_user(
          metadata={"auth_provider": getattr(result_openid, "provider")} if hasattr(result_openid, "provider") else {},
      )
 
@@ -26,7 +26,7 @@ diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/manage
 
 
  DefaultTeamJoin: TypeAlias = Callable[
-@@ -5121,22 +5111,10 @@ async def debug_sso_login(request: Request):
+@@ -5159,22 +5149,10 @@ async def debug_sso_login(request: Request):
      """
      _raise_if_sso_debug_disabled()
 

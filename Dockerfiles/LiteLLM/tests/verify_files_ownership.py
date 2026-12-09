@@ -18,7 +18,7 @@ import litellm
 import verify_files_extra_fields as files
 from litellm.files.main import openai_files_instance
 from litellm.proxy import proxy_server
-from litellm.proxy._types import UserAPIKeyAuth
+from litellm.proxy._types import ProxyException, UserAPIKeyAuth
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.openai_files_endpoints import common_utils, files_endpoints
 
@@ -81,6 +81,7 @@ async def check_caller(auth: UserAPIKeyAuth, expected: dict[str, Any], configure
     """Every file operation as this key. configured: the backend also gets the ordinary CONFIGURED header."""
     app = FastAPI()
     app.include_router(files_endpoints.router)
+    app.add_exception_handler(ProxyException, proxy_server.openai_exception_handler)
     app.dependency_overrides[user_api_key_auth] = lambda: auth
     files.sent.clear()
     async with (

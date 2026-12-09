@@ -12,7 +12,9 @@ def main() -> None:
     if root == Path(root.anchor) or not (root / "litellm/proxy").is_dir():
         raise ValueError("expected a LiteLLM source checkout")
 
-    for relative in ("litellm/proxy/enterprise", "enterprise", "tests/enterprise"):
+    # The Enterprise License covers litellm/enterprise/; litellm/proxy/enterprise
+    # is a symlink to it.
+    for relative in ("litellm/proxy/enterprise", "litellm/enterprise"):
         path = root / relative
         if path.is_symlink():
             path.unlink()
@@ -27,9 +29,10 @@ def main() -> None:
         content,
         flags=re.MULTILINE,
     )
-    content = content.replace('"enterprise", ', "").replace(', "enterprise"', "")
+    member = '"litellm/enterprise"'
+    content = content.replace(f"{member}, ", "").replace(f", {member}", "")
     metadata = tomllib.loads(content)
-    assert "enterprise" not in metadata["tool"]["uv"]["workspace"]["members"]
+    assert "litellm/enterprise" not in metadata["tool"]["uv"]["workspace"]["members"]
     assert "litellm-enterprise" not in content
     project.write_text(content)
 
@@ -47,11 +50,6 @@ def main() -> None:
     assert "litellm-enterprise" not in content
     tomllib.loads(content)
     lock.write_text(content)
-
-    # The build uses the OSS dashboard directly, without enterprise overrides.
-    (root / "docker/build_admin_ui.sh").write_text(
-        '#!/bin/sh\nset -eu\necho "Admin UI - using default LiteLLM UI"\n'
-    )
 
 
 if __name__ == "__main__":

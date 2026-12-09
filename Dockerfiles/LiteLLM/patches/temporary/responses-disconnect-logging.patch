@@ -5,7 +5,9 @@ delivered output, so a cancellation during reasoning leaves no row.
 
 Record that cancellation as a 499 failure through native failure callbacks and
 the proxy failure hook, which persists the row and releases the request slot;
-final usage stays unknown. Cancellations after output stay with upstream's
+final usage stays unknown. Upstream first settles the budget reservation of a
+request cancelled before the provider's first chunk at its input cost, so the
+failure hook cannot refund it. Cancellations after output stay with upstream's
 partial billing.
 
 Removal check: tests/verify_responses_disconnect.py
@@ -13,15 +15,15 @@ Removal check: tests/verify_responses_disconnect.py
 diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_request_processing.py
 --- a/litellm/proxy/common_request_processing.py
 +++ b/litellm/proxy/common_request_processing.py
-@@ -161,6 +161,7 @@ from litellm.proxy.utils import (  # noqa: F401  # legacy module exports
-     check_and_merge_model_level_guardrails,
+@@ -203,6 +203,7 @@ from litellm.proxy.utils import (  # noqa: F401  # legacy module exports
+     run_hook_subscribers,
  )
  from litellm.responses.mcp.parked_stream_dispatch import in_flight_round_biller, parked_success
 +from litellm.responses.streaming_iterator import BaseResponsesAPIStreamingIterator
  from litellm.responses.streaming_iterator import partial_responses_incomplete_event_on_disconnect, spawn_logging_task
  from litellm.router import Router
  from litellm.router_api import RoutingContext
-@@ -596,6 +597,41 @@ async def _dispatch_disconnect_billing_event(logging_obj: LiteLLMLoggingObj, par
+@@ -644,6 +645,41 @@ async def _dispatch_disconnect_billing_event(logging_obj: LiteLLMLoggingObj, par
      return True
 
 
@@ -63,11 +65,29 @@ diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_r
  _TOTAL_TIMEOUT_ROUTE_TYPES: Final = frozenset({"acompletion", "aresponses", "anthropic_messages"})
 
 
-@@ -4855,7 +4891,10 @@ class ProxyBaseLLMRequestProcessing:
-                     and proxy_logging_obj is not None
+@@ -5425,18 +5461,23 @@ class ProxyBaseLLMRequestProcessing:
+                     success_event_owns_slot_release = await _bill_partial_streamed_spend_on_disconnect(
+                         request_data, response
+                     )
+-                if (
+-                    not success_event_owns_slot_release
+-                    and proxy_logging_obj is not None
+-                    and user_api_key_dict is not None
+-                ):
+-                    await proxy_logging_obj.arelease_max_parallel_requests_on_disconnect(user_api_key_dict)
++                # Settle the reservation before the failure row below, whose
++                # failure hook would otherwise refund the input-token cost.
+                 if (
+                     release_reservation_if_unbilled
+                     and not success_event_owns_slot_release
                      and user_api_key_dict is not None
                  ):
--                    await proxy_logging_obj.arelease_max_parallel_requests_on_disconnect(user_api_key_dict)
+                     await release_budget_reservation_on_cancel(user_api_key_dict.budget_reservation)
++                if (
++                    not success_event_owns_slot_release
++                    and proxy_logging_obj is not None
++                    and user_api_key_dict is not None
++                ):
 +                    if not await _log_cancelled_responses_stream(
 +                        request_data, response, user_api_key_dict, proxy_logging_obj
 +                    ):

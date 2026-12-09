@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.25@sha256:0adf442eae370b6087e08edc7c50b552d80ddf261576f4ebd6421006b2461f12
 # renovate: datasource=github-tags depName=BerriAI/litellm
-ARG IMAGE_VERSION=1.110.0
-ARG UPSTREAM_COMMIT=096ff016817c1d26928ef984e5ee16ee285ccd28
+ARG IMAGE_VERSION=1.111.1
+ARG UPSTREAM_COMMIT=5da7b2353e560e137bfff716fa7247692fed7883
 # Upstream's in-container PgBouncer (LITELLM_PGBOUNCER_ENABLED), as pinned upstream.
 ARG PGBOUNCER_VERSION=1.26.0
 ARG PGBOUNCER_SHA256=afd25dd61ee6775d37b40629b87ce08736b3e6955f3057bb212e410fbf21c71d
@@ -43,10 +43,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends patch \
 FROM --platform=$BUILDPLATFORM node:24.19-alpine3.24@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43 AS ui-build
 ENV NEXT_TELEMETRY_DISABLED=1 npm_config_fund=false npm_config_audit=false
 WORKDIR /ui
-COPY --from=source /app/ui/litellm-dashboard/package*.json ./
-COPY --from=source /app/ui/litellm-dashboard/vendor/ ./vendor/
+COPY --from=source /app/litellm/ui/litellm-dashboard/package*.json ./
+COPY --from=source /app/litellm/ui/litellm-dashboard/vendor/ ./vendor/
 RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline
-COPY --from=source /app/ui/litellm-dashboard/ ./
+COPY --from=source /app/litellm/ui/litellm-dashboard/ ./
 COPY tests/verify_*.integration.test.tsx tests/
 RUN npm run test:integration -- tests/verify_ \
     && npm run build
@@ -57,82 +57,92 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential libssl-dev npm
 COPY --from=rust /usr/local/cargo /usr/local/cargo
 COPY --from=rust /usr/local/rustup /usr/local/rustup
-ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup \
+# SQLX_OFFLINE: the native module's sqlx queries compile from the checked-in
+# .sqlx data, never against a database, as upstream builds them.
+ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup SQLX_OFFLINE=true \
     UV_PROJECT_ENVIRONMENT=/app/.venv UV_LINK_MODE=copy \
     PATH="/app/.venv/bin:/usr/local/cargo/bin:${PATH}"
 ARG UV_SYNC="uv sync --frozen --no-default-groups --no-editable \
     --extra proxy --extra proxy-runtime --extra extra_proxy --extra semantic-router \
     --extra saml --extra bedrock-realtime --python python3"
 COPY --from=source /app/pyproject.toml /app/uv.lock ./
-COPY --from=source /app/litellm-proxy-extras/pyproject.toml litellm-proxy-extras/
+COPY --from=source /app/litellm/proxy-extras/pyproject.toml litellm/proxy-extras/
 RUN --mount=type=cache,target=/root/.cache/uv ${UV_SYNC} --no-install-workspace
 COPY --from=source /app/ ./
 RUN rm -rf /app/litellm/proxy/_experimental/out
 COPY --from=ui-build /ui/out/ litellm/proxy/_experimental/out/
 # Upstream's uv cache keys omit patched Python sources and the rebuilt dashboard.
+# The wheel leaves out litellm/runtime, which the backend and migrations
+# components import from the installed package, as upstream's image does.
 RUN --mount=type=cache,target=/root/.cache/uv ${UV_SYNC} --reinstall-package litellm \
+    && cp -r litellm/runtime "$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/litellm/" \
     && XDG_CACHE_HOME=/opt/prisma/.cache PRISMA_BINARY_CACHE_DIR=/opt/prisma/binaries \
-      prisma generate --schema=./schema.prisma \
-    && chmod +x docker/entrypoint.sh docker/prod_entrypoint.sh docker/component_entrypoint.sh
+      prisma generate --schema=litellm/schema.prisma \
+    && chmod +x litellm/deploy/docker/docker-entrypoint.sh \
+    && mkdir -p /var/lib/litellm/ui /var/lib/litellm/assets \
+    && cp -r litellm/proxy/_experimental/out/. /var/lib/litellm/ui/ \
+    && cp litellm/proxy/logo.png /var/lib/litellm/assets/logo.png \
+    && touch /var/lib/litellm/ui/.litellm_ui_ready
 
+# One image for every component, like upstream's: docker-entrypoint.sh runs the
+# proxy by default, or the component named by its first argument.
 FROM base AS runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nginx \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONPATH=/app \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/app \
+    LITELLM_NON_ROOT=true \
     PRISMA_BINARY_CACHE_DIR=/opt/prisma/binaries \
     PRISMA_CLI_PATH=/opt/prisma/binaries/node_modules/.bin/prisma \
     PRISMA_CLI_QUERY_ENGINE_TYPE=binary \
+    PRISMA_SKIP_POSTINSTALL_GENERATE=1 \
+    PRISMA_HIDE_UPDATE_MESSAGE=1 \
+    PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING=1 \
     PRISMA_OFFLINE_MODE=true
 COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /app/docker /app/docker
-COPY --from=builder /app/gateway /app/gateway
-COPY --from=builder /app/backend /app/backend
-COPY --from=builder /app/schema.prisma /app/schema.prisma
+COPY --from=builder /app/litellm/deploy/docker/docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY --from=builder /app/litellm/schema.prisma /app/litellm/schema.prisma
+COPY --from=builder /app/litellm/schema.prisma /app/schema.prisma
+COPY --from=builder /app/litellm/runtime/gateway /app/gateway
 COPY --from=builder /app/litellm/proxy/prisma_migration.py /app/litellm/proxy/prisma_migration.py
 COPY --from=builder /opt/prisma /opt/prisma
+COPY --from=builder /var/lib/litellm /var/lib/litellm
 COPY --from=pgbouncer-build /usr/local/bin/pgbouncer /usr/local/bin/pgbouncer
+COPY --from=source /app/litellm/ui/nginx.conf /etc/nginx/nginx.conf
+COPY --from=source /app/litellm/ui/docker-entrypoint.d/40-litellm-runtime-config.sh /app/ui/docker-entrypoint.d/
 COPY --from=source /app/LICENSE /app/LICENSE.litellm
 COPY LICENSE.patches /app/LICENSE.patches
 COPY src/ /app/litellm-config/
 COPY tests/ /tmp/litellm-checks/
+# The non-root user (or any UID in group 0) writes only its home, the dashboard
+# copy, runtime state, and the Prisma and migration packages, as upstream's
+# image allows; chowning all of /app would copy the venv into another layer.
 RUN chmod -R a+rX /opt/prisma \
     && test -x /opt/prisma/binaries/node_modules/.bin/prisma \
     && test -f /opt/prisma/binaries/node_modules/prisma/build/index.js \
+    && ls /opt/prisma/binaries/node_modules/@prisma/engines/query-engine-* > /dev/null \
     && python3 -c "from prisma.client import BINARY_PATHS; paths = list(BINARY_PATHS.query_engine.values()); assert paths and all(p.startswith('/opt/prisma/') for p in paths), paths" \
+    && python3 -c "from litellm.rust_bridge import _native" \
     && for check in /tmp/litellm-checks/verify_*.py; do \
         LITELLM_OFFLINE_MODE=true python3 "$check" || exit 1; \
     done \
-    && python3 -c "import onelogin.saml2.auth, aws_sdk_bedrock_runtime" \
+    && python3 -c "import onelogin.saml2.auth, aws_sdk_bedrock_runtime, gateway.launch, litellm.runtime.backend.main, litellm.runtime.migrations.run" \
     && pgbouncer --version > /dev/null \
     && litellm --help > /dev/null \
-    && rm -rf /tmp/litellm-checks
-
-# Component images replace upstream's litellm-gateway, litellm-backend, and
-# litellm-ui images, keeping their ports, default commands, and users.
-FROM runtime AS gateway
-EXPOSE 4000/tcp
+    && rm -rf /tmp/litellm-checks \
+    && mkdir -p /app/.cache /var/run/litellm \
+    && writable="/app/.cache /var/lib/litellm /var/run/litellm /var/log/nginx \
+        $(python3 -c 'import os, prisma; print(os.path.dirname(prisma.__file__))') \
+        $(python3 -c 'import os, litellm_proxy_extras; print(os.path.dirname(litellm_proxy_extras.__file__))')" \
+    && chown 65532:0 /app \
+    && chown -R 65532:0 $writable \
+    && chmod -R g=u,g+w $writable
 USER 65532:65532
-ENTRYPOINT ["sh", "-c", "exec /app/docker/component_entrypoint.sh python -m gateway.launch --workers \"${NUM_WORKERS:-1}\" \"$@\"", "--"]
-CMD ["--host", "0.0.0.0", "--port", "4000"]
-
-FROM runtime AS backend
-EXPOSE 4001/tcp
-USER 65532:65532
-ENTRYPOINT ["/app/docker/component_entrypoint.sh", "uvicorn", "backend.main:app"]
-CMD ["--host", "0.0.0.0", "--port", "4001"]
-
-FROM nginx:1.31.8-alpine3.24@sha256:1ef7ca94d7879df82421428ce13bd1eaa412404953859cf7a5b6512c25e67a60 AS ui
-RUN apk upgrade --no-cache brotli-libs \
-    && rm -f /etc/nginx/conf.d/default.conf
-COPY --from=ui-build /ui/out /usr/share/nginx/html
-COPY --from=source /app/ui/docker-entrypoint.d/40-litellm-runtime-config.sh /docker-entrypoint.d/
-COPY --from=source /app/ui/nginx.conf /etc/nginx/nginx.conf
-COPY --from=source /app/LICENSE /usr/share/licenses/litellm/LICENSE
-COPY LICENSE.patches /usr/share/licenses/litellm/LICENSE.patches
-EXPOSE 3000/tcp
-CMD ["nginx", "-g", "daemon off;"]
-
-# The unified proxy stays last so it remains the default build target.
-FROM runtime AS unified
-EXPOSE 4000/tcp
-ENTRYPOINT ["docker/prod_entrypoint.sh"]
-CMD ["--port", "4000"]
+RUN nginx -t
+EXPOSE 4000/tcp 4001/tcp 3000/tcp
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

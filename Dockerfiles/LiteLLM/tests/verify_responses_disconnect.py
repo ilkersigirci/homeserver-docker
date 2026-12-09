@@ -16,6 +16,7 @@ from litellm.proxy._types import UserAPIKeyAuth
 from litellm.proxy.common_request_processing import ProxyBaseLLMRequestProcessing
 from litellm.proxy.common_utils.user_api_key_cache import UserApiKeyCache
 from litellm.proxy.hooks.proxy_track_cost_callback import _ProxyDBLogger
+from litellm.proxy.spend_tracking import budget_reservation
 from litellm.proxy.spend_tracking.spend_tracking_utils import get_logging_payload
 from litellm.proxy.utils import ProxyLogging
 from litellm.responses.streaming_iterator import ResponsesAPIStreamingIterator
@@ -29,6 +30,7 @@ async def verify_disconnect(
     store_prompts: bool = True,
     redact: bool = False,
     before_text: bool = False,
+    before_provider: bool = False,
 ) -> None:
     callback = CustomLogger()
     callback.async_log_success_event = AsyncMock()
@@ -142,20 +144,25 @@ async def verify_disconnect(
         # The router wrapper sees the terminal event on the chunks it forwards.
         stream.completed_response = source.completed_response
     proxy = ProxyLogging(user_api_key_cache=UserApiKeyCache())
-    auth = UserAPIKeyAuth(request_route="/v1/responses")
+    # A client that leaves before the provider's first chunk still owes the input
+    # tokens: upstream settles the reservation at that cost, and the 499 row must
+    # not refund it.
+    reservation = {"input_cost": 0.25} if before_provider else None
+    auth = UserAPIKeyAuth(request_route="/v1/responses", budget_reservation=reservation)
     with (
         patch.object(litellm, "callbacks", [db_callback]),
         patch.object(litellm, "disable_streaming_logging", disabled),
         patch.object(litellm, "turn_off_message_logging", redact),
         patch.object(proxy_server, "proxy_logging_obj", proxy),
         patch.dict("os.environ", STORE_PROMPTS_IN_SPEND_LOGS=str(store_prompts)),
+        patch.object(budget_reservation, "settle_native_reservation", AsyncMock(return_value=())) as settle,
     ):
         generator = proxy_server.async_data_generator(
             response=stream,
             user_api_key_dict=auth,
             request_data=request_data,
         )
-        for event in before_output if before_text else events:
+        for event in [] if before_provider else before_output if before_text else events:
             delivered = await anext(generator)
             # Upstream sends serialized chunks as bytes and other frames as str.
             if isinstance(delivered, bytes):
@@ -173,12 +180,13 @@ async def verify_disconnect(
                 client_disconnected=True,
                 user_api_key_dict=auth,
                 proxy_logging_obj=proxy,
+                release_reservation_if_unbilled=before_provider,
             )
         # Success callbacks run on a logging task.
         await asyncio.sleep(1)
         if terminal or disabled:
             payload = None
-        elif before_text:
+        elif before_text or before_provider:
             writer.update_database.assert_awaited_once()
             write = writer.update_database.call_args.kwargs
             payload = get_logging_payload(
@@ -208,7 +216,10 @@ async def verify_disconnect(
     assert metadata["litellm_call_id"] == "responses_disconnect_check", metadata
     assert payload["call_type"] == "aresponses", payload
     stored_response = json.loads(payload["response"])
-    if before_text:
+    if before_provider:
+        settle.assert_awaited_once()
+        assert settle.await_args.args[1] == reservation["input_cost"], settle.await_args
+    if before_text or before_provider:
         callback.async_log_failure_event.assert_awaited_once()
         callback.async_log_success_event.assert_not_awaited()
         assert payload["status"] == "failure", payload
@@ -242,6 +253,7 @@ async def main() -> None:
         await verify_disconnect(wrapped, store_prompts=False)
         await verify_disconnect(wrapped, redact=True)
         await verify_disconnect(wrapped, before_text=True)
+        await verify_disconnect(wrapped, before_provider=True)
     print("Responses disconnect logging checks passed")
 
 

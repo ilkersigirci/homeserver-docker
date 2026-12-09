@@ -10,13 +10,14 @@ from unittest.mock import patch
 
 import httpx
 from fastapi import FastAPI
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, AuthenticationError
 from starlette.requests import Request
 
 from litellm.files.main import openai_files_instance
-from litellm.proxy._types import UserAPIKeyAuth
+from litellm.proxy._types import ProxyException, UserAPIKeyAuth
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.openai_files_endpoints import files_endpoints
+from litellm.proxy.proxy_server import openai_exception_handler
 
 BACKEND = {
     "custom_llm_provider": "openai",
@@ -62,6 +63,18 @@ async def backend(request: httpx.Request) -> httpx.Response:
 
 
 async def check(client: AsyncOpenAI) -> None:
+    # A client's api_base never redirects the backend call: the upload is refused.
+    sent_before = len(sent)
+    try:
+        await client.files.create(
+            file=("document.txt", UPLOAD), purpose="user_data", extra_body={"api_base": "http://elsewhere.check/v1"}
+        )
+    except AuthenticationError:
+        pass
+    else:
+        raise AssertionError("an upload naming api_base was accepted")
+    assert len(sent) == sent_before, sent[sent_before:]
+
     # Upload: extra_body reaches the backend as form fields in the SDK's encoding.
     uploaded = await client.files.create(
         file=("document.txt", UPLOAD),
@@ -70,9 +83,8 @@ async def check(client: AsyncOpenAI) -> None:
         extra_body={
             "language": "tr",
             "metadata": METADATA,
-            # Real auth rejects api_base in a body; past auth (stubbed here), a
-            # field is still backend data, never the LiteLLM call's api_base.
-            "api_base": "http://elsewhere.check/v1",
+            # A field named like a LiteLLM call kwarg is still backend data.
+            "organization": "org-elsewhere",
             # The proxy's own fields stay in the proxy.
             "custom_llm_provider": "openai",
             "litellm_metadata": {"tags": ["proxy-only"]},
@@ -86,8 +98,9 @@ async def check(client: AsyncOpenAI) -> None:
         "language": ["tr"],
         "metadata[source]": ["archive"],
         "metadata[tags][]": ["a", "b"],
-        "api_base": ["http://elsewhere.check/v1"],
+        "organization": ["org-elsewhere"],
     }, form
+    assert "openai-organization" not in sent[-1].headers, sent[-1].headers
     assert sent[-1].url.params == httpx.QueryParams({"parse_method": "ocr"})
     assert uploaded.model_dump()["metadata"] == METADATA
 
@@ -128,6 +141,7 @@ async def check(client: AsyncOpenAI) -> None:
 async def main() -> None:
     app = FastAPI()
     app.include_router(files_endpoints.router)
+    app.add_exception_handler(ProxyException, openai_exception_handler)
     auth = UserAPIKeyAuth(
         api_key="sk-proxy-check",
         team_metadata={

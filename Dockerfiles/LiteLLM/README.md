@@ -25,8 +25,8 @@ Enterprise source tree.
 
 The image has no license, so `premium_user` is always false. Permanent patches
 remove license gates only where the feature runs on MIT code outside
-`enterprise/`, one feature at a time; forcing `premium_user` true would also
-switch on unreviewed behavior and enterprise-backed code that is not here.
+`litellm/enterprise/`, one feature at a time; forcing `premium_user` true would
+also switch on unreviewed behavior and enterprise-backed code that is not here.
 
 - [`premium-features.patch`](patches/permanent/premium-features.patch) unlocks
   per-model budgets on keys and teams, key regeneration and scheduled
@@ -201,32 +201,24 @@ on Responses and Chat Completions requests:
 Responses and Chat Completions routes as a user key and a service-account key
 that both send forged values, and checks what the provider receives.
 
-## Images
+## Image
 
-One patched source build publishes the unified proxy and each upstream
-component image the patches change:
-
-| Target | Image | Replaces upstream |
-| --- | --- | --- |
-| `unified` (default) | `homeserver-litellm` | `litellm` |
-| `gateway` | `homeserver-litellm-gateway` | `litellm-gateway` |
-| `backend` | `homeserver-litellm-backend` | `litellm-backend` |
-| `ui` | `homeserver-litellm-ui` | `litellm-ui` |
-
-The gateway and backend images run the unified image's patched and checked
-Python environment with upstream's component entrypoints, ports, default
-commands, and non-root user (uid 65532). The UI image serves the same patched
-dashboard with upstream's `ui/nginx.conf`. Like upstream's unified image, the
-Python images include the SAML and Bedrock realtime extras and the in-container
-PgBouncer. They leave out the LiteAdmin MCP connector, which needs an Enterprise
-license to host, the optional LiteAdmin Slack agent (`--admin-agent`), and the
-opt-in Rust HTTP server (`litellm-gateway`, from the `litellm-proxy` package),
-which runs none of the patched Python code.
+One patched source build publishes `homeserver-litellm`, which replaces
+upstream's `litellm` image. Like upstream's, it is one image for every
+component and runs as uid 65532: upstream's `docker-entrypoint.sh` runs the
+proxy by default, or the component its first argument names (`gateway`,
+`backend`, `ui`, `migrations`), with upstream's ports and defaults. The `ui`
+component serves the patched dashboard through nginx with upstream's
+`nginx.conf`. The image includes the SAML and Bedrock realtime extras and the
+in-container PgBouncer. It leaves out the LiteAdmin MCP connector, which needs an
+Enterprise license to host, the optional LiteAdmin Slack agent
+(`--admin-agent`), and the opt-in Rust HTTP server (`litellm-gateway`, from the
+`litellm-proxy` package), which runs none of the patched Python code.
 
 ### Compose
 
-`apps/litellm.yml` runs the unified proxy. `apps/litellm-stack.yml` follows
-upstream's componentized Helm chart. `litellm-migrate` runs upstream's
+`apps/litellm.yml` runs the default `proxy` component. `apps/litellm-stack.yml`
+follows upstream's componentized Helm chart. `litellm-migrate` runs upstream's
 `litellm-migrations` image, since no patch changes the schema, and exits once
 the migrations and request-log indexes are in place. The gateway serves the LLM
 API, the backend serves the management API, SSO, and MCP, and the UI serves the
@@ -264,15 +256,15 @@ OpenTelemetry SDK assigns each process its own ID.
 
 1. Clone the official `BerriAI/litellm` `v<version>` tag into a fresh temporary
     directory. Set `IMAGE_VERSION` and its resolved `UPSTREAM_COMMIT` in
-    `Dockerfile`. Compare upstream's Dockerfile, Python/workspace metadata, UI
-    build, and Prisma entrypoint with our stages; refresh base pins as needed.
-    Compare the `gateway/`, `backend/`, and `ui/` component images with our
-    targets. Check the gateway and backend route allowlists and the dashboard's
-    exported assets against the Traefik rules in `apps/litellm-stack.yml`.
+    `Dockerfile`. Compare upstream's `litellm/deploy/docker/Dockerfile` and
+    `docker-entrypoint.sh`, Python/workspace metadata, and UI build with our
+    stages; refresh base pins as needed. Check the gateway and backend route
+    allowlists under `litellm/runtime/` and the dashboard's exported assets
+    against the Traefik rules in `apps/litellm-stack.yml`.
 2. Refresh `base-sources.sha256` for every patched file from pristine upstream
-    source. Run `scripts/strip_enterprise.py <checkout>` to remove proprietary source,
-    package/workspace entries, and the enterprise UI override, preserving
-    unrelated dependency pins. Adapt the script if upstream's layout changed.
+    source. Run `scripts/strip_enterprise.py <checkout>` to remove proprietary
+    source and its package/workspace entries, preserving unrelated dependency
+    pins. Adapt the script if upstream's layout changed.
 3. Apply `patches/permanent/` and then `patches/temporary/`, each in name order,
     with `patch --batch --forward --fuzz=0 -p1` inside the checkout. Resolve drift
     by editing upstream code and regenerating separate diffs; follow the
@@ -294,6 +286,6 @@ OpenTelemetry SDK assigns each process its own ID.
 Renovate proposes version bumps; each needs the source commit, hashes, patches,
 and build checks refreshed. A version-only bump fails the source commit check.
 The shared [custom-image workflow](../../docs/RUNNING.md#custom-images)
-publishes every target as `<image>:<IMAGE_VERSION>` after merge; keep Compose
-references on their published `tag@digest` until the rebuilt images exist and
-Renovate resolves the new digests.
+publishes `homeserver-litellm:<IMAGE_VERSION>` after merge; keep Compose
+references on their published `tag@digest` until the rebuilt image exists and
+Renovate resolves the new digest.

@@ -15,7 +15,7 @@ Removal check: tests/verify_streaming.py
 diff --git a/litellm/responses/main.py b/litellm/responses/main.py
 --- a/litellm/responses/main.py
 +++ b/litellm/responses/main.py
-@@ -1822,8 +1822,17 @@ def responses(
+@@ -1857,8 +1857,17 @@ def responses(
          if custom_llm_provider is None:
              raise ValueError("custom_llm_provider is required but passed as None")
 

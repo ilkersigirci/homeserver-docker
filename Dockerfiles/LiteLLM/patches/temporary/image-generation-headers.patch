@@ -15,9 +15,10 @@ handler changes are not carried.
 
 Removal check: tests/verify_image_generation_headers.py
 
+diff --git a/litellm/images/main.py b/litellm/images/main.py
 --- a/litellm/images/main.py
 +++ b/litellm/images/main.py
-@@ -332,11 +332,11 @@
+@@ -333,11 +333,11 @@ def image_generation(
              "quality",
              "size",
              "style",

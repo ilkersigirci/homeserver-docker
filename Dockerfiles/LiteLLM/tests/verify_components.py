@@ -1,4 +1,4 @@
-"""Check that the gateway and backend images serve the routes this image's
+"""Check that the gateway and backend components serve the routes this image's
 patches and configuration rely on, as apps/litellm-stack.yml routes them."""
 
 import sys
@@ -7,14 +7,14 @@ from typing import Final
 
 from starlette.routing import BaseRoute, Match
 
-# The component entrypoints import their packages from the image's /app.
+# The gateway component imports its package from the image's /app.
 sys.path.insert(0, "/app")
 
-from backend.main import _is_backend_route  # noqa: E402
 from gateway.main import _is_gateway_route  # noqa: E402
 
 from litellm.proxy._lazy_features import LAZY_FEATURES, register_all_features  # noqa: E402
 from litellm.proxy.proxy_server import app  # noqa: E402
+from litellm.runtime.backend.main import _is_backend_route  # noqa: E402
 
 # (scope type, method, path). Traefik sends upstream's ingress gateway prefixes
 # to the gateway and every other API path to the backend.
