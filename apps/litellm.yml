@@ -49,7 +49,7 @@ services:
       start_period: 30s
 
   litellm:
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:a4dd11e505bb36efc98f4f5e160b577353f80e8c6fc6861d65af98744446ae7d
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:cb1ca464b52edbf8176d6681f438aaa06c335741bb94a1d919450b2520ce147a
     container_name: litellm
     restart: $RESTART_POLICY_PROGRAMMING
     command:

@@ -145,7 +145,7 @@ services:
   # Applies migrations and builds the request-log indexes, then exits.
   litellm-migrate:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:a4dd11e505bb36efc98f4f5e160b577353f80e8c6fc6861d65af98744446ae7d
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:cb1ca464b52edbf8176d6681f438aaa06c335741bb94a1d919450b2520ce147a
     container_name: litellm-migrate
     restart: "no"
     command:
@@ -164,7 +164,7 @@ services:
   # LLM API (data plane): inference, models, files, responses, realtime.
   litellm-gateway:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:a4dd11e505bb36efc98f4f5e160b577353f80e8c6fc6861d65af98744446ae7d
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:cb1ca464b52edbf8176d6681f438aaa06c335741bb94a1d919450b2520ce147a
     command:
       - gateway
     # container_name: litellm-gateway # NOTE: Omit container_name so Compose can run multiple gateway replicas.
@@ -229,7 +229,7 @@ services:
   # models, spend, SSO, SCIM, and MCP.
   litellm-backend:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:a4dd11e505bb36efc98f4f5e160b577353f80e8c6fc6861d65af98744446ae7d
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:cb1ca464b52edbf8176d6681f438aaa06c335741bb94a1d919450b2520ce147a
     command:
       - backend
     # container_name: litellm-backend # NOTE: Omit container_name so Compose can run multiple backend replicas.
@@ -297,7 +297,7 @@ services:
   # Admin UI: the dashboard's static export served by nginx.
   litellm-ui:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:a4dd11e505bb36efc98f4f5e160b577353f80e8c6fc6861d65af98744446ae7d
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.113.0@sha256:cb1ca464b52edbf8176d6681f438aaa06c335741bb94a1d919450b2520ce147a
     command:
       - ui
     networks:
