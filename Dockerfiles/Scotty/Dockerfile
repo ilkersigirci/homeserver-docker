@@ -14,7 +14,7 @@ WORKDIR /build
 RUN go install go.uploadedlobster.com/scotty@latest
 
 # Final minimal image
-FROM alpine:latest@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:latest@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 # Install ca-certificates and shadow (for usermod/groupmod)
 RUN apk --no-cache add ca-certificates shadow su-exec
