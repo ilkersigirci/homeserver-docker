@@ -80,8 +80,8 @@ the editor refreshes outdated model components with their saved source, the
 restriction rejects it with 403, and the frontend treats the 403 as an expired
 session. For that update, make the owner a superuser and revoke it afterwards,
 as `bootstrap-admin` through `PATCH /api/v1/users/{user_id}` (`is_superuser`)
-from inside the backend container, since Traefik signs browsers in as their
-PocketID user.
+from inside the backend container, since Traefik admits only PocketID sessions
+to Langflow's API.
 
 ## Endpoint contract
 
