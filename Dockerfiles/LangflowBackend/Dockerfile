@@ -1,5 +1,5 @@
-ARG IMAGE_VERSION=1.13.2
-FROM langflowai/langflow-backend:${IMAGE_VERSION}@sha256:bd2cfea24e281a105a196aaadc5b0f999f58a9ad6f67b850def31872c466da11
+ARG IMAGE_VERSION=1.14.0
+FROM langflowai/langflow-backend:${IMAGE_VERSION}@sha256:88ebccb19aa3f4ca6dd6e20ef29a58d0acf5979492fe0ee14c29b14c72ceb32f
 
 USER 0
 
@@ -10,8 +10,9 @@ RUN set -eux; \
     site_packages="$(python -c 'import site; print(site.getsitepackages()[0])')"; \
     cd "${site_packages}"; \
     patch --batch --forward --fuzz=0 --strip=4 < /tmp/openai-responses.patch; \
-    uv pip install --python /app/.venv/bin/python --no-deps \
-      'lfx-openai==0.1.4' 'lfx-openai-compatible==0.1.0' 'langchain-openai==1.4.1'; \
+    # The versions the full langflow package requires; resolving them keeps their openai<3 bound.
+    uv pip install --python /app/.venv/bin/python \
+      'lfx-openai==0.2.1' 'lfx-openai-compatible==0.2.1' 'langchain-openai==1.8.8'; \
     microdnf remove -y patch; \
     microdnf clean all; \
     rm -f /tmp/openai-responses.patch

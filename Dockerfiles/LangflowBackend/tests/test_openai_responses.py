@@ -24,6 +24,7 @@ from openai.types.responses import (
 
 from langflow.api.v1 import openai_responses
 from langflow.schema import OpenAIResponsesRequest
+from lfx.schema.openai_responses_compat import to_conversation
 
 
 def _request(*headers: tuple[str, str]) -> Request:
@@ -56,9 +57,6 @@ def _validate_events(events: list[dict], models: list[type]) -> None:
     """Validate each event against its OpenAI SDK model, which is the wire schema."""
     assert [event["sequence_number"] for event in events] == list(range(len(events)))
     for event, model in zip(events, models, strict=True):
-        if model is ResponseCompletedEvent:
-            # Langflow reports input, output, and total tokens only, not the token details.
-            event = {**event, "response": {**event["response"], "usage": None}}
         model.model_validate(event)
 
 
@@ -97,16 +95,16 @@ class ResponsesCompatibilityTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(
-            request.to_conversation(),
+            to_conversation(request),
             ("Be concise.\n\nAnswer in English.", [("user", "Hello"), ("assistant", "Hi")], "Who are you?"),
         )
         self.assertEqual(
-            OpenAIResponsesRequest(model="FirstFlow", input="Hello").to_conversation(),
+            to_conversation(OpenAIResponsesRequest(model="FirstFlow", input="Hello")),
             ("", [], "Hello"),
         )
         for input_value in ([], [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]):
             with self.subTest(input=input_value), self.assertRaises(ValueError):
-                OpenAIResponsesRequest(model="FirstFlow", input=input_value).to_conversation()
+                to_conversation(OpenAIResponsesRequest(model="FirstFlow", input=input_value))
 
     async def test_stores_earlier_turns_in_the_run_session(self):
         flow = SimpleNamespace(id="flow-id")
@@ -197,35 +195,52 @@ class ResponsesCompatibilityTests(unittest.IsolatedAsyncioTestCase):
                 else:
                     self.assertEqual(response.id, run_session_id)
 
-    async def test_ignores_global_variable_headers(self):
+    async def test_trusts_gateway_identity_from_owner_key_only_and_ignores_global_variable_headers(self):
         # Gateways forward caller headers, which must not override the flow owner's variables.
-        app = FastAPI()
-        app.include_router(openai_responses.router, prefix="/api/v1")
-        user = SimpleNamespace(id="user-id")
+        # LiteLLM, holding the owner's key, sets safety_identifier; components read it from the run
+        # context. Another key that may run the flow, such as a share's, cannot claim an end user.
+        owner = SimpleNamespace(id="user-id")
         flow = SimpleNamespace(
             id="flow-id",
-            user_id=user.id,
+            user_id=owner.id,
             data={"nodes": [{"data": {"type": "ChatInput"}}, {"data": {"type": "ChatOutput"}}]},
         )
         telemetry = SimpleNamespace(log_package_run=AsyncMock())
-        app.dependency_overrides[openai_responses.openai_api_key_security] = lambda: user
-        app.dependency_overrides[openai_responses.get_telemetry_service] = lambda: telemetry
-        run = AsyncMock(return_value=SimpleNamespace(outputs=[]))
-        with (
-            patch.object(openai_responses, "get_flow_by_id_or_endpoint_name", AsyncMock(return_value=flow)),
-            patch.object(openai_responses, "ensure_flow_permission", AsyncMock()),
-            patch.object(openai_responses, "resolve_serving_scope", return_value=None),
-            patch.object(openai_responses, "simple_run_flow", run),
+        for caller, identity, session in (
+            (owner, "end-user", "end-user::chat-a"),
+            (SimpleNamespace(id="grantee-id"), None, "chat-a"),
         ):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://langflow") as client:
-                response = await client.post(
-                    "/api/v1/responses",
-                    json={"model": flow.id, "input": "Hello"},
-                    headers={"X-LANGFLOW-GLOBAL-VAR-API_URL": "https://attacker.example"},
-                )
+            with self.subTest(caller=caller.id):
+                app = FastAPI()
+                app.include_router(openai_responses.router, prefix="/api/v1")
+                app.dependency_overrides[openai_responses.openai_api_key_security] = lambda caller=caller: caller
+                app.dependency_overrides[openai_responses.get_telemetry_service] = lambda: telemetry
+                run = AsyncMock(return_value=SimpleNamespace(outputs=[]))
+                with (
+                    patch.object(openai_responses, "get_flow_by_id_or_endpoint_name", AsyncMock(return_value=flow)),
+                    patch.object(openai_responses, "ensure_flow_permission", AsyncMock()),
+                    patch.object(openai_responses, "resolve_serving_scope", return_value=None),
+                    patch.object(openai_responses, "adelete_messages", AsyncMock()),
+                    patch.object(openai_responses, "simple_run_flow", run),
+                ):
+                    transport = httpx.ASGITransport(app=app)
+                    async with httpx.AsyncClient(transport=transport, base_url="http://langflow") as client:
+                        response = await client.post(
+                            "/api/v1/responses",
+                            json={"model": flow.id, "input": "Hello", "safety_identifier": "end-user"},
+                            headers={
+                                "X-LANGFLOW-GLOBAL-VAR-API_URL": "https://attacker.example",
+                                "X-Langflow-Session-Id": "chat-a",
+                            },
+                        )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn("request_variables", run.call_args.kwargs["context"])
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("request_variables", run.call_args.kwargs["context"])
+                self.assertEqual(run.call_args.kwargs["context"]["responses_safety_identifier"], identity)
+                # Without Client Tools Model, earlier turns come from stored history.
+                self.assertFalse(run.call_args.kwargs["context"]["responses_replays_input"])
+                # Langflow's end-user scoping: one end user cannot name another's session.
+                self.assertEqual(run.call_args.kwargs["input_request"].session_id, session)
 
     async def test_accepts_openai_bearer_auth(self):
         app = FastAPI()

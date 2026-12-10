@@ -117,10 +117,15 @@ Open WebUI handles the rest as usual: audio and video; images it does not
 store, such as data URLs, and SVG images; other files, whose text it extracts
 itself, since the Files API could not; files the user cannot read; files whose
 upload fails, which it logs; and documents in temporary chats, whose messages
-carry no files. A file has one ID, sent for every user who can
-read the file, so the Files API must accept any user's request for it, as
-LiteLLM's `files_settings` backend does. Open WebUI never checks an ID again,
-so the Files API must keep its files.
+carry no files. A file has one ID, uploaded with the credential of the user
+Open WebUI first needs it for, to extract its text or to send it, and Open
+WebUI sends that ID for every user who can read the file. Under
+[Files API ownership](../LiteLLM/ARCHITECTURE.md#files-api-ownership), with a
+`system_oauth` connection that upload belongs to that first user. A model
+server holding the model token reads it for anyone. A backend that reads as
+the user it answers, through `on_behalf_of` as a Langflow flow does, gets 404
+for a file another user uploaded, such as one in a shared chat. Open WebUI
+never checks an ID again, so the Files API must keep its files.
 
 ### Extracting text
 

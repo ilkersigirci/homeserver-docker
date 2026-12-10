@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from langflow.api.v1 import openai_responses
 from langflow.schema import OpenAIResponsesRequest
+from lfx.schema.openai_responses_compat import to_conversation
 from lfx.custom.directory_reader.utils import abuild_custom_component_list_from_path
 from lfx.custom.eval import eval_custom_component_code
 
@@ -37,7 +38,7 @@ class FileInputTests(unittest.IsolatedAsyncioTestCase):
             model="FirstFlow",
             input=[{"role": "user", "content": [{"type": "input_file", "file_id": "file-only"}]}],
         )
-        self.assertEqual(request.to_conversation()[2], "")
+        self.assertEqual(to_conversation(request)[2], "")
         self.assertEqual(self.read_context({"responses_input": request.input})["file_ids"], ["file-only"])
 
     def test_rejects_malformed_and_unsupported_file_inputs(self):
@@ -47,17 +48,18 @@ class FileInputTests(unittest.IsolatedAsyncioTestCase):
             {"type": "input_file", "file_id": 42},
             {"type": "input_file", "file_id": ""},
             {"type": "input_file", "file_id": "  "},
+            {"type": "input_file", "file_id": "."},
+            {"type": "input_file", "file_id": ".."},
             {"type": "input_file", "file_url": "https://example.com/document.pdf"},
             {"type": "input_file", "file_data": "data:application/pdf;base64,AA=="},
             {"type": "input_file", "file_id": "file-1", "file_url": "https://example.com/document.pdf"},
             {"type": "input_file", "file_id": "file-1", "file_data": "AA=="},
-            {"type": "input_image", "image_url": "https://example.com/image.png"},
         ]
         for part in parts:
             with self.subTest(part=part), self.assertRaises(ValueError):
-                OpenAIResponsesRequest(
+                to_conversation(OpenAIResponsesRequest(
                     model="FirstFlow", input=[{"role": "user", "content": [part]}]
-                ).to_conversation()
+                ))
 
     async def test_invalid_file_inputs_return_http_400_before_execution(self):
         app = FastAPI()
@@ -109,6 +111,7 @@ class FileInputTests(unittest.IsolatedAsyncioTestCase):
                 "role": "user",
                 "content": [
                     {"type": "input_text", "text": "Compare these"},
+                    {"type": "input_image", "image_url": "data:image/png;base64,aW1hZ2U=", "detail": "high"},
                     {"type": "input_file", "file_id": "file-second"},
                     {"type": "input_file", "file_id": "file-first"},
                 ],

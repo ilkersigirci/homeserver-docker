@@ -1,7 +1,7 @@
 # Langflow through OpenAI-compatible gateways
 
 Langflow keeps its native `POST /api/v1/responses` route. The custom backend
-makes that route compatible with standard OpenAI Responses clients, whether
+implements the supported Responses API contract below for standard clients, whether
 they call Langflow directly or through a gateway such as LiteLLM.
 
 ```text
@@ -18,28 +18,32 @@ Optional OpenAI-compatible gateway
 
 ## Image contents
 
-[`openai-responses.patch`](patches/openai-responses.patch) makes stock
-Langflow 1.13.2's Responses-shaped endpoint wire compatible with standard
-OpenAI clients:
+[`openai-responses.patch`](patches/openai-responses.patch) makes the
+[base image's](Dockerfile) Responses-shaped endpoint wire compatible with
+standard OpenAI clients:
 
 - canonical string or message-array `input`, mapped onto Langflow's
   [session chat history](#conversation-history); stock Langflow accepts only a
   string and rejects message arrays with HTTP 422;
 - `input_file.file_id` references and caller `instructions` exposed to flow
   components through the run context; flow authors choose how to use them;
+- `input_image.image_url` and `input_image.file_id` content resolved by
+  OpenaiFilesAPI into native vision inputs, including the image detail setting;
 - OpenAI-standard `Authorization: Bearer` authentication in addition to
   Langflow's `x-api-key`;
 - canonical typed Responses SSE events with monotonic sequence numbers,
   replacing legacy `response.chunk` data and the `[DONE]` terminator. The
   image build validates the events against the OpenAI SDK's event models and
   its stream accumulator;
+- caller-owned function tools through the explicit **Client Tools Model** component,
+  with standard `function_call` / `function_call_output` round trips;
 - tool calls that the flow already ran kept out of the output unless the
   caller asks for them, as described in the [endpoint contract](#endpoint-contract).
 
 The image also installs pinned `lfx-openai`, `lfx-openai-compatible`, and
 `langchain-openai`, so these providers work without the host package mount.
-The mount remains available for additional bundles. The **Responses Input**
-and **OpenaiFilesAPI** components are loaded from `/app/custom_components` through
+The mount remains available for additional bundles. The **Responses Input**,
+**OpenaiFilesAPI**, and **Client Tools Model** components are loaded from `/app/custom_components` through
 `LANGFLOW_COMPONENTS_PATH`.
 
 ## Browser login
@@ -77,10 +81,11 @@ Send `POST /responses` with a Langflow API key as either
 Langflow flow name or ID; the flow must contain Chat Input and Chat Output
 components. Langflow exposes no `/v1` routes, Chat Completions, or
 OpenAI-compatible `/models` endpoint, so clients and gateways need the
-Responses API and an explicit model mapping. Input supports text and file-ID
-references. Caller-provided tools and `input_image` are not supported, so
-disable tool calling and native image input for Langflow-backed models in
-clients such as Open WebUI.
+Responses API and an explicit model mapping. The supported subset accepts text, image URLs
+(including base64 image data URLs), image file IDs, and document file IDs. Caller-provided
+function tools require the [Client Tools Model](#client-owned-tools) component.
+For images, connect OpenaiFilesAPI as described below and enable vision in
+the client model's capabilities.
 
 Tools that the flow's components run are part of the flow, not tools the
 caller selected. OpenAI clients, Open WebUI among them, run every
@@ -104,6 +109,12 @@ its responses gets a unique ID. Without the header, a request with
 starts a new session. A response ID from a header-named session is not a
 session, so continue that conversation with the same header.
 
+When the flow owner's key sends a `safety_identifier`, as LiteLLM's
+[caller identity](#expose-a-langflow-flow-through-litellm) does, Langflow's
+end-user scoping prefixes the session with that user. End users who send the
+same session name or response ID therefore never read or replace each
+other's sessions. Other keys' `safety_identifier` is ignored.
+
 A request with `previous_response_id` adds its input to the session. Otherwise
 the input is the whole conversation, and with the header the session's stored
 messages for this flow and caller are replaced by the request's earlier turns.
@@ -111,12 +122,13 @@ The session therefore mirrors the client's conversation, including edited and
 regenerated messages; concurrent requests in one conversation and flow can
 interleave.
 
-A message-array `input` must end with a user message. Its text becomes the
+For ordinary flows, a message-array `input` must end with a user message. Its text becomes the
 Chat Input message, so components receive only the current question. Earlier
 user and assistant messages are stored in the run's session before the flow
-starts, as ordinary Langflow chat history. Messages without text are not
-stored; their file IDs remain available through
-[Responses Input](#file-references). With end-user session scoping
+starts, as ordinary Langflow chat history, including their image URLs. A file
+ID is resolved only for its own run, so stored turns leave out image file IDs,
+and messages containing only file IDs are not stored; their IDs remain in the
+run's [file references](#file-references). With end-user session scoping
 (`LANGFLOW_SERVING_END_USER_HEADER`) enabled, earlier messages in `input` are
 rejected with HTTP 400.
 
@@ -168,28 +180,25 @@ returned ID in the Responses request:
 }
 ```
 
-Chat Input receives the last user message's text. Add **Responses →
-Responses Input** to a flow; its **Input** output is a JSON object with
-these fields:
+Chat Input receives the last user message's text. The endpoint performs no
+file I/O; the request's input, with its file references, reaches the flow
+through the run context, and [OpenaiFilesAPI](#use-external-files-and-playground-attachments-in-one-flow)
+resolves them. For other handling, such as forwarding the IDs to a model
+endpoint that recognizes them, add **Responses → Responses Input**; its
+**Input** output is a JSON object with these fields:
 
 - `input`: the original validated input string or message array, preserving
   file references and their message associations.
 - `file_ids`: IDs from all input messages in order, including repeated IDs.
 
-Connect this output to components that forward the IDs to a compatible model
-endpoint or call the Files API's `/v1/files/{file_id}/content` endpoint and
-use its response. The receiving endpoint must recognize the same file IDs.
-Retrieval, authentication, and content handling are configured by the flow
-author. The Responses endpoint performs no file I/O or content extraction.
-
-Custom Python components can access the same original input through
+Custom Python components read the same input through
 `self.ctx.get("responses_input", [])`. This context belongs to the current
 run; resend IDs on requests that need them. In the Playground or other run
-endpoints, **Input** returns `{"input": [], "file_ids": []}`.
+endpoints it is empty, and **Input** returns `{"input": [], "file_ids": []}`.
 
 Only non-empty `file_id` references are accepted. Inline `file_data` and
 `file_url` inputs are rejected with HTTP 400. Keep Chat Input and Chat Output
-in the flow; Responses Input is an additional component.
+in the flow.
 
 ### Use external files and Playground attachments in one flow
 
@@ -198,33 +207,82 @@ Add **Responses → OpenaiFilesAPI** between Chat Input and the model:
 ```mermaid
 flowchart LR
     ChatInput[Chat Input] -->|Chat Input| Files[OpenaiFilesAPI]
-    Responses[Responses Input] -->|Responses Input| Files
     Files -->|Message| Model[OpenAI or another model]
     Model --> ChatOutput[Chat Output]
 ```
 
 1. Connect Chat Input's **Chat Message** to OpenaiFilesAPI's **Chat Input**.
-2. Connect Responses Input's **Input** JSON output to **Responses Input**.
-3. Connect OpenaiFilesAPI's **Message** to the model's **Input**, replacing
+2. Connect OpenaiFilesAPI's **Message** to the model's **Input**, replacing
     the direct Chat Input connection. Keep the model connected to Chat Output.
-4. Set **Files API Base URL**, including `/v1`, and the optional **Files API
-    Key** bearer token. Use a Langflow secret global variable for the key.
+3. Set **Files API Base URL**, including `/v1`, and the **Files API Key**
+    bearer token. Use a Langflow secret global variable for the key.
 
-When `file_ids` contains external references, the component calls
-`GET {base_url}/files/{file_id}/content` once per distinct ID, in input order.
-The endpoint must return JSON; its entire body is added to the question as
-text, labeled with its file ID. The component copies the incoming Message
-and preserves its native attachments and metadata. It performs no document
-extraction. HTTP failures and non-JSON responses stop the flow.
+The Files API shows each file only to its owner. To read files that callers
+uploaded through LiteLLM, use a LiteLLM service-account key that the Files API
+lists as an [administrator](../LiteLLM/ARCHITECTURE.md#files-api-ownership),
+and enable [caller identity](../LiteLLM/README.md#caller-identity) on the
+flow's LiteLLM deployment, which must use the flow owner's Langflow API key.
+The component sends the end user that key names as `on_behalf_of` on every
+Files API request, so the administrator key reads only that user's files.
+Requests with file IDs but no such end user fail, since an administrator key
+would otherwise read any file by ID; LiteLLM names no end user for
+service-account callers. Playground document uploads need none: the key reads
+back only what it uploaded. Keep the flow owner's Langflow API keys to LiteLLM.
 
-With no external IDs, including Playground runs and text-only requests, it
-returns the original Chat Input Message without making HTTP requests or
-requiring Files API settings. Playground attachments use Langflow's native
-file handling and retain its file-type and model limitations.
+The component resolves external file IDs and uploads Playground documents
+(`pdf`, `docx`, `doc`, `pptx`, `ppt`, `xlsx`, `xls`) to the same Files API with
+`purpose=user_data`. It uses Langflow's storage readers for local and S3
+attachments, preserving their access checks. Upload IDs are cached through
+Langflow's configured cache, scoped to endpoint, credential, storage path,
+and content hash. Cache expiration or a missing remote file causes a new
+upload; shared-cache configuration determines reuse across workers.
 
-Requests use Langflow's API Request component and its network policy. For a
-Files API on a private address, configure `LANGFLOW_SSRF_ALLOWED_HOSTS` for
-that host as with other API Request components. Redirects are disabled.
+The OpenAI SDK waits for processing before fetching each distinct file's
+content. **Processing Timeout** bounds extraction waiting; **Request Timeout**
+bounds individual requests. The content endpoint must implement the shared extraction service's
+`format` extension: `/files/{id}/content?format=markdown` returns the markdown its
+parser made of the document (`text/markdown`), whatever the file type. A
+raw-download-only OpenAI Files endpoint is insufficient. The component adds that
+markdown with the filename, excluding transport IDs. It
+removes resolved native documents from the outgoing attachment list so
+Langflow does not parse them again. Original input messages are not mutated.
+When Chat Input stores messages, the resolved text is saved for chat memory.
+
+HTTP failures, failed extraction, empty text, and content that is not
+`text/markdown` stop the flow. **Maximum Document Characters** limits the combined extracted
+text without truncation; use a retrieval flow for larger documents. The
+component performs no extraction itself.
+
+For Responses images, the component adds the last user turn's `input_image`
+parts to the Message as native image blocks. HTTP(S) URLs and base64 image
+data URLs are forwarded to the model without downloading them in Langflow.
+An image part must provide exactly one `image_url` or `file_id`; `detail`
+accepts `auto`, `low`, or `high`. The selected model must support vision.
+
+Image file IDs use the same Files API credential. The component fetches each
+distinct ID's original bytes with `/files/{id}/content`, which returns the
+original upload when no `format` is asked for, without waiting for document
+extraction.
+PNG, JPEG, WebP, and GIF content becomes an inline image for the underlying
+model. **Maximum Image Bytes** bounds their combined download size per run;
+failed downloads, unsupported media, and empty images stop the flow. Resolved
+URLs live in the run context and preserve each reference's detail and turn.
+**Client Tools Model** replays every turn, so image file IDs in its history and
+tool results are resolved. Other flows answer the latest turn from
+[stored history](#conversation-history), so only that turn's image file IDs are
+downloaded.
+
+After upgrading the backend image, update the **OpenaiFilesAPI** component
+in existing flows and save: Langflow embeds component code in saved flows.
+Keep its existing connections and Files API settings.
+
+With no external IDs, supported documents, or Responses images, it returns
+the original Chat Input Message without HTTP requests or Files API settings.
+Playground images and other attachment types keep Langflow's native handling.
+
+SDK requests follow Langflow's SSRF policy for SDK clients, as its model
+providers do: DNS-pinned and without redirects. For a Files API on a private
+address, add its host to `LANGFLOW_SSRF_ALLOWED_HOSTS`.
 
 ## Open WebUI
 
@@ -243,29 +301,92 @@ one Langflow session:
   [name Langflow deployments](#expose-a-langflow-flow-through-litellm)
   `langflow/<flow>`.
 
-Keep Open WebUI's task model (`TASK_MODEL_EXTERNAL`) on a regular model;
+Keep Open WebUI's system model (`SYSTEM_MODEL_EXTERNAL`) on a regular model;
 otherwise title generation would also run the flow and replace its session.
 
-## Playground and API parity
+## Client-owned tools
 
-To make a flow behave the same in the Playground and from Open WebUI through
-LiteLLM:
+Use **Responses → Client Tools Model** when Open WebUI or another caller owns
+execution, following [LangChain's tool-calling model](https://docs.langchain.com/oss/python/langchain/models#tool-calling).
+Wire the flow as follows:
 
-- Use the Agent's built-in chat memory as described in
-  [Conversation history](#conversation-history). Both paths then give it the
-  same current message, earlier turns, and history limit.
-- Leave Responses Input's **Instructions** unconnected. Open WebUI system
-  prompts and memories arrive as `instructions` and then do not affect the run.
-- In Open WebUI's settings for the Langflow-backed model, turn off the **File
-  Context**, **Web Search**, and **Code Interpreter** capabilities, in addition
-  to tool calling and image input. These add Open WebUI prompts or retrieved
-  content to the request. With the default `RAG_SYSTEM_CONTEXT=false`, file
-  and search content goes into the user message, which becomes Chat Input
-  text the Playground never sends.
+```text
+Chat Input → OpenaiFilesAPI → Client Tools Model → Chat Output
+OpenAI (Language Model output) ──────↑
+```
 
-Files remain the one intended difference: Playground attachments use
-Langflow's native file handling, while API requests use
-[file IDs](#file-references).
+Connect Client Tools Model directly to Chat Output: its pending calls travel
+on the Message it returns, so the endpoint accepts caller tools only from flows
+wired this way. Select **Language Model** on the stock OpenAI component's output. Put the flow's
+system prompt on **Client Tools Model**, which also receives the caller's
+Responses instructions. Keep the Files API base URL and credential on
+OpenaiFilesAPI. Saved flows embed component source: refresh OpenaiFilesAPI and
+add Client Tools Model after upgrading the backend image. For document flows,
+include this direction in the flow's system prompt: "Use extracted document text
+provided in the input directly. Request client tools only for additional
+information." Choose a model capable of following instructions with the caller's
+full tool catalog; transport compatibility does not guarantee tool-selection
+quality.
+
+The component binds the caller's tools with LangChain `bind_tools` and runs one
+model turn. It returns pending calls to the caller without executing them. The caller executes its tools and
+resends the full conversation, including the assistant `function_call` items
+and matching `function_call_output` items. Parallel calls are grouped in one
+LangChain `AIMessage`; results become `ToolMessage`s with their original IDs.
+Malformed or incomplete transcripts fail before flow execution. Function tool
+schemas are checked with the OpenAI SDK; explicit `strict` settings pass through
+to the model provider. Before emitting calls, the component checks tool names,
+unique IDs, finite JSON arguments, `tool_choice`, and `parallel_tool_calls`.
+The caller remains responsible for validating arguments and authorizing tool
+execution against its own tool definitions.
+
+This path uses the supplied conversation, without a second tool-history store.
+It requires stateless replay; omit `previous_response_id`. Responses objects are
+not stored or retrievable, and responses report `store=false`. Native Chat
+Input/Output message history remains controlled by the flow's storage settings.
+Open WebUI's
+`ENABLE_RESPONSES_API_STATEFUL=false` is its default. Playground runs have no
+caller tools and invoke the same model with the current input. For native
+Langflow agent memory and server-executed tools, use the stock Agent instead.
+
+The endpoint accepts `metadata` and `user` labels and echoes them in the response.
+It accepts `safety_identifier` as the end user for [session scoping](#conversation-history)
+and [Files API ownership](#use-external-files-and-playground-attachments-in-one-flow).
+With Client Tools Model, `temperature`, `top_p`, and `max_output_tokens` are bound
+to the selected LangChain model; provider restrictions still apply. Other flows
+configure generation parameters in their model component.
+
+Unsupported options return HTTP 400 before the flow runs. These include background
+mode, `store=true`, structured output formats, reasoning controls, deferred or
+programmatic tools, and file references in tool results. Tool results support
+strings or text/image parts; callers must extract documents before returning them
+as tool results. Plain-text format and disabled truncation are accepted. Missing
+flows return 404, and untyped execution failures return 500.
+
+The Responses endpoint supports both JSON and SDK-compatible SSE. Client Tools
+Model streams text through Langflow's native token streaming, as stock model
+components do, and emits complete function arguments when the turn ends. Tool
+calls are validated then, so a turn with invalid calls fails after its text has
+streamed. Tool-only turns contain only function calls in both JSON and SSE. Closing a stream cancels and awaits the
+flow task. Usage is Chat Output's native total over the model components
+before it, in the OpenAI SDK's usage schema. Langflow keeps no cache or
+reasoning breakdowns, so those counters are zero. Server-executed tool traces
+stay separate and never become pending client calls.
+
+Verify a deployed flow using the OpenAI SDK and an API key in `OPENAI_API_KEY`:
+
+```bash
+python tests/verify_client_tools.py --base-url https://litellm.example.com/v1 --model langflow/FirstFlow
+```
+
+This checks JSON and SSE, call-ID correlation, and a final answer using a random
+tool result. It executes no external tool or business operation.
+
+Keep Open WebUI's built-in tools available. Model routing and access remain in
+LiteLLM; this integration needs no Open WebUI model record or per-model tool
+disable override. Files API document and image IDs are resolved by OpenaiFilesAPI;
+images remain vision inputs. Playground documents are uploaded to the same
+Files API for extraction.
 
 ## LiteLLM
 
@@ -295,8 +416,9 @@ In LiteLLM's Admin UI, create an **OpenAI** deployment with a custom model
 name starting with `langflow/`, which [Open WebUI sessions](#open-webui)
 require. Preserve existing fields and add:
 
-- **Model Info**: `{"mode": "responses"}`.
-- **LiteLLM Params**: `{"additional_drop_params": ["tools", "tool_choice", "parallel_tool_calls"]}`.
+- **Model Info**: `{"mode": "responses", "supports_function_calling": true, "supports_native_streaming": true, "caller_identity": true}`.
+- **LiteLLM Params**: remove `tools`, `tool_choice`, and `parallel_tool_calls`
+  from `additional_drop_params` for flows wired with Client Tools Model.
 
 The equivalent static configuration is:
 
@@ -307,22 +429,24 @@ model_list:
       model: openai/FirstFlow
       api_base: https://langflow.example.com/api/v1
       api_key: os.environ/LANGFLOW_API_KEY
-      additional_drop_params: [tools, tool_choice, parallel_tool_calls]
     model_info:
       mode: responses
+      supports_function_calling: true
+      supports_native_streaming: true
+      caller_identity: true # The end user who owns the session and files
 ```
 
-Drop caller-provided tools because Langflow currently rejects the `tools`
-field; tools configured inside the flow still work. Future Open WebUI
-`ask_user` HITL support requires Langflow to accept tool definitions and
-results, plus a pause/resume bridge, before removing these drops.
+Only enable caller tools after the backend and saved flow have been upgraded.
+Flows without Client Tools Model reject nonempty caller tool lists; keep their
+LiteLLM tool capability disabled and retain their parameter drops.
 
 LiteLLM sends Responses requests, such as Open WebUI's, to the flow
 unchanged; `mode: responses` lets Chat Completions callers reach it through
 LiteLLM's bridge. Leave `use_chat_completions_api` off
 ([endpoint contract](#endpoint-contract)).
 The flow runs as the Langflow API key's owner, so its nested LiteLLM calls use
-that owner's key and budget. Control who may call the flow with LiteLLM model
+that owner's key and budget. Use the flow owner's key: the endpoint trusts
+caller identity only from it. Control who may call the flow with LiteLLM model
 access.
 
 Clients can then use LiteLLM's normal Responses endpoint and their own
