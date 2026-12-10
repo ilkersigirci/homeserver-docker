@@ -69,6 +69,20 @@ Langflow client needs login scopes only; flows call LiteLLM with
 such as Keycloak, update the middleware's `Provider` settings and
 `LANGFLOW_EXTERNAL_AUTH_*` in [`apps/langflow.yml`](../../apps/langflow.yml).
 
+Langflow provisions every PocketID user as a regular user; unlike Open WebUI,
+it maps no identity-provider group to its administrator (superuser) role, and
+later logins never change that flag. Langflow restricts regular users' custom
+code by default (`custom_component_admin_only`). Their flows then refuse
+to build while a component is outdated ("Flow build blocked: outdated
+components must be updated"), so update saved flows after an image upgrade
+that changes component code. Opening such a flow can sign a regular user out:
+the editor refreshes outdated model components with their saved source, the
+restriction rejects it with 403, and the frontend treats the 403 as an expired
+session. For that update, make the owner a superuser and revoke it afterwards,
+as `bootstrap-admin` through `PATCH /api/v1/users/{user_id}` (`is_superuser`)
+from inside the backend container, since Traefik signs browsers in as their
+PocketID user.
+
 ## Endpoint contract
 
 Use one of these base URLs:

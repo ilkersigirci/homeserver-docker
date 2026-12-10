@@ -89,7 +89,7 @@ services:
   # NOTE: The custom image includes the OpenAI and OpenAI Compatible bundles.
   # The optional package mount is for additional bundles (not these pinned dependencies).
   langflow-backend:
-    image: ghcr.io/ilkersigirci/homeserver-langflow-backend:1.13.2@sha256:18c2b79dd7ae5fec4f20f85c115d8c15a98fffdc26cc8a9a5442ef4e35ff2e2a
+    image: ghcr.io/ilkersigirci/homeserver-langflow-backend:1.14.0@sha256:16198b5c37f627ee679fa260a5c2bfb79710b61b6f110749da109c481059b6f3
     # container_name: langflow-backend # NOTE: Omit container_name so Compose can run multiple backend replicas.
     restart: $RESTART_POLICY_PROGRAMMING
     deploy:
@@ -224,7 +224,7 @@ services:
       traefik.http.services.langflow-api-svc.loadbalancer.server.port: "7860"
 
   langflow-frontend:
-    image: langflowai/langflow-frontend:1.13.2@sha256:a1f6911470fc460bc5dc640987122439fad97c236e77fae2c8d0d9ca3e9e000c
+    image: langflowai/langflow-frontend:1.14.0@sha256:54c65fffff931d0241bc297e003ac0996c9def7610b4dad6322151f367fb78a7
     container_name: langflow-frontend
     restart: $RESTART_POLICY_PROGRAMMING
     depends_on:
