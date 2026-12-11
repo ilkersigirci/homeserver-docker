@@ -150,7 +150,7 @@ services:
       traefik.http.routers.versitygw-iam-rtr.service: "versitygw-iam-svc"
       traefik.http.services.versitygw-iam-svc.loadbalancer.server.port: "7070"
 
-  # Applies the OIDC provider and the WebUI's role on every start, then exits.
+  # Applies the OIDC provider, the WebUI's role and the app users on every start, then exits.
   versitygw-iam-init:
     <<: *versitygw-base
     image: amazon/aws-cli:2.43.7@sha256:7c55c4b0a46756763006bc78766dcbcbb30f1642f26a5ec73b31af255bff12bd
@@ -162,7 +162,7 @@ services:
     entrypoint: ["bash", "/apply-iam.sh"]
     volumes:
       - $REPO_PATH/scripts/versitygw/apply-iam.sh:/apply-iam.sh:ro
-      - $REPO_PATH/configs/versitygw/role-policy.json:/role-policy.json:ro
+      - $REPO_PATH/configs/versitygw:/config:ro
     environment:
       <<: *versitygw-oidc
       # Members of this group may assume the WebUI's role. Spell it as the groups claim does.

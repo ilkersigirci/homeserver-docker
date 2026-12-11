@@ -108,13 +108,15 @@ env_vars_mapping:
   READECK_API_TOKEN_ALLROLES:
     item: "readeck.nas"
     field: "API_TOKEN_ALLROLES"
+  S3_ACCESS_KEY_LANGFLOW:
+    item: "s3-ui.nas"
+  S3_ACCESS_KEY_LANGFUSE:
+    item: "s3-ui.nas"
+  S3_SECRET_KEY_LANGFLOW:
+    item: "s3-ui.nas"
+  S3_SECRET_KEY_LANGFUSE:
+    item: "s3-ui.nas"
   TRAEFIK_OTEL_TRACING_SAMPLE_RATE:
     item: "Homeserver.coding"
-  VERSITYGW_ROOT_ACCESS_KEY:
-    item: "s3-ui.nas"
-    field: "username"
-  VERSITYGW_ROOT_SECRET_KEY:
-    item: "s3-ui.nas"
-    field: "password"
   ZED_WEB_TOKEN:
     item: "Homeserver.coding"
