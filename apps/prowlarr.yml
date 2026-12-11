@@ -1,7 +1,7 @@
 # TODO: Harden
 services:
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr:2.7.0-develop@sha256:b8b1bb2c5514b46128309411d007c20c6372e8cef09977ee135488e22b0c1962
+    image: lscr.io/linuxserver/prowlarr:3.2.0-develop@sha256:f2287d383f65abea31065e14db611b0313e1a13eeaeae9f8191f016f137b8af3
     container_name: prowlarr
     # depends_on:
     #   - transmission
