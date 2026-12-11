@@ -46,7 +46,7 @@ services:
       start_period: 30s
 
   gatus:
-    image: ghcr.io/ilkersigirci/homeserver-gatus:v5.37.0@sha256:587b467355408a443049d89ad69ebb9e66a10e35fc9b9194c14bec641115898d
+    image: ghcr.io/ilkersigirci/homeserver-gatus:v5.38.0@sha256:021238ff4d2a1107370c51360b1556df6b56f2536b5a624d53d2a835d526a76a
     container_name: gatus
     restart: $RESTART_POLICY_MAINTENANCE
     # depends_on:
