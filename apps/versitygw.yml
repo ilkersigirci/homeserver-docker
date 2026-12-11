@@ -1,35 +1,63 @@
 # Config Reference: https://github.com/versity/versitygw/blob/main/extra/example.conf
-# TODO: Enable admin UI. You must use IAM for that
+# Standalone IAM: https://github.com/versity/versitygw/wiki/Standalone-IAM-Setup
+x-versitygw-base: &versitygw-base
+  profiles:
+    - media
+  networks:
+    - t3_proxy
+  user: $PUID:$PGID
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  cap_add: []
+  pids_limit: 256
+  cpus: '1.0'
+  mem_limit: 1G
+  ulimits:
+    nofile:
+      soft: 4096
+      hard: 8192
+
+# The WebUI's sign-in settings, which versitygw-iam-init also turns into the role's trust policy.
+x-versitygw-oidc: &versitygw-oidc
+  VGW_WEBUI_OIDC_ISSUER: https://pocketid.$BASE_DOMAINNAME
+  VGW_WEBUI_OIDC_CLIENT_ID: $VERSITYGW_CLIENT_ID
+  # The WebUI cannot map groups to roles, so it requests only this one. More roles
+  # would need their ARNs in VGW_WEBUI_OIDC_ROLE_CLAIM.
+  VGW_WEBUI_OIDC_ROLE_ARN: arn:aws:iam::000000000000:role/admin
+
+x-versitygw-service: &versitygw-service
+  <<: *versitygw-base
+  image: ghcr.io/versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+  restart: $RESTART_POLICY_MEDIA
+  environment: &versitygw-env
+    ROOT_ACCESS_KEY: $VERSITYGW_ROOT_ACCESS_KEY
+    ROOT_SECRET_KEY: $VERSITYGW_ROOT_SECRET_KEY
+    VGW_PORT: :7070
+    VGW_HEALTH: /health
+  healthcheck:
+    test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7070/health"]
+    interval: 2m
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
 services:
   versitygw:
-    image: ghcr.io/versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    <<: *versitygw-service
     container_name: versitygw
-    restart: $RESTART_POLICY_MEDIA
-    # command: --version
-    profiles:
-      - media
-    networks:
-      - t3_proxy
+    depends_on:
+      versitygw-iam:
+        condition: service_healthy
+      versitygw-iam-init:
+        condition: service_completed_successfully
     expose:
       - 7070 # API
       - 7071 # Web UI
-      # - 7080 # Admin API
-    user: $PUID:$PGID
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    cap_add: []
-    pids_limit: 256
-    cpus: '1.0'
-    mem_limit: 1G
-    ulimits:
-      nofile:
-        soft: 4096
-        hard: 8192
     volumes:
       - type: bind
         source: $DIR_NAS_JET_SERVICES/nas/versitygw/data
@@ -41,20 +69,21 @@ services:
         target: /versioning
         bind:
           create_host_path: false
+      - $REPO_PATH/appdata/versitygw-iam:/run/versitygw:ro
     ## https://github.com/versity/versitygw/wiki/Global-Options
     environment:
-      ROOT_ACCESS_KEY: $VERSITYGW_ROOT_ACCESS_KEY
-      ROOT_SECRET_KEY: $VERSITYGW_ROOT_SECRET_KEY
-      VGW_PORT: :7070
+      <<: [*versitygw-env, *versitygw-oidc]
+      VGW_IAM_STANDALONE_ENDPOINT: /run/versitygw/iam.sock
       VGW_WEBUI_PORT: :7071
       VGW_WEBUI_NO_TLS: false
       VGW_CORS_ALLOW_ORIGIN: https://s3-ui.$DOMAINNAME
       VGW_WEBUI_GATEWAYS: https://s3.$DOMAINNAME
-      VGW_WEBUI_ADMIN_GATEWAYS: https://s3.$DOMAINNAME
-      # VGW_ADMIN_PORT: 7080
+      VGW_WEBUI_IAM_GATEWAYS: https://s3-ui.$DOMAINNAME
+      VGW_WEBUI_OIDC_REDIRECT_URI: https://s3-ui.$DOMAINNAME/
+      VGW_WEBUI_OIDC_SCOPES: openid profile email groups offline_access
+      VGW_WEBUI_OIDC_LABEL: Sign in with Pocket ID
       VGW_QUIET: false
       VGW_DISABLE_ACL: false
-      VGW_HEALTH: /health
       VGW_READ_ONLY: false
       VGW_DEBUG: false
       VGW_BACKEND: posix
@@ -63,12 +92,6 @@ services:
       VGW_CHOWN_UID: false
       VGW_CHOWN_GID: false
       VGW_REGION: $S3_REGION
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7070/health"]
-      interval: 2m
-      timeout: 5s
-      retries: 3
-      start_period: 20s
     labels:
       traefik.enable: "true"
       ### API Labels ###
@@ -76,14 +99,8 @@ services:
       traefik.http.routers.versitygw-api-rtr.entrypoints: "websecure"
       traefik.http.routers.versitygw-api-rtr.rule: "Host(`s3.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.versitygw-api-rtr.middlewares: "versitygw-cors,chain-tinyauth@file" # They are additive. versitygw-cors explicitly sets Access-Control-Allow-Origin
-      ## CORS Middleware Definition for API
-      traefik.http.middlewares.versitygw-cors.headers.accessControlAllowOriginList: "https://s3-ui.$DOMAINNAME"
-      traefik.http.middlewares.versitygw-cors.headers.accessControlAllowMethods: "GET,POST,PUT,DELETE,HEAD,OPTIONS"
-      traefik.http.middlewares.versitygw-cors.headers.accessControlAllowHeaders: "*"
-      traefik.http.middlewares.versitygw-cors.headers.accessControlAllowCredentials: "true"
-      traefik.http.middlewares.versitygw-cors.headers.accessControlMaxAge: "86400"
-      traefik.http.middlewares.versitygw-cors.headers.addVaryHeader: "true"
+      # SigV4 authenticates S3 requests. VGW_CORS_ALLOW_ORIGIN answers WebUI preflights.
+      traefik.http.routers.versitygw-api-rtr.middlewares: "chain-no-auth@file"
       ## HTTP Services
       traefik.http.routers.versitygw-api-rtr.service: "versitygw-api-svc"
       traefik.http.services.versitygw-api-svc.loadbalancer.server.port: "7070"
@@ -94,8 +111,6 @@ services:
       ## HTTP Services
       traefik.http.routers.versitygw-ui-rtr.service: "versitygw-ui-svc"
       traefik.http.services.versitygw-ui-svc.loadbalancer.server.port: "7071"
-      ####### TINYAUTH #######
-      tinyauth.apps.versitygw.config.domain: "s3.$DOMAINNAME"
       ####### HOMEPAGE #######
       homepage.group: "Media"
       homepage.name: "versitygw"
@@ -108,3 +123,51 @@ services:
       glance.icon: "sh:versitygw"
       glance.url: "https://s3-ui.$DOMAINNAME"
       glance.description: "POSIX to S3 Gateway"
+
+  versitygw-iam:
+    <<: *versitygw-service
+    container_name: versitygw-iam
+    expose:
+      - 7070 # IAM and STS
+    volumes:
+      - $REPO_PATH/data/versitygw-iam:/iam
+      - $REPO_PATH/appdata/versitygw-iam:/run/versitygw
+    environment:
+      <<: *versitygw-env
+      VGW_BACKEND: iam
+      VGW_IAM_DIR: /iam
+      VGW_IAM_PRIVATE_PORTS: /run/versitygw/iam.sock
+      VGW_IAM_PRIVATE_SOCKET_PERM: "0600"
+      # The issuer resolves to a LAN address. Naming its discovery URL exempts
+      # only this issuer from the private-address block.
+      VGW_IAM_OIDC_DISCOVERY_URLS: https://pocketid.$BASE_DOMAINNAME=https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration
+    labels:
+      traefik.enable: "true"
+      # The WebUI sends IAM and STS requests to POST / on its own origin, so it needs no CORS.
+      traefik.http.routers.versitygw-iam-rtr.entrypoints: "websecure"
+      traefik.http.routers.versitygw-iam-rtr.rule: "Host(`s3-ui.$DOMAINNAME`) && Path(`/`) && Method(`POST`)"
+      traefik.http.routers.versitygw-iam-rtr.middlewares: "chain-no-auth@file"
+      traefik.http.routers.versitygw-iam-rtr.service: "versitygw-iam-svc"
+      traefik.http.services.versitygw-iam-svc.loadbalancer.server.port: "7070"
+
+  # Applies the OIDC provider and the WebUI's role on every start, then exits.
+  versitygw-iam-init:
+    <<: *versitygw-base
+    image: amazon/aws-cli:2.43.7@sha256:7c55c4b0a46756763006bc78766dcbcbb30f1642f26a5ec73b31af255bff12bd
+    container_name: versitygw-iam-init
+    restart: "no"
+    depends_on:
+      versitygw-iam:
+        condition: service_healthy
+    entrypoint: ["bash", "/apply-iam.sh"]
+    volumes:
+      - $REPO_PATH/scripts/versitygw/apply-iam.sh:/apply-iam.sh:ro
+      - $REPO_PATH/configs/versitygw/role-policy.json:/role-policy.json:ro
+    environment:
+      <<: *versitygw-oidc
+      # Members of this group may assume the WebUI's role. Spell it as the groups claim does.
+      ROLE_GROUP: admin
+      AWS_ENDPOINT_URL: http://versitygw-iam:7070
+      AWS_REGION: us-east-1 # IAM is global: as on AWS, its API signs only for us-east-1.
+      AWS_ACCESS_KEY_ID: $VERSITYGW_ROOT_ACCESS_KEY
+      AWS_SECRET_ACCESS_KEY: $VERSITYGW_ROOT_SECRET_KEY
