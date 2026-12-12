@@ -42,6 +42,7 @@ include:
   - path:
       - ../apps/frigate.yml
       - ./fragments/frigate/intel.yml
+      - ./fragments/frigate/dell.yml
   - ../apps/mosquitto.yml
   #### MONITORING ####
   - ../apps/gatus-container-health.yml

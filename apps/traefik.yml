@@ -45,6 +45,7 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.websecure.address=:443
       - --entrypoints.websecure.asDefault=true
+      - --entrypoints.websecure.transport.respondingtimeouts.readtimeout=${TRAEFIK_WEBSECURE_READ_TIMEOUT:-60s}
       # Allow these IPs to set the X-Forwarded-* headers - Cloudflare + trusted internal ranges
       - --entrypoints.websecure.forwardedHeaders.trustedIPs=$CLOUDFLARE_IPS,$LOCAL_IPS
       - --entrypoints.websecure.http.underscoreHeadersStrategy=delete

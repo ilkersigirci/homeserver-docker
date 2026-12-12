@@ -34,3 +34,5 @@ env_vars_mapping:
     item: "Homeserver.dell"
   TRAEFIK_OTEL_ENABLED:
     item: "Homeserver.dell"
+  TRAEFIK_WEBSECURE_READ_TIMEOUT:
+    item: "Homeserver.dell"

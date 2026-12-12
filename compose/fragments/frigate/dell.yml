@@ -1,0 +1,8 @@
+services:
+  frigate:
+    volumes:
+      - type: bind
+        source: $REPO_PATH/configs/frigate/dell
+        target: /config
+        bind:
+          create_host_path: false

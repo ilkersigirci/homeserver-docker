@@ -1,11 +1,16 @@
 services:
   immich-machine-learning:
     image: ghcr.io/immich-app/immich-machine-learning:v3.4.1-openvino@sha256:97f60b06c5938c326d3ba416bcf24bc94d233f34554c05f3b76336f98ffd5ea9
-    mem_limit: 1G
+    cpus: "2.0"
+    mem_limit: 3G # OpenVINO prepares new graphs while other models remain loaded.
     volumes:
       - /dev/bus/usb:/dev/bus/usb
     environment:
-      OMP_NUM_THREADS: 8
+      # Run two requests concurrently. Explicit intra-op threads prevent ONNX
+      # Runtime from pinning workers to CPUs outside the LXC CPU set.
+      OMP_NUM_THREADS: 1
+      MACHINE_LEARNING_MODEL_INTRA_OP_THREADS: 1
+      MACHINE_LEARNING_REQUEST_THREADS: 2
     device_cgroup_rules:
       - "c 189:* rmw"
     devices:
