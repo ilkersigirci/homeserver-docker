@@ -20,6 +20,8 @@ mqtt:
 
 ffmpeg:
   hwaccel_args: preset-intel-qsv-h264
+  output_args:
+    record: preset-record-generic-audio-aac # Copy H.264 and convert camera PCMA audio for MP4.
 
 detectors:
   ov:
@@ -43,17 +45,34 @@ detect:
 
 record:
   enabled: true
+  continuous:
+    days: 0
   motion:
-    days: 2
+    days: 2 # Recover motion from History even when the object detector misses a visitor.
   alerts:
+    pre_capture: 15
+    post_capture: 30
     retain:
       days: 7
+      mode: all # Include quiet segments inside the event window.
   detections:
+    pre_capture: 15
+    post_capture: 30
     retain:
       days: 7
+      mode: all
+
+review:
+  alerts:
+    labels: [person, car]
+  detections:
+    # Leave labels and zones unrestricted so a failed alert filter still yields a detection.
+    enabled: true
 
 snapshots:
   enabled: true
+  retain:
+    default: 10
 
 objects:
   track: [person, car, motorcycle, horse]
@@ -62,6 +81,9 @@ motion:
   threshold: 50
   contour_area: 30
   improve_contrast: true
+  mask:
+    timestamp:
+      coordinates: "0,0.03,0.23,0.03,0.23,0.067,0,0.067"
 
 semantic_search:
   enabled: false
@@ -70,6 +92,8 @@ semantic_search:
 face_recognition:
   enabled: true
   model_size: large
+  min_faces: 3
+  save_attempts: 0 # Enroll from chosen photos without collecting a gallery of passersby.
 
 lpr:
   enabled: true
@@ -110,6 +134,26 @@ cameras:
         - path: rtsp://127.0.0.1:8554/raylikapi_sub
           roles: [detect]
   giris:
+    motion:
+      frame_alpha: 0.02
+    # Use stricter person checks only where glare and the gate recur as people.
+    # These zones cover the whole frame together, so tracks can cross between them.
+    zones:
+      driveway:
+        coordinates: "0,0,1,0,1,0.53,0.86,0.53,0.86,0.62,1,0.62,1,1,0,1,0,0.76,0.34,0.76,0.34,0.49,0,0.49"
+      parked_car:
+        coordinates: "0,0.49,0.34,0.49,0.34,0.76,0,0.76"
+        filters:
+          person:
+            max_ratio: 0.75
+      side_gate:
+        coordinates: "0.86,0.53,1,0.53,1,0.62,0.86,0.62"
+        filters:
+          person:
+            threshold: 0.82
+    review:
+      alerts:
+        required_zones: [driveway, parked_car, side_gate]
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/giris_main
@@ -124,6 +168,17 @@ cameras:
         - path: rtsp://127.0.0.1:8554/garajustu_sub
           roles: [detect]
   altbahce:
+    zones:
+      garden:
+        coordinates: "0,0,1,0,1,1,0.92,1,0.92,0.87,0.87,0.87,0.87,1,0,1"
+      gate_shadow:
+        coordinates: "0.87,0.87,0.92,0.87,0.92,1,0.87,1"
+        filters:
+          person:
+            threshold: 0.88
+    review:
+      alerts:
+        required_zones: [garden, gate_shadow]
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/altbahce_main
@@ -131,6 +186,8 @@ cameras:
         - path: rtsp://127.0.0.1:8554/altbahce_sub
           roles: [detect]
   kamelya:
+    motion:
+      frame_alpha: 0.02
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/kamelya_main

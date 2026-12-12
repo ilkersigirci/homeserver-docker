@@ -15,6 +15,7 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Telemetry and OTEL: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
 - Headscale startup and OIDC recovery: [apps/headscale.yml](apps/headscale.yml)
 - Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)
+- Frigate on Dell: [docs/frigate/](docs/frigate/README.md)
 - Quartz publishing: [docs/quartz/](docs/quartz/README.md)
 - Immich: [docs/immich/](docs/immich/README.md)
 - VersityGW access and IAM provisioning: [docs/versitygw/](docs/versitygw/README.md)
