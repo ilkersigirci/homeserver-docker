@@ -1,6 +1,6 @@
 ---
-# When enabling this host with the root account:
-# repo_path: "/{{ user_name }}/docker"
+repo_path: "/{{ user_name }}/docker"
+
 env_vars_mapping:
   DIR_HARDDISKROOT:
     item: "Homeserver.dell"

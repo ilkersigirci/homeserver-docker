@@ -40,3 +40,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+  immich-folder-album-creator:
+    environment:
+      ROOT_PATH: /mnt/hdd/Photos/Pictures
