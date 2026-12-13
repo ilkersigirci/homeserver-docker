@@ -81,6 +81,14 @@ containers:
         - failed
         - error
 
+    - id: adguardhome-exit-node
+      container_name: adguardhome
+      scope:
+        hosts: ["Remoteserver"]
+      # Tailscale can cancel the TCP lookup when the UDP answer arrives first.
+      ignore_keywords:
+        - regex: 'dnsproxy: reading msg proto=tcp err="reading msg length: read tcp \S+:53->\S+:\d+: read: connection reset by peer"$'
+
 # notifications:
 #   ntfy:
 #     url: http://your-ntfy-server
