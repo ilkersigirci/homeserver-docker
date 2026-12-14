@@ -1,6 +1,6 @@
 services:
   open-webui:
-    image: ghcr.io/ilkersigirci/homeserver-open-webui:v0.14.0-slim@sha256:2133c12a6730e59270b3fe1891dc8fce497df99e323a8f500f02dfb7499a885f
+    image: ghcr.io/ilkersigirci/homeserver-open-webui:v0.14.0-slim@sha256:3c16b0a5bb43483331137fc4f600cf6d741f47e58b1e76448f9ca66e7037dfe3
     container_name: open-webui
     restart: $RESTART_POLICY_PROGRAMMING
     profiles:
@@ -153,6 +153,7 @@ services:
       # OFFLINE_MODE: true
       # HF_HUB_OFFLINE: 1
       ############# CUSTOM IMAGE SPECIFIC #############
+      ENABLE_WEBUI_NAME_SUFFIX: false
       ### OPENAI FILES API ###
       # Saving Admin > Documents overwrites the engine; check GET /api/v1/retrieval/config afterwards.
       # CONTENT_EXTRACTION_ENGINE: openai_files
