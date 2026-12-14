@@ -1,14 +1,13 @@
 # Bifrost
 
-Builds the pinned official Bifrost release with OIDC sign-in, which upstream
-ships only in its Enterprise build. [`src/oidc.go`](src/oidc.go) is the whole
-feature; [`oidc.patch`](oidc.patch) hooks it into the server's middleware chain
-and puts a sign-in button on the login page.
+Builds the pinned official Bifrost release with OIDC access tokens on
+inference routes, which upstream ships only in its Enterprise build.
+[`src/oidc.go`](src/oidc.go) is the whole feature; [`oidc.patch`](oidc.patch)
+hooks it into the server's inference middleware chain.
 
-Protocol handling uses `go-oidc` and `golang.org/x/oauth2`. Everything after
-sign-in is native Bifrost: a caller acts through a virtual key and an
-administrator through a dashboard session, so governance, budgets, rate limits
-and logs need no changes and the patch adds no tables or migrations.
+Token verification uses `go-oidc`. Everything after it is native Bifrost: a
+caller acts through a virtual key, so governance, budgets, rate limits and logs
+need no changes and the patch adds no tables or migrations.
 
 ## Access tokens
 
@@ -38,42 +37,28 @@ On inference routes one of the stack's
   the first token signed with its successor arrives; restart Bifrost to drop
   it at once.
 
-## Dashboard login
+## Dashboard
 
-The login page offers the authorization code flow with PKCE, state and nonce.
-A member of the admin group gets the session a password login creates, for one
-day: the group is read at sign-in only. A refused sign-in shows a generic
-error; the reason is in the container log. The password login stays as the
-break-glass path while the provider is down, unless a switch turns it off.
+The dashboard has no login. Dashboard auth is off, so Bifrost's open-source
+setup lock admits every `/api` call that carries the setup token, and Traefik
+adds that token to each request after the Tinyauth chain
+([`apps/bifrost.yml`](../../apps/bifrost.yml)). A call that reaches Bifrost
+without Traefik sends it in the `X-Bifrost-Setup-Token` header. The sidebar's
+"Dashboard auth not configured" card is expected.
 
-Two switches change the login page, both off by default:
-
-- `BIFROST_OIDC_SSO_ONLY` leaves the provider as the only way to a dashboard
-  session: the page drops its password form, and Bifrost refuses a password
-  login. While the provider is down nobody can sign in, so turn the switch off
-  and recreate the container. The admin username and password stay valid as
-  an `Authorization` header on API calls, Bifrost's own credential for
-  scripts: keep the password long and random. Sessions that already exist
-  last until they expire or sign out.
-- `BIFROST_OIDC_AUTO_REDIRECT` sends the login page straight to the provider.
-  The page stays after a refused sign-in and after signing out, and when
-  opened as `/login?auto_redirect=false`, which reaches the password form.
+[`config.json`](../../configs/bifrost/config.json) has no auth block, so the
+auth settings stored in the database apply: if the login page appears, turn off
+"Password protect the dashboard" under Config → Security.
 
 ## Configuration
 
 [`apps/bifrost.yml`](../../apps/bifrost.yml) sets the `BIFROST_OIDC_*`
 variables that the head of [`src/oidc.go`](src/oidc.go) documents. The issuer
-enables the feature; access tokens and the dashboard login are then configured
-independently, and a half-configured login stops the boot.
+enables the feature; an issuer without an audience stops the boot.
 
-- Dashboard login: create an OIDC client in the provider with
-  `BIFROST_OIDC_REDIRECT_URL` as its callback URL, and store its ID and secret
-  in the vault fields [`ansible/host_vars/rpi0.yml`](../../ansible/host_vars/rpi0.yml)
-  maps.
-- Access tokens: clients and the provider are set up as for any gateway
+- Clients and the provider are set up as for any gateway
   ([clients](../../docs/AI_GATEWAY.md#clients),
-  [identity providers](../../docs/AI_GATEWAY.md#identity-providers)). The
-  dashboard login client needs no API grant.
+  [identity providers](../../docs/AI_GATEWAY.md#identity-providers)).
 - Model IDs name Bifrost providers: the `openai/` defaults of
   [`apps/open-webui.yml`](../../apps/open-webui.yml) need a provider named
   `openai`, and Langflow flows a provider named `langflow`
@@ -83,18 +68,18 @@ independently, and a half-configured login stops the boot.
   header Bifrost passes on, to every provider: the
   [Langflow session header](../LangflowBackend/README.md#conversation-history).
 
-Traefik adds no authentication in front of Bifrost. Inference is closed to
-callers without a key or token only while `client.enforce_auth_on_inference`
-in [`config.json`](../../configs/bifrost/config.json) is true.
+The setup token opens the admin API only. Inference is closed to callers
+without a virtual key or access token only while
+`client.enforce_auth_on_inference` in
+[`config.json`](../../configs/bifrost/config.json) is true.
 
 ## Updating
 
 `IMAGE_VERSION` selects the official `transports/<version>` tag and the
 published image tag; `UPSTREAM_COMMIT` pins that tag's peeled commit. The build
-verifies `base-sources.sha256`, applies the patch with zero fuzz, builds and
-type-checks the dashboard, and runs the `TestOIDC*` tests in
-[`src/oidc_test.go`](src/oidc_test.go) against a fake provider and a real
-SQLite config store.
+verifies `base-sources.sha256`, applies the patch with zero fuzz, and runs the
+`TestOIDC*` tests in [`src/oidc_test.go`](src/oidc_test.go) against a fake
+provider and a real SQLite config store.
 
 1. Update the release tag and peeled commit in `Dockerfile`. Match the base
     images, build commands and runtime stage to upstream's

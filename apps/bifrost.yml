@@ -41,8 +41,8 @@ services:
       # APP_DIR: /tmp/bifrost # NOTE: For custom base_url env logic
       LOG_LEVEL: info
       LOG_STYLE: json
-      ADMIN_USERNAME: $BIFROST_ADMIN_USERNAME
-      ADMIN_PASSWORD: $BIFROST_ADMIN_PASSWORD
+      # NOTE: With dashboard auth off, Bifrost locks /api behind this token; Traefik adds it to every request.
+      BIFROST_SETUP_TOKEN: $BIFROST_SETUP_TOKEN
       ## Providers
       OPENROUTER_API_KEY: $OPENROUTER_API_KEY
       OPENAI_API_KEY: $OPENAI_API_KEY
@@ -52,13 +52,6 @@ services:
       # OAuth 2.0 resource server (user access tokens on inference routes)
       BIFROST_OIDC_AUDIENCE: https://llm.$BASE_DOMAINNAME
       BIFROST_OIDC_SCOPE: llm:invoke
-      # Dashboard SSO
-      BIFROST_OIDC_CLIENT_ID: $BIFROST_CLIENT_ID
-      BIFROST_OIDC_CLIENT_SECRET: $BIFROST_CLIENT_SECRET
-      BIFROST_OIDC_REDIRECT_URL: https://aigateway.$DOMAINNAME/api/session/oidc/callback
-      BIFROST_OIDC_ADMIN_GROUP: admin
-      BIFROST_OIDC_SSO_ONLY: "false" # NOTE: "true" refuses the password login; turn it off again to sign in while PocketID is down.
-      BIFROST_OIDC_AUTO_REDIRECT: "true" # NOTE: "true" sends the login page straight to PocketID.
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--timeout=3", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 2m
@@ -71,8 +64,9 @@ services:
       ## HTTP Routers
       traefik.http.routers.bifrost-rtr.entrypoints: "websecure"
       traefik.http.routers.bifrost-rtr.rule: "Host(`aigateway.$DOMAINNAME`)"
-      ## Middlewares
-      traefik.http.routers.bifrost-rtr.middlewares: "chain-tinyauth-relaxed@file" # NOTE: For `List Models Output monaco editor`
+      ## Middlewares: Tinyauth first, then the setup token, so the dashboard opens without a login.
+      traefik.http.routers.bifrost-rtr.middlewares: "chain-tinyauth-relaxed@file,bifrost-setup-token@docker" # NOTE: Relaxed for `List Models Output monaco editor`
+      traefik.http.middlewares.bifrost-setup-token.headers.customrequestheaders.X-Bifrost-Setup-Token: "$BIFROST_SETUP_TOKEN"
       ## HTTP Services
       traefik.http.routers.bifrost-rtr.service: "bifrost-svc"
       traefik.http.routers.bifrost-rtr.observability.tracing: "true"

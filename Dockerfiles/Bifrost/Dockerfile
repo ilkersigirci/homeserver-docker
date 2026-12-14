@@ -53,7 +53,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
     go get "github.com/coreos/go-oidc/v3@${GO_OIDC_VERSION}" \
     && go test -trimpath -tags sqlite_static ./bifrost-http/handlers \
-      -run '^(TestOIDC|TestIsAuthEnabled)' -count=1 \
+      -run '^TestOIDC' -count=1 \
     && go build -trimpath -tags sqlite_static \
       -ldflags="-w -s -X main.Version=${IMAGE_VERSION} -extldflags '-static'" \
       -o /app/main ./bifrost-http

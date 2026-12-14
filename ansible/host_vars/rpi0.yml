@@ -10,16 +10,9 @@ env_vars_mapping:
     item: "Homeserver.rpi0"
   ARCANE_AGENT_TOKEN:
     item: "Homeserver.rpi0"
-  BIFROST_ADMIN_PASSWORD:
+  BIFROST_SETUP_TOKEN:
     item: "aigateway.home"
     field: "password"
-  BIFROST_ADMIN_USERNAME:
-    item: "aigateway.home"
-    field: "username"
-  BIFROST_CLIENT_ID:
-    item: "pocketid.ilker"
-  BIFROST_CLIENT_SECRET:
-    item: "pocketid.ilker"
   CHANGEDETECTION_API_KEY:
     item: "changedetection.rpi2"
   DESKTOP_MACHINE_IP:

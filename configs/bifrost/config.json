@@ -1,12 +1,5 @@
 {
   "$schema": "https://www.getbifrost.ai/schema",
-  "governance": {
-    "auth_config": {
-      "is_enabled": true,
-      "admin_username": "env.ADMIN_USERNAME",
-      "admin_password": "env.ADMIN_PASSWORD"
-    }
-  },
   "client": {
     "enable_logging": true,
     "enforce_auth_on_inference": true,

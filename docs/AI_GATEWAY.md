@@ -88,8 +88,8 @@ To switch gateways:
   `OAUTH_AUTHORIZE_PARAMS` unset. Issuer: `https://<host>/realms/<realm>`.
 - Pairwise subjects differ per client; configure a shared identity so one
   human maps to one user across applications.
-- To switch providers, update each gateway's token settings and dashboard
-  login, and each client's login, such as
+- To switch providers, update each gateway's token settings, LiteLLM's Admin
+  UI SSO, and each client's login, such as
   [Langflow's](../Dockerfiles/LangflowBackend/README.md#browser-login). The
   switch changes every `sub`: each user starts again from the gateway's
   defaults, so grant their access again.

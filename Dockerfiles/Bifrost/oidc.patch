@@ -1,131 +1,20 @@
-diff --git a/transports/bifrost-http/handlers/session.go b/transports/bifrost-http/handlers/session.go
-index 6ca23c4..a45c34a 100644
---- a/transports/bifrost-http/handlers/session.go
-+++ b/transports/bifrost-http/handlers/session.go
-@@ -177,6 +177,9 @@ func (h *SessionHandler) isAuthEnabled(ctx *fasthttp.RequestCtx) {
- 		"inference_auth_enforced": inferenceAuthEnforced,
- 		"setup_required":          setupRequired,
- 		"setup_token_configured":  setupTokenConfigured,
-+		"sso_login_enabled":       oidcLoginEnabled.Load(),
-+		"sso_only":                oidcSSOOnly.Load(),
-+		"sso_auto_redirect":       oidcAutoRedirect.Load(),
- 	})
- }
-
-@@ -194,6 +197,11 @@ func (h *SessionHandler) login(ctx *fasthttp.RequestCtx) {
- 		SendError(ctx, fasthttp.StatusForbidden, "Authentication is not enabled")
- 		return
- 	}
-+	// BIFROST_OIDC_SSO_ONLY: the provider is the only way to a dashboard session.
-+	if oidcSSOOnly.Load() {
-+		SendError(ctx, fasthttp.StatusForbidden, "Password login is disabled")
-+		return
-+	}
- 	payload := struct {
- 		Username string `json:"username"`
- 		Password string `json:"password"`
 diff --git a/transports/bifrost-http/server/server.go b/transports/bifrost-http/server/server.go
-index 9572c5d..693f869 100644
+index 9572c5d..e0b3b8f 100644
 --- a/transports/bifrost-http/server/server.go
 +++ b/transports/bifrost-http/server/server.go
-@@ -4048,6 +4048,17 @@ func (s *BifrostHTTPServer) Bootstrap(ctx context.Context) error {
+@@ -4048,6 +4048,15 @@ func (s *BifrostHTTPServer) Bootstrap(ctx context.Context) error {
  	// supply or translate the credentials they read (see schemas.HTTPTransportPreAuthHook).
  	// Skipped entirely when no transport plugin is loaded.
  	authStart := len(inferenceMiddlewares) // the gateway bearer check runs here: after tracing and metrics, before auth
-+	// OIDC sign-in (BIFROST_OIDC_*). The login routes take the /api chain; on inference an
-+	// access token becomes its user's virtual key before the pre-auth plugins and the auth
-+	// middlewares read the credentials.
++	// OIDC access tokens (BIFROST_OIDC_*): on inference a token becomes its user's virtual
++	// key before the pre-auth plugins and the auth middlewares read the credentials.
 +	oidcHandler, err := handlers.NewOIDCHandler(s.Config.ConfigStore, s.virtualKeyCache(), s.ReloadVirtualKey)
 +	if err != nil {
 +		return err
 +	}
 +	if oidcHandler != nil {
-+		oidcHandler.RegisterRoutes(s.Router, bifrostMCPMiddlewares...)
 +		inferenceMiddlewares = append(inferenceMiddlewares, oidcHandler.AccessTokenMiddleware)
 +	}
  	inferenceMiddlewares = append(inferenceMiddlewares, handlers.TransportPreAuthInterceptorMiddleware(s.Config))
  	if ctx.Value(schemas.BifrostContextKeyIsEnterprise) == nil && s.AuthMiddleware != nil {
  		inferenceMiddlewares = append(inferenceMiddlewares, s.AuthMiddleware.InferenceMiddleware())
-diff --git a/ui/app/_fallbacks/enterprise/components/login/loginView.tsx b/ui/app/_fallbacks/enterprise/components/login/loginView.tsx
-index 73404ce..d5ec512 100644
---- a/ui/app/_fallbacks/enterprise/components/login/loginView.tsx
-+++ b/ui/app/_fallbacks/enterprise/components/login/loginView.tsx
-@@ -3,8 +3,10 @@ import { Button } from "@/components/ui/button";
- import { Input } from "@/components/ui/input";
- import { Label } from "@/components/ui/label";
- import { useBranding } from "@/lib/hooks/useBranding";
--import { getErrorMessage, useLoginMutation } from "@/lib/store/apis";
-+import { getErrorMessage, useIsAuthEnabledQuery, useLoginMutation } from "@/lib/store/apis";
- import { DEFAULT_POST_LOGIN_PATH, getLoginGotoFromSearch } from "@/lib/utils/loginGoto";
-+import { isLoggingOut } from "@/lib/utils/logoutState";
-+import { getApiBaseUrl } from "@/lib/utils/port";
- import { BooksIcon, DiscordLogoIcon, GithubLogoIcon } from "@phosphor-icons/react";
- import { useNavigate } from "@tanstack/react-router";
- import { Eye, EyeOff } from "lucide-react";
-@@ -19,7 +21,20 @@ export default function LoginView() {
- 	const [username, setUsername] = useState("");
- 	const [password, setPassword] = useState("");
- 	const [showPassword, setShowPassword] = useState(false);
--	const [errorMessage, setErrorMessage] = useState("");
-+	// The OIDC callback returns here with ?sso_error when it refuses a sign-in.
-+	const [errorMessage, setErrorMessage] = useState(() =>
-+		new URLSearchParams(window.location.search).has("sso_error") ? t("consent.authFailed") : "",
-+	);
-+	const { data: auth, isLoading: isAuthLoading } = useIsAuthEnabledQuery();
-+	const search = new URLSearchParams(window.location.search);
-+	const ssoLoginHref = `${getApiBaseUrl()}/session/oidc/login?goto=${encodeURIComponent(getLoginGotoFromSearch(window.location.search) ?? "")}`;
-+	// BIFROST_OIDC_AUTO_REDIRECT: go straight to the provider, unless the callback just
-+	// returned here, the user signed out, or the URL says ?auto_redirect=false.
-+	const autoRedirect =
-+		!!auth?.sso_auto_redirect && !search.has("sso_error") && search.get("auto_redirect") !== "false" && !isLoggingOut();
-+	useEffect(() => {
-+		if (autoRedirect) window.location.replace(ssoLoginHref);
-+	}, [autoRedirect, ssoLoginHref]);
- 	const navigate = useNavigate();
- 	const [isLoading, setIsLoading] = useState(false);
- 	const [login, { isLoading: isLoggingIn }] = useLoginMutation();
-@@ -84,9 +99,17 @@ export default function LoginView() {
- 						<p className="text-muted-foreground text-sm">{t("welcomeSubtitle")}</p>
- 					</div>
-
--					<form onSubmit={handleSubmit} className="space-y-5">
--						{errorMessage && <div className="bg-destructive/10 text-destructive rounded-sm p-3 text-sm">{errorMessage}</div>}
-+					{errorMessage && <div className="bg-destructive/10 text-destructive rounded-sm p-3 text-sm">{errorMessage}</div>}
-
-+					{auth?.sso_login_enabled && (
-+						<Button asChild variant="outline" className="h-9 w-full text-sm" data-testid="sso-login">
-+							<a href={ssoLoginHref}>{t("consent.signInWithAccount")}</a>
-+						</Button>
-+					)}
-+
-+					{/* BIFROST_OIDC_SSO_ONLY leaves the provider as the only way in; an unreadable status keeps the form, as the route loader does. */}
-+					{!isAuthLoading && !auth?.sso_only && (
-+					<form onSubmit={handleSubmit} className="space-y-5">
- 						<div className="space-y-2">
- 							<Label htmlFor="username" className="text-sm font-medium">
- 								{t("username")}
-@@ -133,6 +156,7 @@ export default function LoginView() {
- 							{isLoading || isLoggingIn ? t("signingIn") : t("signIn")}
- 						</Button>
- 					</form>
-+					)}
-
- 					{/* Social Links */}
- 					<div className="flex items-center justify-center gap-4 pt-4">
-diff --git a/ui/lib/store/apis/sessionApi.ts b/ui/lib/store/apis/sessionApi.ts
-index 6643306..d7c7aa9 100644
---- a/ui/lib/store/apis/sessionApi.ts
-+++ b/ui/lib/store/apis/sessionApi.ts
-@@ -20,6 +20,12 @@ export interface IsAuthEnabledResponse {
- 	setup_required?: boolean;
- 	// Whether the operator configured a setup token (setup_token / BIFROST_SETUP_TOKEN).
- 	setup_token_configured?: boolean;
-+	// Whether the dashboard offers OIDC sign-in (GET /api/session/oidc/login).
-+	sso_login_enabled?: boolean;
-+	// BIFROST_OIDC_SSO_ONLY: the password login is refused, so the page leaves its form out.
-+	sso_only?: boolean;
-+	// BIFROST_OIDC_AUTO_REDIRECT: the login page goes straight to the provider.
-+	sso_auto_redirect?: boolean;
- }
-
- export interface LogoutResponse {
