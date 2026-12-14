@@ -422,8 +422,9 @@ Files API for extraction.
     use.
 
 The gateway may run on another machine, so use its HTTPS name. That name
-resolves to a LAN address, which Langflow blocks by default, so list it in
-`LANGFLOW_SSRF_ALLOWED_HOSTS` ([`apps/langflow.yml`](../../apps/langflow.yml)).
+resolves to a LAN address, which Langflow blocks by default, so
+`LANGFLOW_SSRF_ALLOWED_HOSTS` ([`apps/langflow.yml`](../../apps/langflow.yml))
+lists the gateway's host.
 
 **Design choice.** Open WebUI forwards each user's OAuth token to the gateway,
 but Langflow runs flows server-side (API calls, webhooks, background jobs)

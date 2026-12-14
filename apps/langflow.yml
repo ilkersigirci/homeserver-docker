@@ -160,7 +160,7 @@ services:
       #### NETWORK SECURITY ####
       # Langflow blocks private addresses by default; list every private
       # OpenAI-compatible endpoint by comma that users may configure as a model provider.
-      LANGFLOW_SSRF_ALLOWED_HOSTS: litellm.coding.$BASE_DOMAINNAME
+      LANGFLOW_SSRF_ALLOWED_HOSTS: $AIGATEWAY_HOST
       #### JOB QUEUE ####
       LANGFLOW_JOB_QUEUE_TYPE: redis
       LANGFLOW_REDIS_QUEUE_URL: redis://langflow-redis:6379/1

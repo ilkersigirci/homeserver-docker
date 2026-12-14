@@ -339,15 +339,6 @@
       "sourceUrl": "https://github.com/rustmailer/bichon"
     },
     {
-      "description": "Use Bifrost transport GitHub releases for Docker image changelogs",
-      "matchManagers": ["docker-compose"],
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["maximhq/bifrost"],
-      "sourceUrl": "https://github.com/maximhq/bifrost",
-      "allowedVersions": "/^v\\d+\\.\\d+\\.\\d+(?:-prerelease\\d+)?$/",
-      "extractVersion": "^(?:transports/)?(?<version>v?\\d+\\.\\d+\\.\\d+(?:-prerelease\\d+)?)$"
-    },
-    {
       "description": "Use GitHub releases for ExcaliDash Docker image changelogs",
       "matchManagers": ["docker-compose"],
       "matchDatasources": ["docker"],

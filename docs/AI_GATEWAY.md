@@ -46,7 +46,9 @@ revoked token stays valid until `exp`.
 
 ## Gateways
 
-`AIGATEWAY_BASE_URL` names the gateway the clients call. Both gateways read
+The `AIGATEWAY_*` variables of
+[`defaults/main.yml`](../ansible/roles/homeserver_rbw_env/defaults/main.yml)
+name the gateway the clients call. Both gateways read
 the same issuer, audience and scope, and each keeps its own users:
 
 | | Bifrost | LiteLLM |
@@ -62,8 +64,9 @@ the same issuer, audience and scope, and each keeps its own users:
 
 To switch gateways:
 
-1. Point `AIGATEWAY_BASE_URL` in the vault at the other gateway, then sync the
-    environment and redeploy the clients ([RUNNING.md](RUNNING.md#deploy-from-coding)).
+1. Point every `AIGATEWAY_*` variable in the vault at the other gateway: its
+    base URL, its host, and a key it issued. Then sync the environment and
+    redeploy the clients ([RUNNING.md](RUNNING.md#deploy-from-coding)).
 2. Grant each user access on the new gateway. Users, grants and usage do not
     move.
 3. Keep the model IDs the clients use, such as Open WebUI's `openai/` defaults
