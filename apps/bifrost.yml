@@ -4,7 +4,7 @@
 # NOTE: OTEL docker-compose: https://github.com/maximhq/bifrost/blob/dev/plugins/otel/docker-compose.yml
 services:
   bifrost:
-    image: ghcr.io/ilkersigirci/homeserver-bifrost:v2.9.0@sha256:2101a76e881c52c1b4a696bb106398dfea0f540e1f86e3c9475f186de31c9cee
+    image: ghcr.io/ilkersigirci/homeserver-bifrost:v2.9.0@sha256:09e6f940d8fbaf9df4899ee8ce2d8e03d6b005a1a67c857a0bca15b962da659b
     container_name: bifrost
     restart: $RESTART_POLICY_PROGRAMMING
     # entrypoint: # NOTE: For custom base_url env logic
