@@ -44,6 +44,45 @@ revoked token stays valid until `exp`.
   uses the user's own key at the gateway. Token and key share one policy and
   one usage record.
 
+### CLI
+
+OpenCode uses [opencode-oauth](https://github.com/kevinpark1217/opencode-oauth#setup)
+for browser sign-in and automatic token refresh without a personal API key.
+Register a public OIDC client with authorization code flow, PKCE (S256),
+refresh tokens and the redirect URI `http://127.0.0.1:51121/callback`.
+Grant it delegated `llm:invoke` access.
+
+Adapt this example in `~/.config/opencode/opencode.jsonc`. Omit `resource`
+if the [identity provider](#identity-providers) sets the LLM API audience
+through a client scope.
+
+```json
+{
+  "plugins": [
+    {
+      "package": "opencode-oauth@0.9.0",
+      "options": {
+        "provider": "gateway",
+        "clientID": "opencode",
+        "issuer": "https://id.example.com",
+        "scope": "openid offline_access llm:invoke",
+        "resource": "https://llm.example.com",
+        "port": 51121
+      }
+    }
+  ],
+  "providers": {
+    "gateway": {
+      "name": "AI Gateway",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "https://gateway.example.com/v1" }
+    }
+  }
+}
+```
+
+Run `opencode auth login gateway` and sign in through the browser.
+
 ## Gateways
 
 The `AIGATEWAY_*` variables of
