@@ -198,8 +198,8 @@ every upgrade:
     `/static/custom.css` and `/static/loader.js`, so mounted copies restyle
     the UI or hide its elements without a frontend build.
 3. Functions (Filters, Pipes, Actions) and Tools, upstream's plugin API.
-4. LiteLLM, for rules every client must follow, such as the
-    [intent guard](../../configs/litellm/intent-guard.yaml).
+4. LiteLLM guardrails, for rules every client must follow, such as content
+    filters.
 5. A patch here: one upstream gap per patch, opt-in when the behavior is
     deployment-specific, with a test and a removal check.
 
@@ -222,7 +222,8 @@ Upstream settings cover an isolated deployment:
   replace the default task prompts, for example to keep titles and search
   queries in the chat's language.
 - `RETRIEVAL_SYSTEM_CONTEXT=true` puts the text of attached files in the
-  system message, which the intent guard skips.
+  system message, which LiteLLM guardrails skip with
+  `skip_system_message_in_guardrail`.
 
 ## Updating
 
