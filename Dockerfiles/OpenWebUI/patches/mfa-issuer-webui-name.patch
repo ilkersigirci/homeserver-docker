@@ -1,0 +1,31 @@
+Upstream gap: the TOTP enrollment QR code names the issuer "Open WebUI"
+whatever WEBUI_NAME is, so authenticator apps list every deployment's account
+under that name.
+
+Name the issuer WEBUI_NAME, which keeps upstream's " (Open WebUI)" suffix
+unless webui-name-suffix-env.patch drops it. Existing enrollments keep their
+label and keep working, since the issuer is not part of the code.
+
+Removal check: an Open WebUI release that names the TOTP issuer after
+WEBUI_NAME.
+
+--- a/open_webui/utils/mfa.py
++++ b/open_webui/utils/mfa.py
+@@ -18,7 +18,7 @@ from cryptography.fernet import Fernet, InvalidToken
+ from cryptography.hazmat.primitives import hashes
+ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+ from fastapi import HTTPException
+-from open_webui.env import WEBUI_AUTH, WEBUI_SECRET_KEY
++from open_webui.env import WEBUI_AUTH, WEBUI_NAME, WEBUI_SECRET_KEY
+ from open_webui.internal.db import get_async_db
+ from open_webui.models.auths import Auth, AuthModel, Auths, MfaChallenge, MfaData, MfaLimit, MfaResetTicket
+ from open_webui.models.config import Config
+@@ -257,7 +257,7 @@ async def load_challenge(token: str, kinds: set[str], *, attempt: bool = False):
+
+
+ def setup_details(secret: str, email: str) -> dict:
+-    uri = pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name='Open WebUI')
++    uri = pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=WEBUI_NAME)
+     buffer = io.BytesIO()
+     qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathImage).save(buffer)
+     return {

@@ -4,8 +4,9 @@ Thin wrapper over the pinned official Open WebUI slim image. Its patches let an
 Open WebUI that signs users in with OIDC send each user's own OAuth token where
 upstream allows only a shared key, let a Pipe describe the models it lists, let
 a connection leave out models or send them to the Responses API by pattern,
-set image connections from the environment, and let chat documents and images
-go through an OpenAI-compatible Files API.
+set image connections from the environment, let chat documents and images go
+through an OpenAI-compatible Files API, and carry a deployment's name where
+upstream hardcodes Open WebUI's.
 
 ## Image contents
 
@@ -71,6 +72,12 @@ patch changes, and its removal check.
   Upstream closed both native file input PRs unmerged
   ([open-webui#27627](https://github.com/open-webui/open-webui/pull/27627),
   [open-webui#27998](https://github.com/open-webui/open-webui/pull/27998)).
+- [`webui-name-suffix-env.patch`](patches/webui-name-suffix-env.patch):
+  `ENABLE_WEBUI_NAME_SUFFIX=false` keeps `WEBUI_NAME` without upstream's
+  " (Open WebUI)" suffix; see [Branding](#branding).
+- [`mfa-issuer-webui-name.patch`](patches/mfa-issuer-webui-name.patch):
+  authenticator apps list a user's two-factor account under `WEBUI_NAME`
+  instead of "Open WebUI".
 
 A user without an OAuth session gets no token, never a fallback to a shared
 key. [`tests/`](tests/) checks every patch against the patched modules on
@@ -151,6 +158,71 @@ Requests go through the image's OpenAI SDK, with its retries, and
 authenticate like the OpenAI connection with the same base URL, as in
 `speech-system-oauth.patch`. Open WebUI never deletes files from the
 Files API.
+
+## Branding
+
+The Open WebUI License lets a deployment change Open WebUI's branding only
+with 50 or fewer end users in any rolling 30 days, written permission, or an
+enterprise license. An enterprise license (`LICENSE_KEY`, or its offline
+`l.data` file) sets the name and logos itself. Otherwise, set `WEBUI_NAME`
+with `ENABLE_WEBUI_NAME_SUFFIX=false`, and mount the deployment's logos
+read-only over upstream's files in `/app/build/static/`:
+
+- One PNG logo at `favicon.png`, `favicon-96x96.png`, `favicon.ico`,
+  `apple-touch-icon.png`, `logo.png` (the installed app's icon), `splash.png`
+  and `splash-dark.png` (the loading screen, where a wordmark also fits), and
+  at `/app/build/favicon.png`, the default model image. Browsers decode a PNG
+  served as `favicon.ico`.
+- An SVG at `favicon.svg`, which browsers prefer for the tab icon. A PNG
+  under that name fails to decode, so wrap a PNG-only logo in an SVG:
+
+  ```sh
+  printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><image href="data:image/png;base64,%s" width="100" height="100"/></svg>' "$(base64 -w0 logo.png)" > favicon.svg
+  ```
+
+Open WebUI copies `/app/build/static` into its writable static directory at
+every start, so changed logos take effect at the next restart, with no code
+or image change. Compose bind mounts and Kubernetes ConfigMap keys mounted
+with `subPath` work the same way. Logos belong to each deployment's
+configuration, never to this image. The first-run page, which only the first
+admin sees before any account exists, keeps upstream's text.
+
+## Customizing
+
+Use the first of these that covers a change; each later one costs more at
+every upgrade:
+
+1. Environment variables. `ENABLE_PERSISTENT_CONFIG: false` keeps the
+    Compose file the source of truth.
+2. Mounted static files, as in [Branding](#branding). Every page loads
+    `/static/custom.css` and `/static/loader.js`, so mounted copies restyle
+    the UI or hide its elements without a frontend build.
+3. Functions (Filters, Pipes, Actions) and Tools, upstream's plugin API.
+4. LiteLLM, for rules every client must follow, such as the
+    [intent guard](../../configs/litellm/intent-guard.yaml).
+5. A patch here: one upstream gap per patch, opt-in when the behavior is
+    deployment-specific, with a test and a removal check.
+
+Patching the frontend would mean rebuilding it in this image and rebasing the
+Svelte changes at every release.
+
+## Closed networks
+
+Upstream settings cover an isolated deployment:
+
+- Internal CA: point `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` at a mounted
+  PEM bundle that includes it. Outgoing requests, OAuth sign-in, and
+  embedding requests then trust it. The bundle replaces the default trust
+  store, so include any public CAs still needed.
+- `OFFLINE_MODE=true` stops model downloads, update checks, plugin package
+  installs, and catalog lookups.
+- `ENABLE_PROFILE_IMAGE_URL_FORWARDING=false` stops redirects to external
+  profile images, such as Gravatar's.
+- `TITLE_GENERATION_PROMPT_TEMPLATE` and `QUERY_GENERATION_PROMPT_TEMPLATE`
+  replace the default task prompts, for example to keep titles and search
+  queries in the chat's language.
+- `RETRIEVAL_SYSTEM_CONTEXT=true` puts the text of attached files in the
+  system message, which the intent guard skips.
 
 ## Updating
 
