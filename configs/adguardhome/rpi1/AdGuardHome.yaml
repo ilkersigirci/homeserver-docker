@@ -184,7 +184,7 @@ filtering:
       answer: 192.168.2.21
       enabled: true
     - domain: pocketid.ilkerflix.com
-      answer: 192.168.2.13
+      answer: 192.168.2.12
       enabled: true
     - domain: '*.rpi2.ilkerflix.com'
       answer: 192.168.2.14
