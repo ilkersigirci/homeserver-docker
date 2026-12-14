@@ -53,6 +53,7 @@ services:
       OAUTH_CLIENT_SECRET: $OPENWEBUI_CLIENT_SECRET
       OPENID_PROVIDER_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration
       OAUTH_PROVIDER_NAME: Pocketid
+      OAUTH_CODE_CHALLENGE_METHOD: S256 # NOTE: For PKCE
       OAUTH_SCOPES: openid email profile groups offline_access llm:invoke # NOTE: The AI gateway (Bifrost or LiteLLM) validates this user access token for the LLM API audience; see docs/AI_GATEWAY.md.
       OAUTH_AUTHORIZE_PARAMS: '{"resource":"https://llm.$BASE_DOMAINNAME"}'
       OPENID_REDIRECT_URI: https://chat.$DOMAINNAME/oauth/oidc/callback
