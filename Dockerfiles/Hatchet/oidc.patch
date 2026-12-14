@@ -101,10 +101,10 @@ index b8f22f7..072d7cd 100644
  		t.Fatalf("public operation %s is not rejected when exchange tokens are enabled", operationID)
 diff --git a/api/v1/server/handlers/users/oidc_oauth_callback.go b/api/v1/server/handlers/users/oidc_oauth_callback.go
 new file mode 100644
-index 0000000..040b8b2
+index 0000000..c41169d
 --- /dev/null
 +++ b/api/v1/server/handlers/users/oidc_oauth_callback.go
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,227 @@
 +package users
 +
 +import (
@@ -124,6 +124,7 @@ index 0000000..040b8b2
 +	"github.com/hatchet-dev/hatchet/api/v1/server/middleware/redirect"
 +	"github.com/hatchet-dev/hatchet/api/v1/server/oas/gen"
 +	"github.com/hatchet-dev/hatchet/pkg/analytics"
++	"github.com/hatchet-dev/hatchet/pkg/auth/oauth"
 +	"github.com/hatchet-dev/hatchet/pkg/config/server"
 +	v1 "github.com/hatchet-dev/hatchet/pkg/repository"
 +	"github.com/hatchet-dev/hatchet/pkg/repository/sqlcv1"
@@ -155,7 +156,8 @@ index 0000000..040b8b2
 +	if query.Get("error") != "" || query.Get("code") == "" {
 +		return nil, redirect.GetRedirectWithError(ctx, u.config.Logger, nil, "OIDC login was not completed.")
 +	}
-+	token, err := u.config.Auth.OIDCOAuthConfig.Exchange(ctx.Request().Context(), query.Get("code"), oauth2.VerifierOption(flow.Verifier))
++	oidcCtx := oauth.OIDCContext(ctx.Request().Context(), u.config.Auth.ConfigFile.OIDC.SkipTLSVerify)
++	token, err := u.config.Auth.OIDCOAuthConfig.Exchange(oidcCtx, query.Get("code"), oauth2.VerifierOption(flow.Verifier))
 +
 +	if err != nil {
 +		return nil, redirect.GetRedirectWithError(ctx, u.config.Logger, err, "Forbidden")
@@ -304,7 +306,8 @@ index 0000000..040b8b2
 +
 +	// Some providers return email and its verification status only via UserInfo.
 +	if claims.Email == "" || !claims.EmailVerified {
-+		userInfo, uiErr := config.Auth.OIDCProvider.UserInfo(ctx, oauth2.StaticTokenSource(tok))
++		oidcCtx := oauth.OIDCContext(ctx, config.Auth.ConfigFile.OIDC.SkipTLSVerify)
++		userInfo, uiErr := config.Auth.OIDCProvider.UserInfo(oidcCtx, oauth2.StaticTokenSource(tok))
 +		if uiErr == nil {
 +			if userInfo.Subject != idToken.Subject {
 +				return nil, fmt.Errorf("OIDC UserInfo sub does not match ID token sub")
@@ -331,10 +334,10 @@ index 0000000..040b8b2
 +}
 diff --git a/api/v1/server/handlers/users/oidc_oauth_callback_integration_test.go b/api/v1/server/handlers/users/oidc_oauth_callback_integration_test.go
 new file mode 100644
-index 0000000..f9602da
+index 0000000..a88323b
 --- /dev/null
 +++ b/api/v1/server/handlers/users/oidc_oauth_callback_integration_test.go
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,346 @@
 +//go:build integration
 +
 +package users
@@ -385,7 +388,7 @@ index 0000000..f9602da
 +		t.Fatalf("new local encryption: %v", err)
 +	}
 +
-+	m := newMockOIDC(t)
++	m := newMockOIDC(t, true)
 +	logger := zerolog.Nop()
 +	cfg := &server.ServerConfig{
 +		Layer:      dbConf,
@@ -397,6 +400,7 @@ index 0000000..f9602da
 +			OIDCOAuthConfig: m.oauthCfg,
 +		},
 +	}
++	cfg.Auth.ConfigFile.OIDC.SkipTLSVerify = true
 +	return cfg, m
 +}
 +
@@ -682,16 +686,17 @@ index 0000000..f9602da
 +}
 diff --git a/api/v1/server/handlers/users/oidc_oauth_callback_test.go b/api/v1/server/handlers/users/oidc_oauth_callback_test.go
 new file mode 100644
-index 0000000..e264a67
+index 0000000..3a41f8d
 --- /dev/null
 +++ b/api/v1/server/handlers/users/oidc_oauth_callback_test.go
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,242 @@
 +package users
 +
 +import (
 +	"context"
 +	"crypto/rand"
 +	"crypto/rsa"
++	"crypto/x509"
 +	"encoding/json"
 +	"net/http"
 +	"net/http/httptest"
@@ -703,6 +708,8 @@ index 0000000..e264a67
 +	"github.com/stretchr/testify/require"
 +	"golang.org/x/oauth2"
 +
++	"github.com/hatchet-dev/hatchet/pkg/auth/oauth"
++	"github.com/hatchet-dev/hatchet/pkg/config/loader"
 +	"github.com/hatchet-dev/hatchet/pkg/config/server"
 +)
 +
@@ -721,7 +728,7 @@ index 0000000..e264a67
 +	oauthCfg *oauth2.Config
 +}
 +
-+func newMockOIDC(t *testing.T) *mockOIDC {
++func newMockOIDC(t *testing.T, useTLS bool) *mockOIDC {
 +	t.Helper()
 +
 +	priv, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -743,7 +750,11 @@ index 0000000..e264a67
 +	}}}
 +
 +	mux := http.NewServeMux()
-+	srv := httptest.NewServer(mux)
++	start := httptest.NewServer
++	if useTLS {
++		start = httptest.NewTLSServer
++	}
++	srv := start(mux)
 +	t.Cleanup(srv.Close)
 +
 +	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
@@ -764,7 +775,7 @@ index 0000000..e264a67
 +		_ = json.NewEncoder(w).Encode(jwks)
 +	})
 +
-+	provider, err := oidc.NewProvider(context.Background(), srv.URL)
++	provider, err := oidc.NewProvider(oauth.OIDCContext(t.Context(), useTLS), srv.URL)
 +	if err != nil {
 +		t.Fatalf("oidc discovery: %v", err)
 +	}
@@ -833,7 +844,7 @@ index 0000000..e264a67
 +// the ID token is checked against the issuer's JWKS and audience before any
 +// claims are trusted.
 +func TestGetOIDCClaimsFromToken(t *testing.T) {
-+	m := newMockOIDC(t)
++	m := newMockOIDC(t, false)
 +	cfg := &server.ServerConfig{
 +		Auth: server.AuthConfig{
 +			OIDCProvider:    m.provider,
@@ -874,9 +885,30 @@ index 0000000..e264a67
 +	})
 +}
 +
++func TestOIDCSkipTLSVerify(t *testing.T) {
++	m := newMockOIDC(t, true)
++	var unknownCA x509.UnknownAuthorityError
++	for _, value := range []string{"", "true", "false"} {
++		t.Setenv("SERVER_AUTH_OIDC_SKIP_TLS_VERIFY", value)
++		cfg, err := loader.LoadServerConfigFile()
++		require.NoError(t, err)
++		ctx := oauth.OIDCContext(t.Context(), cfg.Auth.OIDC.SkipTLSVerify)
++		_, err = oidc.NewProvider(ctx, m.server.URL)
++		if value == "true" {
++			require.NoError(t, err)
++		} else {
++			require.ErrorAs(t, err, &unknownCA)
++		}
++	}
++	// The default client must still reject the self-signed issuer.
++	_, err := oidc.NewProvider(t.Context(), m.server.URL)
++	require.ErrorAs(t, err, &unknownCA)
++}
++
 +func TestOIDCClaimBinding(t *testing.T) {
-+	m := newMockOIDC(t)
++	m := newMockOIDC(t, true)
 +	cfg := &server.ServerConfig{Auth: server.AuthConfig{OIDCProvider: m.provider, OIDCOAuthConfig: m.oauthCfg}}
++	cfg.Auth.ConfigFile.OIDC.SkipTLSVerify = true
 +	token := m.token(t, idTokenClaims{Subject: "alice", Email: "old@example.com"})
 +	var info map[string]any
 +	m.server.Config.Handler.(*http.ServeMux).HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) {
@@ -1302,13 +1334,14 @@ index 11e10fc..4b7b6a3 100644
  };
 
 diff --git a/frontend/docs/content/docs/self-hosting/configuration-options.mdx b/frontend/docs/content/docs/self-hosting/configuration-options.mdx
-index 3b629de..c533192 100644
+index 3b629de..0f843e2 100644
 --- a/frontend/docs/content/docs/self-hosting/configuration-options.mdx
 +++ b/frontend/docs/content/docs/self-hosting/configuration-options.mdx
-@@ -373,4 +373,13 @@ The remaining variables override the matching `DATABASE_` setting for the OLAP p
+@@ -373,4 +373,14 @@ The remaining variables override the matching `DATABASE_` setting for the OLAP p
  | `SERVER_AUTH_GITHUB_CLIENT_SECRET` ⚠️  | GitHub auth client secret (required if GitHub auth enabled) |                                  |
  | `SERVER_AUTH_GITHUB_SCOPES`            | GitHub auth scopes                                          | `["read:user", "user:email"]`    |
 +| `SERVER_AUTH_OIDC_ENABLED`             | Whether generic OIDC auth is enabled                        | `false`                          |
++| `SERVER_AUTH_OIDC_SKIP_TLS_VERIFY` ⚠️  | Skip OIDC server certificate and hostname checks. An attacker could impersonate the issuer. | `false` |
 +| `SERVER_AUTH_OIDC_CLIENT_ID` ⚠️        | OIDC client ID (required if OIDC auth enabled)              |                                  |
 +| `SERVER_AUTH_OIDC_CLIENT_SECRET` ⚠️    | OIDC client secret (required if OIDC auth enabled)          |                                  |
 +| `SERVER_AUTH_OIDC_ISSUER_URL` ⚠️       | OIDC issuer URL used for discovery (required if OIDC auth enabled) |                            |
@@ -1365,49 +1398,53 @@ index 4fae075..a4ff54f 100644
        - V1CelDebug
        - V1WorkflowRunGetTimings
 diff --git a/pkg/auth/oauth/configs.go b/pkg/auth/oauth/configs.go
-index a0d1812..98701c5 100644
+index a0d1812..e2d7b0c 100644
 --- a/pkg/auth/oauth/configs.go
 +++ b/pkg/auth/oauth/configs.go
-@@ -2,4 +2,6 @@ package oauth
+@@ -2,4 +2,12 @@ package oauth
 
  import (
++	"context"
++	"crypto/tls"
++	"net/http"
++	"slices"
 +	"strings"
++	"sync"
 +
++	"github.com/coreos/go-oidc/v3/oidc"
  	"golang.org/x/oauth2"
  )
-@@ -12,4 +14,14 @@ type Config struct {
- }
-
-+type OIDCConfig struct {
-+	ClientID     string
-+	ClientSecret string
-+	Scopes       []string
-+	BaseURL      string
-+	IssuerURL    string
-+	AuthURL      string
-+	TokenURL     string
-+}
-+
- const (
- 	GoogleAuthURL  string = "https://accounts.google.com/o/oauth2/v2/auth"
-@@ -59,2 +71,15 @@ func NewSlackClient(cfg *Config) *oauth2.Config {
+@@ -59,2 +67,28 @@ func NewSlackClient(cfg *Config) *oauth2.Config {
  	}
  }
 +
-+func NewOIDCClient(cfg *OIDCConfig) *oauth2.Config {
-+	return &oauth2.Config{
-+		ClientID:     cfg.ClientID,
-+		ClientSecret: cfg.ClientSecret,
-+		Endpoint: oauth2.Endpoint{
-+			AuthURL:  cfg.AuthURL,
-+			TokenURL: cfg.TokenURL,
-+		},
-+		RedirectURL: strings.TrimRight(cfg.BaseURL, "/") + "/api/v1/users/oidc/callback",
-+		Scopes:      cfg.Scopes,
++// An ID token requires the openid scope, even when the operator overrides the defaults.
++func OIDCScopes(scopes []string, override string) []string {
++	if override != "" {
++		scopes = strings.Fields(override)
 +	}
++	if !slices.Contains(scopes, oidc.ScopeOpenID) {
++		return append([]string{oidc.ScopeOpenID}, scopes...)
++	}
++	return scopes
++}
++
++// Use a separate connection pool so other HTTP requests still verify certificates.
++var insecureOIDCClient = sync.OnceValue(func() *http.Client {
++	transport := http.DefaultTransport.(*http.Transport).Clone()
++	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
++	return &http.Client{Transport: transport}
++})
++
++// OIDC and OAuth2 both read the HTTP client from this context.
++func OIDCContext(ctx context.Context, skipTLSVerify bool) context.Context {
++	if !skipTLSVerify {
++		return ctx
++	}
++	return oidc.ClientContext(ctx, insecureOIDCClient())
 +}
 diff --git a/pkg/config/loader/loader.go b/pkg/config/loader/loader.go
-index 63ed05b..9039f5c 100644
+index 63ed05b..dbc4ace 100644
 --- a/pkg/config/loader/loader.go
 +++ b/pkg/config/loader/loader.go
 @@ -24,4 +24,6 @@ import (
@@ -1417,66 +1454,46 @@ index 63ed05b..9039f5c 100644
 +
  	"github.com/hatchet-dev/hatchet/internal/integrations/alerting"
  	"github.com/hatchet-dev/hatchet/internal/services/ingestor"
-@@ -830,4 +832,57 @@ func createControllerLayer(dc *database.Layer, cf *server.ServerConfigFile, vers
+@@ -830,4 +832,37 @@ func createControllerLayer(dc *database.Layer, cf *server.ServerConfigFile, vers
  	}
 
-+	if cf.Auth.OIDC.Enabled {
-+		// Parse ScopesString before building OIDCOAuthConfig so the env var is used.
-+		if cf.Auth.OIDC.ScopesString != "" {
-+			cf.Auth.OIDC.Scopes = getStrArr(cf.Auth.OIDC.ScopesString)
-+		}
-+
-+		if cf.Auth.OIDC.ClientID == "" {
++	if cfg := cf.Auth.OIDC; cfg.Enabled {
++		if cfg.ClientID == "" {
 +			return nil, nil, fmt.Errorf("oidc client id is required")
 +		}
-+
-+		if cf.Auth.OIDC.ClientSecret == "" {
++		if cfg.ClientSecret == "" {
 +			return nil, nil, fmt.Errorf("oidc client secret is required")
 +		}
-+
-+		if cf.Auth.OIDC.IssuerURL == "" {
++		if cfg.IssuerURL == "" {
 +			return nil, nil, fmt.Errorf("oidc issuer url is required")
 +		}
 +
-+		// Ensure "openid" scope is always present, since we rely on the ID token.
-+		hasOpenID := false
-+		for _, s := range cf.Auth.OIDC.Scopes {
-+			if s == "openid" {
-+				hasOpenID = true
-+				break
-+			}
++		if cfg.SkipTLSVerify {
++			l.Warn().Msg("OIDC TLS certificate verification is disabled")
 +		}
-+
-+		if !hasOpenID {
-+			cf.Auth.OIDC.Scopes = append([]string{"openid"}, cf.Auth.OIDC.Scopes...)
-+		}
-+
++		// go-oidc reuses the discovery client to fetch signing keys.
 +		discoveryCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 +		defer cancel()
 +
-+		oidcProvider, err := oidc.NewProvider(discoveryCtx, cf.Auth.OIDC.IssuerURL)
++		provider, err := oidc.NewProvider(oauth.OIDCContext(discoveryCtx, cfg.SkipTLSVerify), cfg.IssuerURL)
 +		if err != nil {
-+			return nil, nil, fmt.Errorf("could not create OIDC provider from issuer URL %s: %w", cf.Auth.OIDC.IssuerURL, err)
++			return nil, nil, fmt.Errorf("could not create OIDC provider from issuer URL %s: %w", cfg.IssuerURL, err)
 +		}
 +
-+		endpoint := oidcProvider.Endpoint()
-+
-+		auth.OIDCProvider = oidcProvider
-+		auth.OIDCOAuthConfig = oauth.NewOIDCClient(&oauth.OIDCConfig{
-+			ClientID:     cf.Auth.OIDC.ClientID,
-+			ClientSecret: cf.Auth.OIDC.ClientSecret,
-+			BaseURL:      cf.Runtime.ServerURL,
-+			Scopes:       cf.Auth.OIDC.Scopes,
-+			IssuerURL:    cf.Auth.OIDC.IssuerURL,
-+			AuthURL:      endpoint.AuthURL,
-+			TokenURL:     endpoint.TokenURL,
-+		})
++		auth.OIDCProvider = provider
++		auth.OIDCOAuthConfig = &oauth2.Config{
++			ClientID:     cfg.ClientID,
++			ClientSecret: cfg.ClientSecret,
++			Endpoint:     provider.Endpoint(),
++			RedirectURL:  strings.TrimRight(cf.Runtime.ServerURL, "/") + "/api/v1/users/oidc/callback",
++			Scopes:       oauth.OIDCScopes(cfg.Scopes, cfg.ScopesString),
++		}
 +	}
 +
  	encryptionSvc, err := LoadEncryptionSvc(cf)
 
 diff --git a/pkg/config/server/server.go b/pkg/config/server/server.go
-index a17bfd7..4382b78 100644
+index a17bfd7..f5e909c 100644
 --- a/pkg/config/server/server.go
 +++ b/pkg/config/server/server.go
 @@ -6,4 +6,5 @@ import (
@@ -1492,11 +1509,12 @@ index a17bfd7..4382b78 100644
 +
  	ControlPlaneExchangeTokenConfig ConfigFileAuthControlPlaneExchangeToken `mapstructure:"controlPlaneExchangeToken" json:"controlPlaneExchangeToken,omitempty"`
  }
-@@ -613,4 +616,16 @@ type ConfigFileAuthGithub struct {
+@@ -613,4 +616,17 @@ type ConfigFileAuthGithub struct {
  }
 
 +type ConfigFileAuthOIDC struct {
-+	Enabled bool `mapstructure:"enabled" json:"enabled,omitempty" default:"false"`
++	Enabled       bool `mapstructure:"enabled" json:"enabled,omitempty" default:"false"`
++	SkipTLSVerify bool `mapstructure:"skipTLSVerify" json:"skipTLSVerify,omitempty" default:"false"`
 +
 +	ClientID     string   `mapstructure:"clientID" json:"clientID,omitempty"`
 +	ClientSecret string   `mapstructure:"clientSecret" json:"clientSecret,omitempty"`
@@ -1509,7 +1527,7 @@ index a17bfd7..4382b78 100644
 +
  type ConfigFileAuthCookie struct {
  	Name     string `mapstructure:"name" json:"name,omitempty" default:"hatchet"`
-@@ -875,4 +890,10 @@ type AuthConfig struct {
+@@ -875,4 +891,10 @@ type AuthConfig struct {
  	GithubOAuthConfig *oauth2.Config
 
 +	OIDCOAuthConfig *oauth2.Config
@@ -1520,10 +1538,11 @@ index a17bfd7..4382b78 100644
 +
  	JWTManager token.JWTManager
 
-@@ -1216,4 +1237,10 @@ func BindAllEnv(v *viper.Viper) {
+@@ -1216,4 +1238,11 @@ func BindAllEnv(v *viper.Viper) {
  	_ = v.BindEnv("auth.github.clientSecret", "SERVER_AUTH_GITHUB_CLIENT_SECRET")
  	_ = v.BindEnv("auth.github.scopes", "SERVER_AUTH_GITHUB_SCOPES")
 +	_ = v.BindEnv("auth.oidc.enabled", "SERVER_AUTH_OIDC_ENABLED")
++	_ = v.BindEnv("auth.oidc.skipTLSVerify", "SERVER_AUTH_OIDC_SKIP_TLS_VERIFY")
 +	_ = v.BindEnv("auth.oidc.clientID", "SERVER_AUTH_OIDC_CLIENT_ID")
 +	_ = v.BindEnv("auth.oidc.clientSecret", "SERVER_AUTH_OIDC_CLIENT_SECRET")
 +	_ = v.BindEnv("auth.oidc.issuerURL", "SERVER_AUTH_OIDC_ISSUER_URL")

@@ -33,6 +33,11 @@ email-verification gate. Matching an existing account requires
 `email_verified: true` or an explicit `SERVER_AUTH_SET_EMAIL_VERIFIED` trust
 setting. Configure an issuer trusted to assert account email addresses.
 
+Prefer installing the issuer's CA in the Lite or API container. In an isolated
+environment, `SERVER_AUTH_OIDC_SKIP_TLS_VERIFY=true` skips TLS verification for
+OIDC requests only. Anyone able to intercept discovery or signing key requests
+could impersonate the issuer.
+
 The repository deployment is OIDC-only, with a secure cookie scoped to the
 Hatchet hostname.
 
