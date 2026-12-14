@@ -25,6 +25,15 @@
   "customManagers": [
     {
       "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfiles/Bifrost/Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG IMAGE_VERSION=(?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^transports/(?<version>v\\d+\\.\\d+\\.\\d+)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "managerFilePatterns": ["/^Dockerfiles/Hatchet/Dockerfile$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+ARG IMAGE_VERSION=(?<currentValue>\\S+)"
@@ -63,6 +72,7 @@
     {
       "description": "Disable non-release-driver updates for package-derived custom images",
       "matchFileNames": [
+        "Dockerfiles/Bifrost/**",
         "Dockerfiles/CodexAcp/**",
         "Dockerfiles/Hatchet/**",
         "Dockerfiles/Jupyter/**",
@@ -71,6 +81,19 @@
         "Dockerfiles/ProxmoxBackupClient/**"
       ],
       "enabled": false
+    },
+    {
+      "description": "Use upstream Bifrost transport tags as the Bifrost custom image release driver",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["github-tags"],
+      "matchFileNames": ["Dockerfiles/Bifrost/Dockerfile"],
+      "matchPackageNames": ["maximhq/bifrost"],
+      "enabled": true,
+      "sourceUrl": "https://github.com/maximhq/bifrost",
+      "changelogUrl": "https://github.com/maximhq/bifrost/releases",
+      "prBodyNotes": [
+        "Use Dockerfiles/Bifrost/README.md#updating to refresh the source commit, rebase oidc.patch, and validate the image."
+      ]
     },
     {
       "description": "Use Codex ACP as the Codex ACP custom image release driver",
@@ -213,6 +236,16 @@
       ],
       "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false
+    },
+    {
+      "description": "Use upstream Bifrost releases for homeserver Bifrost image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["apps/bifrost.yml"],
+      "matchPackageNames": ["ghcr.io/ilkersigirci/homeserver-bifrost"],
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/maximhq/bifrost",
+      "changelogUrl": "https://github.com/maximhq/bifrost/releases"
     },
     {
       "description": "Use Codex ACP GitHub releases for homeserver Codex ACP image changelogs",

@@ -9,6 +9,10 @@
   },
   "client": {
     "enable_logging": true,
+    "enforce_auth_on_inference": true,
+    "header_filter_config": {
+      "allowlist": ["x-langflow-session-id"]
+    },
     "disable_content_logging": false,
     "drop_excess_requests": false,
     "initial_pool_size": 300

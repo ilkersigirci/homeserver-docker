@@ -12,6 +12,8 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Repository map, boundaries and invariants: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Public ingress and Cloudflare: [docs/EDGE_NETWORKING.md](docs/EDGE_NETWORKING.md)
 - Docker egress policy: [docs/EGRESS_CONTROL.md](docs/EGRESS_CONTROL.md)
+- AI gateway access tokens, clients and switching gateways:
+  [docs/AI_GATEWAY.md](docs/AI_GATEWAY.md)
 - Telemetry and OTEL: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
 - Headscale startup and OIDC recovery: [apps/headscale.yml](apps/headscale.yml)
 - Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)

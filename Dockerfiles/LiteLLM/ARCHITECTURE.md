@@ -15,16 +15,16 @@ contents, upstream workarounds, and upgrades are in [README.md](README.md).
 
 The Internal User is the policy scope for humans: allowed models,
 `max_budget`, `budget_duration`, TPM/RPM, and spend. A person's OIDC token and
-[personal keys](#personal-virtual-keys) share it, so spend from Open WebUI,
+[personal keys](#personal-virtual-keys) share it, so spend from apps,
 Langflow, and scripts aggregates on one record.
 
 ## OAuth 2.0 resource server
 
 LiteLLM's native [JWT auth](https://docs.litellm.ai/docs/proxy/token_auth)
 (`enable_jwt_auth`, [`config.yaml`](../../configs/litellm/config.yaml))
-validates [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html#section-4)
-access tokens locally: the JWKS signature (asymmetric algorithms only) and the
-exact issuer and audience. [`jwt-auth.patch`](patches/permanent/jwt-auth.patch)
+validates the stack's [access tokens](../../docs/AI_GATEWAY.md#access-tokens)
+locally: the JWKS signature (asymmetric algorithms only) and the exact issuer
+and audience. [`jwt-auth.patch`](patches/permanent/jwt-auth.patch)
 adds the `typ: at+jwt` header check, which rejects ID tokens, and the
 [`access_token.py`](src/access_token.py) `custom_validate` hook requires `exp`,
 a non-empty `sub`, and the `llm:invoke` permission in the space-delimited
@@ -153,13 +153,8 @@ independent.
 
 ## Client contracts
 
-- OAuth clients request `llm:invoke` for the LiteLLM API resource
-  ([Provider notes](#provider-notes)), send
-  `Authorization: Bearer <access token>`, and refresh it themselves. Grant the
-  permission as user-delegated access only, never to client-credentials
-  clients. Open WebUI adds `llm:invoke` to `OAUTH_SCOPES`, sends the resource
-  in `OAUTH_AUTHORIZE_PARAMS`, and forwards the token with
-  `auth_type: system_oauth` ([`apps/open-webui.yml`](../../apps/open-webui.yml)).
+- OAuth clients, such as Open WebUI, follow the stack's
+  [client contract](../../docs/AI_GATEWAY.md#clients).
 - A backend with no user context uses its own key. It may name an end user
   with LiteLLM's `x-litellm-end-user-id` header; LiteLLM records that end user
   natively and can budget it through `/customer/new`, but per-user model
@@ -168,8 +163,8 @@ independent.
   ([caller identity](README.md#caller-identity)), whether the caller used an
   access token or a key. It never receives the caller's credential, and keeps
   using its own key.
-- Caller `x-` headers reach `langflow/*` deployments only, carrying Open
-  WebUI's [Langflow session header](../LangflowBackend/README.md#open-webui).
+- Caller `x-` headers reach `langflow/*` deployments only, carrying a
+  client's [Langflow session header](../LangflowBackend/README.md#conversation-history).
   Langflow's Responses endpoint ignores its variable-override headers.
 
 ## Files API ownership
@@ -212,24 +207,11 @@ caller may do.
 
 ## Provider notes
 
-- PocketID issues RFC 9068 tokens for its APIs: define the API resource, add
-  the `llm:invoke` permission, and grant it per client
-  ([PocketID APIs](https://pocket-id.org/docs/guides/apis)). Clients
-  request it with `resource=https://llm.$BASE_DOMAINNAME`.
-- Keycloak 26.2+: on every client that calls LiteLLM, enable *Use "at+jwt" as
-  access token header type* (Advanced → Fine grain OpenID Connect
-  configuration). It is off by default, and LiteLLM rejects the plain `JWT`
-  header with 401. Create a client scope named `llm:invoke` with an Audience
-  mapper and link it only to clients with service accounts off. Keycloak does not
-  implement RFC 8707 `resource`, so leave Open WebUI's
-  `OAUTH_AUTHORIZE_PARAMS` unset. Issuer: `https://<host>/realms/<realm>`.
-- Pairwise subjects differ per client; configure a shared identity so one
-  human maps to one Internal User across applications.
-- To switch providers, update `JWT_*`, the Admin UI `GENERIC_*` settings, and
-  each client's login, such as
-  [Langflow's](../LangflowBackend/README.md#browser-login). The switch changes
-  every `sub`: users get new Internal Users from the defaults; reapply any
-  model restrictions and budgets.
+Provider setup is the same for every gateway
+([identity providers](../../docs/AI_GATEWAY.md#identity-providers)). To switch
+providers here, update `JWT_*` and the Admin UI `GENERIC_*` settings. The
+switch changes every `sub`: users get new Internal Users from the defaults;
+reapply any model restrictions and budgets.
 
 ## Verification
 

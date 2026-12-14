@@ -47,6 +47,18 @@ services:
       OPENROUTER_API_KEY: $OPENROUTER_API_KEY
       OPENAI_API_KEY: $OPENAI_API_KEY
       OPENAI_HOMESERVER_API_KEY: $OPENAI_HOMESERVER_API_KEY
+      ##### CUSTOM IMAGE #####
+      BIFROST_OIDC_ISSUER: https://pocketid.$BASE_DOMAINNAME
+      # OAuth 2.0 resource server (user access tokens on inference routes)
+      BIFROST_OIDC_AUDIENCE: https://llm.$BASE_DOMAINNAME
+      BIFROST_OIDC_SCOPE: llm:invoke
+      # Dashboard SSO
+      BIFROST_OIDC_CLIENT_ID: $BIFROST_CLIENT_ID
+      BIFROST_OIDC_CLIENT_SECRET: $BIFROST_CLIENT_SECRET
+      BIFROST_OIDC_REDIRECT_URL: https://aigateway.$DOMAINNAME/api/session/oidc/callback
+      BIFROST_OIDC_ADMIN_GROUP: admin
+      BIFROST_OIDC_SSO_ONLY: "false" # NOTE: "true" refuses the password login; turn it off again to sign in while PocketID is down.
+      BIFROST_OIDC_AUTO_REDIRECT: "true" # NOTE: "true" sends the login page straight to PocketID.
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--timeout=3", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 2m

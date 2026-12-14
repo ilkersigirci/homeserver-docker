@@ -53,7 +53,7 @@ services:
       OAUTH_CLIENT_SECRET: $OPENWEBUI_CLIENT_SECRET
       OPENID_PROVIDER_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration
       OAUTH_PROVIDER_NAME: Pocketid
-      OAUTH_SCOPES: openid email profile groups offline_access llm:invoke # NOTE: LiteLLM validates this user access token for its own API audience.
+      OAUTH_SCOPES: openid email profile groups offline_access llm:invoke # NOTE: The AI gateway (Bifrost or LiteLLM) validates this user access token for the LLM API audience; see docs/AI_GATEWAY.md.
       OAUTH_AUTHORIZE_PARAMS: '{"resource":"https://llm.$BASE_DOMAINNAME"}'
       OPENID_REDIRECT_URI: https://chat.$DOMAINNAME/oauth/oidc/callback
       OAUTH_GROUPS_CLAIM: groups
@@ -75,39 +75,39 @@ services:
       SEARXNG_LANGUAGE: all
       ############# OPENAI API #############
       ENABLE_OPENAI_API: true
-      OPENAI_API_BASE_URL: https://litellm.coding.$BASE_DOMAINNAME/v1
+      OPENAI_API_BASE_URL: $AIGATEWAY_BASE_URL
       OPENAI_API_KEY: "" # NOTE: Fill it when not using system_oauth
-      OPENAI_API_CONFIGS: '{"0":{"auth_type":"system_oauth","responses_model_ids":["langflow/*"],"headers":{"X-Langflow-Session-Id":"{{CHAT_ID}}"}}}' # NOTE: langflow/* models use the Responses API, which Langflow serves natively, while other models keep Chat Completions; X-Langflow-Session-Id keeps one Langflow session per chat, and LiteLLM forwards it to langflow/* models only.
+      OPENAI_API_CONFIGS: '{"0":{"auth_type":"system_oauth","responses_model_ids":["langflow/*"],"headers":{"X-Langflow-Session-Id":"{{CHAT_ID}}"}}}' # NOTE: langflow/* models use the Responses API, which Langflow serves natively, while other models keep Chat Completions; X-Langflow-Session-Id keeps one Langflow session per chat, and the gateway's own settings forward it to flows (Dockerfiles/LangflowBackend/README.md).
       ENABLE_BASE_MODELS_CACHE: false
       ############# IMAGE GENERATION AND EDIT #############
       ENABLE_IMAGE_GENERATION: true
       ENABLE_IMAGE_EDIT: true
-      # NOTE: One LiteLLM connection generates and edits images with the user's OAuth token; set "auth_type":"bearer" and a "key" when not using system_oauth. OPENAI_IMAGE_GENERATION_MODEL sets the model for generation and edits, and OPENWEBUI_IMAGE_SIZE the size; auto lets the model choose. Without model_ids, Open WebUI would list every image model LiteLLM offers the user, including LiteLLM's size and quality variants, and default to the first.
+      # NOTE: One gateway connection generates and edits images with the user's OAuth token; set "auth_type":"bearer" and a "key" when not using system_oauth. OPENAI_IMAGE_GENERATION_MODEL sets the model for generation and edits, and OPENWEBUI_IMAGE_SIZE the size; auto lets the model choose. Without model_ids, Open WebUI would list every image model the gateway offers the user, including LiteLLM's size and quality variants, and default to the first.
       IMAGE_CONNECTIONS: >-
-        [{"id": "litellm", "name": "LiteLLM", "type": "openai",
-          "url": "https://litellm.coding.$BASE_DOMAINNAME/v1",
+        [{"id": "aigateway", "name": "AI Gateway", "type": "openai",
+          "url": "$AIGATEWAY_BASE_URL",
           "config": {"auth_type": "system_oauth",
             "model_ids": ["${OPENAI_IMAGE_GENERATION_MODEL:-openai/gpt-image-2.5-flare}"],
             "size": "${OPENWEBUI_IMAGE_SIZE:-1024x1024}", "edit_size": "${OPENWEBUI_IMAGE_SIZE:-1024x1024}",
             "access_grants": [{"principal_type": "user", "principal_id": "*", "permission": "read"}]}}]
-      IMAGE_URL_RESPONSE_MODELS_REGEX_PATTERN: '^(openai/)?gpt-image' # NOTE: LiteLLM rejects response_format for GPT Image models, and upstream's default pattern, ^gpt-image, misses LiteLLM's openai/ prefix.
+      IMAGE_URL_RESPONSE_MODELS_REGEX_PATTERN: '^(openai/)?gpt-image' # NOTE: GPT Image models take no response_format, and upstream's default pattern, ^gpt-image, misses the gateway's openai/ prefix.
       ############# AUDIO #############
       AUDIO_STT_ENGINE: openai
-      AUDIO_STT_OPENAI_API_BASE_URL: https://litellm.coding.$BASE_DOMAINNAME/v1
+      AUDIO_STT_OPENAI_API_BASE_URL: $AIGATEWAY_BASE_URL
       # AUDIO_STT_OPENAI_API_KEY:  "" # NOTE: Fill it when not using system_oauth
       AUDIO_STT_MODEL: ${AUDIO_STT_MODEL:-openai/gpt-4o-mini-transcribe}
       AUDIO_TTS_ENGINE: openai
-      AUDIO_TTS_OPENAI_API_BASE_URL: https://litellm.coding.$BASE_DOMAINNAME/v1
+      AUDIO_TTS_OPENAI_API_BASE_URL: $AIGATEWAY_BASE_URL
       # AUDIO_TTS_OPENAI_API_KEY:  "" # NOTE: Fill it when not using system_oauth
       AUDIO_TTS_MODEL: ${AUDIO_TTS_MODEL:-openai/gpt-4o-mini-tts}
       AUDIO_TTS_VOICE: ${AUDIO_TTS_VOICE:-alloy}
       ############# AUDIO REALTIME #############
       AUDIO_REALTIME_ENABLED: true
-      AUDIO_REALTIME_OPENAI_API_BASE_URL: https://litellm.coding.$BASE_DOMAINNAME/v1
+      AUDIO_REALTIME_OPENAI_API_BASE_URL: $AIGATEWAY_BASE_URL
       # AUDIO_REALTIME_OPENAI_API_KEY: "" # NOTE: Fill it when not using system_oauth
       AUDIO_REALTIME_MODEL: ${AUDIO_REALTIME_MODEL:-openai/gpt-realtime-2.1-mini}
       AUDIO_REALTIME_VOICE: ${AUDIO_REALTIME_VOICE:-marin}
-      AUDIO_REALTIME_TRANSCRIPTION_MODEL: ${AUDIO_REALTIME_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe} # NOTE: LiteLLM forwards realtime session events unchanged, so this is OpenAI's own model ID.
+      AUDIO_REALTIME_TRANSCRIPTION_MODEL: ${AUDIO_REALTIME_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe} # NOTE: The gateway forwards a voice session's events unchanged, so this is OpenAI's own model ID.
       ############# CODE #############
       ## EXECUTION ##
       ENABLE_CODE_EXECUTION: true

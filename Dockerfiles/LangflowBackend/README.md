@@ -2,7 +2,7 @@
 
 Langflow keeps its native `POST /api/v1/responses` route. The custom backend
 implements the supported Responses API contract below for standard clients, whether
-they call Langflow directly or through a gateway such as LiteLLM.
+they call Langflow directly or through a gateway such as Bifrost or LiteLLM.
 
 ```text
 OpenAI client or Open WebUI
@@ -60,12 +60,12 @@ user from the token claims. The backend must stay reachable only through
 Traefik.
 
 `langflow-responses-rtr` is the exception: `/api/v1/responses` requests that
-carry an API key skip browser OIDC so OpenAI clients and LiteLLM can run
+carry an API key skip browser OIDC so OpenAI clients and gateways can run
 saved flows.
 
 Register `https://langflow.<DOMAINNAME>/oidc/callback` in PocketID. The
-Langflow client needs login scopes only; flows call LiteLLM with
-[personal keys](#use-litellm-from-a-langflow-flow). For another provider,
+Langflow client needs login scopes only; flows call the gateway with
+[personal keys](#use-a-gateway-from-a-langflow-flow). For another provider,
 such as Keycloak, update the middleware's `Provider` settings and
 `LANGFLOW_EXTERNAL_AUTH_*` in [`apps/langflow.yml`](../../apps/langflow.yml).
 
@@ -92,7 +92,7 @@ Use one of these base URLs:
 
 Send `POST /responses` with a Langflow API key as either
 `Authorization: Bearer <key>` or `x-api-key: <key>`. The `model` value is the
-Langflow flow name or ID; the flow must contain Chat Input and Chat Output
+flow's endpoint name or ID; the flow must contain Chat Input and Chat Output
 components. Langflow exposes no `/v1` routes, Chat Completions, or
 OpenAI-compatible `/models` endpoint, so clients and gateways need the
 Responses API and an explicit model mapping. The supported subset accepts text, image URLs
@@ -154,8 +154,8 @@ put the flow's system instructions in **Agent Instructions**, and set
 **Number of Chat History Messages** (advanced). The Agent reads the session's earlier
 messages, up to that limit, and skips the message it is answering. Playground
 runs and API requests therefore get the same history behavior. The Agent
-lists only tool-capable models; the **OpenAI Compatible** provider marks
-LiteLLM models as tool-capable.
+lists only tool-capable models; the **OpenAI Compatible** provider marks a
+gateway's models as tool-capable.
 
 **Message History** reads the same history but also returns the current
 message, which Chat Input stores before other components run.
@@ -241,7 +241,9 @@ Files API request, so the administrator key reads only that user's files.
 Requests with file IDs but no such end user fail, since an administrator key
 would otherwise read any file by ID; LiteLLM names no end user for
 service-account callers. Playground document uploads need none: the key reads
-back only what it uploaded. Keep the flow owner's Langflow API keys to LiteLLM.
+back only what it uploaded. Keep the Langflow API keys of such a flow's owner
+to LiteLLM: [Bifrost](#expose-a-langflow-flow-through-bifrost) passes on
+whatever end user a caller names.
 
 The component resolves external file IDs and uploads Playground documents
 (`pdf`, `docx`, `doc`, `pptx`, `ppt`, `xlsx`, `xls`) to the same Files API with
@@ -300,20 +302,24 @@ address, add its host to `LANGFLOW_SSRF_ALLOWED_HOSTS`.
 
 ## Open WebUI
 
-Open WebUI reaches flows through LiteLLM's Responses API, and each chat keeps
-one Langflow session:
+Open WebUI reaches flows through its gateway's Responses API
+([`apps/open-webui.yml`](../../apps/open-webui.yml)), and each chat keeps one
+Langflow session. The gateway is Bifrost or LiteLLM
+([AI gateway access](../../docs/AI_GATEWAY.md#gateways)):
 
-- Open WebUI's LiteLLM connection in [`apps/open-webui.yml`](../../apps/open-webui.yml)
-  sets `"responses_model_ids": ["langflow/*"]`
+- The connection sets `"responses_model_ids": ["langflow/*"]`
   ([image patch](../OpenWebUI/README.md#image-contents)), so `langflow/*`
-  models use the Responses API while other models keep Chat Completions.
-  LiteLLM passes these requests to Langflow unchanged.
-- The same connection sends the chat ID as `X-Langflow-Session-Id: {{CHAT_ID}}`.
-- LiteLLM's `model_group_settings` in
-  [`configs/litellm/config.yaml`](../../configs/litellm/config.yaml) forwards
-  caller `x-` headers to `langflow/*` models only, so
-  [name Langflow deployments](#expose-a-langflow-flow-through-litellm)
-  `langflow/<flow>`.
+  models use the Responses API while other models keep Chat Completions. Name
+  flows `langflow/<flow>` on either gateway: a
+  [LiteLLM deployment](#expose-a-langflow-flow-through-litellm), or a model of
+  the [Bifrost provider](#expose-a-langflow-flow-through-bifrost) `langflow`.
+- The same connection sends the chat ID as `X-Langflow-Session-Id: {{CHAT_ID}}`,
+  and the gateway's own settings forward it. LiteLLM's `model_group_settings`
+  in [`configs/litellm/config.yaml`](../../configs/litellm/config.yaml) sends
+  caller `x-` headers to `langflow/*` models only. Bifrost's
+  `client.header_filter_config` in
+  [`configs/bifrost/config.json`](../../configs/bifrost/config.json) sends
+  this one header to the provider of every model.
 
 Keep Open WebUI's system model (`SYSTEM_MODEL_EXTERNAL`) on a regular model;
 otherwise title generation would also run the flow and replace its session.
@@ -397,38 +403,43 @@ This checks JSON and SSE, call-ID correlation, and a final answer using a random
 tool result. It executes no external tool or business operation.
 
 Keep Open WebUI's built-in tools available. Model routing and access remain in
-LiteLLM; this integration needs no Open WebUI model record or per-model tool
-disable override. Files API document and image IDs are resolved by OpenaiFilesAPI;
+the gateway; this integration needs no Open WebUI model record or per-model
+tool disable override. Files API document and image IDs are resolved by OpenaiFilesAPI;
 images remain vision inputs. Playground documents are uploaded to the same
 Files API for extraction.
 
-## LiteLLM
+## Gateways
 
-### Use LiteLLM from a Langflow flow
+### Use a gateway from a Langflow flow
 
-1. Get a [personal LiteLLM virtual key](../LiteLLM/ARCHITECTURE.md#personal-virtual-keys).
+1. Get the user's own key at the gateway: a
+    [personal LiteLLM virtual key](../LiteLLM/ARCHITECTURE.md#personal-virtual-keys),
+    or the value of the user's
+    [Bifrost virtual key](../Bifrost/README.md#access-tokens).
 2. Configure Langflow's stock **OpenAI Compatible** model provider once with
-    Base URL `https://litellm.example.com/v1` and that key. Langflow stores
+    the gateway's Base URL, ending in `/v1`, and that key. Langflow stores
     both as the user's own global variables and lists the models the key may
     use.
 
-LiteLLM may run on another machine, so use its HTTPS name. That name resolves
-to a LAN address, which Langflow blocks by default, so it is listed in
-`LANGFLOW_SSRF_ALLOWED_HOSTS`.
+The gateway may run on another machine, so use its HTTPS name. That name
+resolves to a LAN address, which Langflow blocks by default, so list it in
+`LANGFLOW_SSRF_ALLOWED_HOSTS` ([`apps/langflow.yml`](../../apps/langflow.yml)).
 
-**Design choice.** Open WebUI forwards each user's OAuth token to LiteLLM, but
-Langflow runs flows server-side (API calls, webhooks, background jobs) where
-no user token exists. Acting for users with one shared deployment credential
-would need custom trust code in both LiteLLM and Langflow, and that
-credential, reachable from flow code, could spend any user's budget. A
+**Design choice.** Open WebUI forwards each user's OAuth token to the gateway,
+but Langflow runs flows server-side (API calls, webhooks, background jobs)
+where no user token exists. Acting for users with one shared deployment
+credential would need custom trust code in both the gateway and Langflow, and
+that credential, reachable from flow code, could spend any user's budget. A
 personal key uses only native features of both products and can spend only
 its owner's budget. The trade-off: each user holds a key.
 
 ### Expose a Langflow flow through LiteLLM
 
 In LiteLLM's Admin UI, create an **OpenAI** deployment with a custom model
-name starting with `langflow/`, which [Open WebUI sessions](#open-webui)
-require. Preserve existing fields and add:
+name starting with `langflow/`, the only deployments that receive a caller's
+[session header](#conversation-history)
+([`configs/litellm/config.yaml`](../../configs/litellm/config.yaml)). Preserve
+existing fields and add:
 
 - **Model Info**: `{"mode": "responses", "supports_function_calling": true, "supports_native_streaming": true, "caller_identity": true}`.
 - **LiteLLM Params**: remove `tools`, `tool_choice`, and `parallel_tool_calls`
@@ -497,3 +508,26 @@ tariff:
 Caller spend on the flow model is the chargeback; the `shared-flows` key's
 spend is the actual cost. Callers' own model restrictions do not apply inside
 the flow.
+
+### Expose a Langflow flow through Bifrost
+
+In Bifrost's dashboard, add a custom provider named `langflow`, the prefix
+[Open WebUI](#open-webui) expects, with the OpenAI format and Base URL
+`https://langflow.example.com/api`; Bifrost appends `/v1/responses`. Allow its
+Responses, Responses stream and List models requests only.
+
+- Add the flow owner's Langflow API key to the provider, with the flows'
+  endpoint names as the key's models. Langflow has no model listing, so
+  Bifrost's own listing with the key fails, and it lists those names instead,
+  as `langflow/<flow>`.
+- On each user's virtual key, allow the provider, its key and the flows the
+  user may call ([access tokens](../Bifrost/README.md#access-tokens)).
+- Bifrost does not tell the flow who is calling, and passes on a
+  `safety_identifier` as the caller sent it. Langflow believes that value from
+  the flow owner's key ([conversation history](#conversation-history)), so
+  any caller can name any end user. Expose through Bifrost only flows that do
+  not act on their caller's identity; a flow that does, such as for
+  [file references](#file-references), stays behind LiteLLM.
+
+Clients then call Bifrost's Responses endpoint with `langflow/<flow>` and
+their own credential, as in the [LiteLLM example](#expose-a-langflow-flow-through-litellm).

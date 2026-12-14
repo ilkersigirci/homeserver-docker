@@ -20,7 +20,7 @@ insert_final_newline = false
 [justfile]
 indent_size = 4
 
-[{Caddyfile,*.caddy}]
+[{Caddyfile,*.caddy,*.go}]
 indent_style = tab
 
 [*.{yml,yaml,json}]

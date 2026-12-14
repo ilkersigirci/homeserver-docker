@@ -37,7 +37,7 @@ patch changes, and its removal check.
   models use the Responses API, as `"api_type": "responses"` does for a whole
   connection, and the connection's other models keep its API type. Any other
   value matches no model. A gateway's Responses-only models, such as Langflow
-  flows behind LiteLLM, then get Responses end to end next to Chat
+  flows, then get Responses end to end next to Chat
   Completions models, such as vLLM ones, without a second connection whose
   `model_ids` allowlist every new model would have to join. Upstream closed a
   per-model API type request as not planned

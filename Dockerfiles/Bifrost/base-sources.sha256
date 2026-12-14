@@ -1,0 +1,4 @@
+5b2497d40c19b6e861aef80e1f7098165d2efa1dec3c054efa101587747e16c6  transports/bifrost-http/handlers/session.go
+de6d754788ea685f162674129d69e5b11a6e54e8b3b43be17ac6cd6827620c34  transports/bifrost-http/server/server.go
+3da313613b8ad586544a68555c014b7b62f02b8368a41653e27e8ad1719dbf9f  ui/app/_fallbacks/enterprise/components/login/loginView.tsx
+f29b82e3d5380121ee59b239269a0059ab7aec31b168a007ea52e07c3bc1bd25  ui/lib/store/apis/sessionApi.ts
