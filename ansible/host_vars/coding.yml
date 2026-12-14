@@ -91,15 +91,7 @@ env_vars_mapping:
     item: "pocketid.ilker"
   MINIO_CLIENT_SECRET:
     item: "pocketid.ilker"
-  MISTRAL_API_KEY:
-    item: "mistral.ai"
   NAS_SERVICES_PATH:
-    item: "Homeserver.coding"
-  OPENWEBUI_CLIENT_ID:
-    item: "pocketid.ilker"
-  OPENWEBUI_CLIENT_SECRET:
-    item: "pocketid.ilker"
-  OPENWEBUI_WEBUI_SECRET_KEY:
     item: "Homeserver.coding"
   OTEL_COLLECTOR_GATEWAY_ENDPOINT:
     item: "Homeserver.coding"

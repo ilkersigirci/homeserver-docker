@@ -55,6 +55,9 @@ include:
   - ../apps/yamtrack.yml
   #### MONITORING ####
   - ../apps/gatus-container-health.yml
+  #### PROGRAMMING ####
+  - ../apps/open-webui.yml
+  - ../apps/searxng.yml
   #### READING ####
   - ../apps/linkwarden.yml
   - ../apps/quartz.yml

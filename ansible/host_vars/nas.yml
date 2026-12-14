@@ -42,6 +42,14 @@ env_vars_mapping:
     item: "pocketid.ilker"
   LINKWARDEN_NEXTAUTH_SECRET:
     item: "Homeserver.nas"
+  MISTRAL_API_KEY:
+    item: "mistral.ai"
+  OPENWEBUI_CLIENT_ID:
+    item: "pocketid.ilker"
+  OPENWEBUI_CLIENT_SECRET:
+    item: "pocketid.ilker"
+  OPENWEBUI_WEBUI_SECRET_KEY:
+    item: "Homeserver.coding"
   READECK_CLIENT_ID:
     item: "pocketid.ilker"
   READECK_CLIENT_SECRET:

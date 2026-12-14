@@ -51,9 +51,7 @@ include:
   - ../apps/jupyterlab.yml
   - ../apps/zed-web.yml
   - ../apps/marimo.yml
-  - ../apps/open-webui.yml
   - ../apps/scalar.yml
-  - ../apps/searxng.yml
   - ../apps/degoog.yml
   # - ../apps/pgweb.yml
   # - ../apps/pgadmin.yml # TODO
