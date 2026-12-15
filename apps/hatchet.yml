@@ -45,7 +45,7 @@ services:
       start_period: 30s
 
   hatchet:
-    image: ghcr.io/ilkersigirci/homeserver-hatchet:v0.124.3@sha256:4874b7a6a29228b6e617079722053c4039137797af6ab1469764159e5c212a21
+    image: ghcr.io/ilkersigirci/homeserver-hatchet:v0.124.3@sha256:62b203d1b91d94dcd4c27e0a617b191a2b5d8d134cce5eb50248cda5c623dc4e
     container_name: hatchet
     restart: $RESTART_POLICY_PROGRAMMING
     depends_on:
@@ -104,6 +104,7 @@ services:
       SERVER_AUTH_OIDC_CLIENT_ID: $HATCHET_CLIENT_ID
       SERVER_AUTH_OIDC_CLIENT_SECRET: $HATCHET_CLIENT_SECRET
       SERVER_AUTH_OIDC_ISSUER_URL: https://pocketid.$BASE_DOMAINNAME
+      SERVER_AUTH_OIDC_SKIP_TLS_VERIFY: "false"
       SERVER_AUTH_OIDC_SCOPES: "openid profile email"
       ###### OTEL #####
       SERVER_OTEL_COLLECTOR_URL: otel-collector-agent:4317

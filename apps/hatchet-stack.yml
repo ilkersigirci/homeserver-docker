@@ -186,7 +186,7 @@ services:
 
   hatchet-api:
     <<: *hatchet-service
-    image: ghcr.io/ilkersigirci/homeserver-hatchet-api:v0.124.3@sha256:5554c43f00da8e22fcf98abb34bae468456a5fdfc9a2feac7063ed40b34aa124
+    image: ghcr.io/ilkersigirci/homeserver-hatchet-api:v0.124.3@sha256:73b642ddad3ec76b48683d89b1ba4aae0031ecfbe08fe2a9e2eee39232fb0169
     command: ["/hatchet/hatchet-api", "--config", "/hatchet/config"]
     depends_on:
       hatchet-setup:
@@ -209,6 +209,7 @@ services:
       SERVER_AUTH_OIDC_CLIENT_ID: $HATCHET_CLIENT_ID
       SERVER_AUTH_OIDC_CLIENT_SECRET: $HATCHET_CLIENT_SECRET
       SERVER_AUTH_OIDC_ISSUER_URL: https://pocketid.$BASE_DOMAINNAME
+      SERVER_AUTH_OIDC_SKIP_TLS_VERIFY: "false"
       SERVER_AUTH_OIDC_SCOPES: "openid profile email"
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/api/ready"]
@@ -229,7 +230,7 @@ services:
 
   hatchet-frontend:
     <<: *hatchet-service
-    image: ghcr.io/ilkersigirci/homeserver-hatchet-frontend:v0.124.3@sha256:be39cea68a59dc6e1c054049794e9ee3be39a14be0587145581ec349518158bd
+    image: ghcr.io/ilkersigirci/homeserver-hatchet-frontend:v0.124.3@sha256:576e17eb9c11f194428933b5f758c5ee61ad6392b99d57d98de583ff90d9478e
     networks:
       - t3_proxy
     expose:
