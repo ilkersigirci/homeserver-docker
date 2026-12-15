@@ -50,6 +50,8 @@ also switch on unreviewed behavior and enterprise-backed code that is not here.
 Each patch's header records the upstream problem, any upstream reports, what
 the patch changes, and its removal check.
 
+- [`decision-model-turn.patch`](patches/temporary/decision-model-turn.patch):
+  one contextual Decisions call per request with `decision_input: latest_turn`
 - [`jwt-fallback-access.patch`](patches/temporary/jwt-fallback-access.patch):
   client-supplied fallbacks on JWT requests
 - [`jwt-jwks-ssl.patch`](patches/temporary/jwt-jwks-ssl.patch):
