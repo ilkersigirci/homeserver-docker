@@ -3,7 +3,7 @@ services:
   # Diffent GUIs in web home:
   # /combustion-release/ -- /transmission-web-control/ -- /kettu/ -- /flood-for-transmission/
   transmission:
-    image: lscr.io/linuxserver/transmission:4.1.4-r0-ls371@sha256:3a8ecd4ebbc9ec657ccddba674a067db20eb28a25d61146698580d724599c7cb
+    image: lscr.io/linuxserver/transmission:4.1.5-r0-ls375@sha256:2e289aa3cfd2608ddb8678175008e62872d6dae9c6ad73c98e70340a22882bbe
     container_name: transmission
     restart: $RESTART_POLICY_MEDIA
     profiles:
