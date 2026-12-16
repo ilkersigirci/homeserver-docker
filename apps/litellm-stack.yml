@@ -35,6 +35,7 @@ x-litellm-env: &litellm-env
   STORE_MODEL_IN_DB: "true"
   STORE_PROMPTS_IN_SPEND_LOGS: "true"
   LITELLM_OFFLINE_MODE: "true" # NOTE: Bundled cost map and catalogs; no self-initiated fetches.
+  UPSTREAM_MODEL_METADATA_PREFIXES: lgos,acme # NOTE: Their APIs' own model fields stay on /v1/models.
   CONFIG_FILE_PATH: /app/litellm-config/config.yaml
   DATABASE_URL: postgresql://litellm:${LITELLM_DATABASE_PASSWORD}@litellm-db:5432/litellm
   DISABLE_SCHEMA_UPDATE: "true" # NOTE: litellm-migrate applies schema migrations.

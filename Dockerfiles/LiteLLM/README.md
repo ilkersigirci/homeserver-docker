@@ -12,10 +12,12 @@ Enterprise source tree.
   token users' email and name onto their Internal User, and
   passes the files backend's [own fields](#file-extensions) through the
   Files API and tells it [who is calling](#file-ownership).
-- [`src/`](src/) ships two plugins beside the configuration: the
+- [`src/`](src/) ships three plugins beside the configuration: the
   `access_token.py` claim validator that [authentication](ARCHITECTURE.md)
-  configures, and the `caller_identity.py` callback that tells a model
-  deployment [which user is calling](#caller-identity).
+  configures, the `caller_identity.py` callback that tells a model
+  deployment [which user is calling](#caller-identity), and the
+  `upstream_model_metadata.py` startup hook that keeps an API's own [model
+  metadata](#upstream-model-metadata).
 - [`patches/temporary/`](patches/temporary/) holds
   [temporary upstream workarounds](#temporary-upstream-workarounds).
 - [`tests/`](tests/) holds the `verify_*.py` and Admin UI
@@ -62,6 +64,8 @@ the patch changes, and its removal check.
   Responses WebSocket per-model budgets
 - [`responses-background.patch`](patches/temporary/responses-background.patch):
   background Response IDs on retrieve and cancel
+- [`responses-proxy-retrieve-stream.patch`](patches/temporary/responses-proxy-retrieve-stream.patch):
+  resumed background streams of `litellm_proxy` deployments
 - [`responses-streaming.patch`](patches/temporary/responses-streaming.patch):
   wildcard native streaming
 - [`responses-logging.patch`](patches/temporary/responses-logging.patch):
@@ -202,6 +206,62 @@ on Responses and Chat Completions requests:
 [`verify_caller_identity.py`](tests/verify_caller_identity.py) calls the real
 Responses and Chat Completions routes as a user key and a service-account key
 that both send forged values, and checks what the provider receives.
+
+## Upstream model metadata
+
+An OpenAI-compatible API can describe its models in fields of its own on
+`GET /v1/models`. LiteLLM builds that list itself and drops them.
+[`upstream_model_metadata.py`](src/upstream_model_metadata.py), which the image
+runs through LiteLLM's `LITELLM_WORKER_STARTUP_HOOKS`, adds them back for the
+public prefixes the environment names, and does nothing without the variable:
+
+```sh
+UPSTREAM_MODEL_METADATA_PREFIXES=team-a,team-b/staging
+```
+
+```python
+for model in client.models.list():
+    model.model_extra  # every field the API lists for the model
+```
+
+LiteLLM's own fields win, and callers still see only the models they may use.
+Each proxy process reads an API's list at most once in 30 seconds, for all its
+callers and models. While the API does not answer, its last list stands.
+
+One wildcard deployment covers every model of an API, now and later. Add it in
+the Admin UI under **Model Management → Add Model**:
+
+| Field | Value |
+| --- | --- |
+| Provider | LiteLLM Gateway |
+| LiteLLM Model Name(s) | **Custom Model Name (Enter below)**, then `litellm_proxy/*` |
+| Public Model Name | `team-a/*` |
+| API Base | The API's `/v1` URL as LiteLLM reaches it |
+| API Key | The API's key, or `DUMMY` for an API without one |
+| Advanced Settings → Model Info | `{"supports_native_streaming": true}` |
+
+- `litellm_proxy` is LiteLLM's name for the provider type, the only one whose API
+  it asks for a model list; `openai/*` lists OpenAI's public models instead. The
+  Public Model Name alone sets the prefix, and the **All LiteLLM Gateway Models
+  (Wildcard)** choice hides that field.
+- Without `supports_native_streaming`, LiteLLM does not know the models stream
+  and fakes it.
+- Add `"caller_identity": true` to the Model Info of an API that acts for
+  [the calling user](#caller-identity).
+- One wildcard covers one API address. Entries with the same Public Model Name are
+  replicas: LiteLLM balances requests between them, and the metadata comes from
+  the first that lists the model. Give APIs with different models different prefixes.
+- A more specific name wins, so `team-a/staging/*` or `team-a/report` can point
+  elsewhere. Delete per-model entries that the wildcard replaces. Access to
+  `team-a/*` alone does not list the models of such a separate entry.
+- A new model is callable at once, and listed when LiteLLM's model list cache
+  expires, after about 17 minutes, or on a restart. An API that does not answer at
+  that moment holds the list up for 15 seconds, and its models leave the list
+  until it does.
+
+[`verify_upstream_model_metadata.py`](tests/verify_upstream_model_metadata.py)
+lists the models of the real proxy app, with a local API behind wildcard and
+single deployments.
 
 ## Image
 

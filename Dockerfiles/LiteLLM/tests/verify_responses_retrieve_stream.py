@@ -79,7 +79,7 @@ async def _forwarded_retrieve_data() -> dict[str, object]:
     return forwarded
 
 
-async def _check_retrieve_streams_the_provider_events() -> None:
+async def _check_retrieve_streams_the_provider_events(custom_llm_provider: str) -> None:
     # The route's data reaches aget_responses as call kwargs, whichever form the
     # route forwards stream and starting_after in.
     forwarded = await _forwarded_retrieve_data()
@@ -100,7 +100,7 @@ async def _check_retrieve_streams_the_provider_events() -> None:
     client.client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
     stream = await litellm.aget_responses(
         **{**forwarded, "response_id": "resp_provider"},
-        custom_llm_provider="openai",
+        custom_llm_provider=custom_llm_provider,
         api_base="http://provider/v1",
         api_key="key",
         client=client,
@@ -115,7 +115,8 @@ async def _check_retrieve_streams_the_provider_events() -> None:
 
 
 async def main() -> None:
-    await _check_retrieve_streams_the_provider_events()
+    for custom_llm_provider in ("openai", "litellm_proxy"):
+        await _check_retrieve_streams_the_provider_events(custom_llm_provider)
     print("Responses retrieve stream check passed")
 
 

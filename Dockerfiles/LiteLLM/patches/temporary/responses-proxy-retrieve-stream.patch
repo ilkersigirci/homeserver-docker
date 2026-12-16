@@ -1,0 +1,26 @@
+Upstream bug: GET /v1/responses/{response_id}?stream=true answers 400 for a
+litellm_proxy deployment, so a client cannot resume a background Response. The
+provider follows OpenAI's Responses API, whose streamed retrieval it lacks only
+in this list.
+
+Let litellm_proxy deployments stream a stored Response.
+
+Removal check: tests/verify_responses_retrieve_stream.py
+
+diff --git a/litellm/llms/base_llm/responses/transformation.py b/litellm/llms/base_llm/responses/transformation.py
+--- a/litellm/llms/base_llm/responses/transformation.py
++++ b/litellm/llms/base_llm/responses/transformation.py
+@@ -97,7 +97,12 @@
+         return False
+
+     def supports_streamed_retrieval(self) -> bool:
+-        return self.custom_llm_provider in (LlmProviders.OPENAI, LlmProviders.AZURE, LlmProviders.AZURE_AI)
++        return self.custom_llm_provider in (
++            LlmProviders.OPENAI,
++            LlmProviders.AZURE,
++            LlmProviders.AZURE_AI,
++            LlmProviders.LITELLM_PROXY,
++        )
+
+     def sign_request(
+         self,

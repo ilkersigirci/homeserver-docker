@@ -105,7 +105,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PATH="/app/.venv/bin:${PATH}" \
-    PYTHONPATH=/app \
+    PYTHONPATH=/app:/app/litellm-config \
+    LITELLM_WORKER_STARTUP_HOOKS=upstream_model_metadata:install \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/app \
