@@ -2,7 +2,7 @@
 # NOTE: Indices benefit from SSD storage; blob storage can use HDD
 services:
   bichon:
-    image: rustmailer/bichon:2.4.6@sha256:42dd25a48a43ab3aef4c74ba0f4bb452cabdd03b19e89774ddcc2b655deed17a
+    image: rustmailer/bichon:2.4.9@sha256:15a9b1bfbcfb3ac2b4274b90caa287702bfb81cc883e6c4458294182686704a1
     container_name: bichon
     restart: $RESTART_POLICY_MEDIA
     profiles:
