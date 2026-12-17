@@ -2,6 +2,18 @@
 # NOTE: Bifrost appends `/v1` into providers urls.
 # TODO: Research Vector Store integration for Semantic Caching
 # NOTE: OTEL docker-compose: https://github.com/maximhq/bifrost/blob/dev/plugins/otel/docker-compose.yml
+#
+# NOTE: LLM Log Slow Loading Problem
+# https://github.com/maximhq/bifrost/issues/7457
+# https://github.com/maximhq/bifrost/pull/7465
+# To avoid full scans on LLM log details, run this once per database
+# from the repo root in `python3 -m sqlite3 data/bifrost/logs.db`
+#   CREATE INDEX IF NOT EXISTS idx_logs_parent_request_id
+#     ON logs(parent_request_id) WHERE parent_request_id IS NOT NULL;
+# SQLite has no native time partitions. Query a UTC month with
+#   WHERE timestamp >= :month_start AND timestamp < :next_month_start
+# Set client.log_retention_days in configs/bifrost/config.json to expire old logs.
+# After a large purge, run `VACUUM;` to reclaim disk space.
 services:
   bifrost:
     image: ghcr.io/ilkersigirci/homeserver-bifrost:v2.9.0@sha256:09e6f940d8fbaf9df4899ee8ce2d8e03d6b005a1a67c857a0bca15b962da659b
