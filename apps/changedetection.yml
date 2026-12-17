@@ -2,7 +2,7 @@
 # Compose file: https://github.com/dgtlmoon/changedetection.io/blob/master/docker-compose.yml
 services:
   changedetection:
-    image: ghcr.io/dgtlmoon/changedetection.io:0.60.8@sha256:34df3680db1cbffc45ac1e9c1514bc0507dd0c5b5fde47d1992fe6f14a7b40e4
+    image: ghcr.io/dgtlmoon/changedetection.io:0.71.4@sha256:444db9ddda32fbec09b1026d3f9664367209fa1376b7e4f6cb11660fff45eb05
     container_name: changedetection
     restart: $RESTART_POLICY_MAINTENANCE
     profiles:
