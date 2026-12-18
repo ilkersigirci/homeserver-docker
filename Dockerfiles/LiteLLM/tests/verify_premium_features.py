@@ -45,15 +45,22 @@ def _verify_premium_metadata() -> None:
 
 
 def _verify_model_budgets() -> None:
+    from litellm.proxy._types import UpdateUserRequest
     from litellm.proxy.management_endpoints.common_utils import validate_team_model_max_budget
+    from litellm.proxy.management_endpoints.internal_user_endpoints import _update_internal_user_params
     from litellm.proxy.management_endpoints.key_management_endpoints import validate_model_max_budget
     from litellm.types.utils import BudgetConfig
 
-    validate_model_max_budget({"gpt-4o": {"budget_limit": 5, "time_period": "30d"}})
+    budget = {"gpt-4o": {"budget_limit": 5, "time_period": "30d"}}
+    validate_model_max_budget(budget)
     validate_team_model_max_budget(
         {"gpt-4o": BudgetConfig(budget_limit=5, time_period="30d")},
         premium_user=False,
     )
+    # /user/update, as /user/new does.
+    update = UpdateUserRequest(user_id="user-1", model_max_budget=budget)
+    values = _update_internal_user_params(data_json=update.model_dump(exclude_unset=True), data=update)
+    assert values["model_max_budget"] == budget, values
 
 
 async def _verify_key_regeneration() -> None:

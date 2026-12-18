@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.25@sha256:0adf442eae370b6087e08edc7c50b552d80ddf261576f4ebd6421006b2461f12
 # renovate: datasource=github-tags depName=BerriAI/litellm
-ARG IMAGE_VERSION=1.113.0
-ARG UPSTREAM_COMMIT=b9004d743bf0c20355f864104bae2796ebd491c1
+ARG IMAGE_VERSION=1.114.1
+ARG UPSTREAM_COMMIT=8e455fa16cafadbbad8c3301465bdc7c53c0bd17
 # Upstream's in-container PgBouncer (LITELLM_PGBOUNCER_ENABLED), as pinned upstream.
 ARG PGBOUNCER_VERSION=1.26.0
 ARG PGBOUNCER_SHA256=afd25dd61ee6775d37b40629b87ce08736b3e6955f3057bb212e410fbf21c71d
@@ -137,11 +137,15 @@ COPY tests/ /tmp/litellm-checks/
 # The non-root user (or any UID in group 0) writes only its home, the dashboard
 # copy, runtime state, and the Prisma and migration packages, as upstream's
 # image allows; chowning all of /app would copy the venv into another layer.
+# Bytecode is precompiled as upstream's image does, since PYTHONDONTWRITEBYTECODE
+# would otherwise make every process compile the proxy at startup.
 RUN chmod -R a+rX /opt/prisma \
     && test -x /opt/prisma/binaries/node_modules/.bin/prisma \
     && test -f /opt/prisma/binaries/node_modules/prisma/build/index.js \
     && ls /opt/prisma/binaries/node_modules/@prisma/engines/query-engine-* > /dev/null \
     && python3 -c "from prisma.client import BINARY_PATHS; paths = list(BINARY_PATHS.query_engine.values()); assert paths and all(p.startswith('/opt/prisma/') for p in paths), paths" \
+    && python3 -m compileall -q -j0 --invalidation-mode checked-hash \
+        "$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
     && printf '%s\0' /tmp/litellm-checks/verify_*.py \
         | LITELLM_OFFLINE_MODE=true xargs -0 -n 1 -P "$(nproc)" sh -c \
             'out="$(python3 "$1" 2>&1)"; status=$?; printf "%s\n" "$out"; exit "$status"' check \

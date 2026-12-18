@@ -101,6 +101,8 @@ async def verify_disconnect(
             for number, text in enumerate(text_parts, start=len(before_output))
         ],
     ]
+    # The provider's stream ends without a terminal event, as when it fails after
+    # the client left, so upstream has no terminal usage to bill.
     response = httpx.Response(
         200,
         content="".join(f"data: {json.dumps(event)}\n\n" for event in events),

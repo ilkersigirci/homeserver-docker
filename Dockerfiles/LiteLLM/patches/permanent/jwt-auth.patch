@@ -34,7 +34,7 @@ Checks: tests/verify_jwt_auth.py
 diff --git a/litellm/proxy/mcp_server/auth/user_api_key_auth_mcp.py b/litellm/proxy/mcp_server/auth/user_api_key_auth_mcp.py
 --- a/litellm/proxy/mcp_server/auth/user_api_key_auth_mcp.py
 +++ b/litellm/proxy/mcp_server/auth/user_api_key_auth_mcp.py
-@@ -306,7 +306,7 @@ def _identity_check(
+@@ -311,7 +311,7 @@ def _identity_check(
          return "oauth2" if premium_user is True else None
      if settings.get("enable_oauth2_proxy_auth") is True:
          return "oauth2_proxy"
@@ -101,7 +101,7 @@ diff --git a/litellm/proxy/auth/host/identity.py b/litellm/proxy/auth/host/ident
  )
  from litellm.proxy.auth.jwt import auth_from_result, jwt_result
 +from litellm.proxy.auth.route_checks import RouteChecks
- from litellm.rust_bridge._native import (
+ from litellm.rust_bridge._rust import (
      RustAuthOutcome,
      RustIdentity,
 @@ -123,13 +125,32 @@ async def project(outcome: RustAuthOutcome, host: PythonAuthHost) -> UserAPIKeyA
@@ -141,7 +141,7 @@ diff --git a/litellm/proxy/auth/host/identity.py b/litellm/proxy/auth/host/ident
 diff --git a/litellm/proxy/auth/jwt.py b/litellm/proxy/auth/jwt.py
 --- a/litellm/proxy/auth/jwt.py
 +++ b/litellm/proxy/auth/jwt.py
-@@ -190,6 +190,8 @@ def auth_from_result(result: JWTAuthBuilderResult, parent_otel_span: Span | None
+@@ -201,6 +201,8 @@ def auth_from_result(result: JWTAuthBuilderResult, parent_otel_span: Span | None
          user_tpm_limit=user.tpm_limit if user is not None and not admin else None,
          user_rpm_limit=user.rpm_limit if user is not None and not admin else None,
          user_model_max_budget=user.model_max_budget if user is not None and not admin else None,
@@ -153,7 +153,7 @@ diff --git a/litellm/proxy/auth/jwt.py b/litellm/proxy/auth/jwt.py
 diff --git a/litellm/rust/crates/gateway-auth-core/src/authn/jwt/verify.rs b/litellm/rust/crates/gateway-auth-core/src/authn/jwt/verify.rs
 --- a/litellm/rust/crates/gateway-auth-core/src/authn/jwt/verify.rs
 +++ b/litellm/rust/crates/gateway-auth-core/src/authn/jwt/verify.rs
-@@ -141,6 +141,12 @@ pub async fn verify(
+@@ -157,6 +157,12 @@ pub async fn verify_with_audience(
      if header.typ.as_deref() == Some(ID_JAG_TYP) {
          return Err(VerifyDenial::IdJagNotBearer.into());
      }
@@ -166,7 +166,7 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/authn/jwt/verify.rs b/lit
      let leeway = leeway(settings);
 
      if let Some(issuer) = configured_issuer(token, settings) {
-@@ -905,6 +911,7 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
+@@ -1065,6 +1071,7 @@ z3POqharHd7mXhrNdEhmcRexhPXJqAeTnpACXtV2PeBXXVfQqzK+ApDygw81M7yf
      fn token(algorithm: Algorithm, signer: Signer, kid: Option<&str>, claims: Value) -> String {
          let header = Header {
              kid: kid.map(str::to_owned),
@@ -174,7 +174,7 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/authn/jwt/verify.rs b/lit
              ..Header::new(algorithm)
          };
          signed(
-@@ -1745,7 +1752,43 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
+@@ -2083,7 +2090,43 @@ z3POqharHd7mXhrNdEhmcRexhPXJqAeTnpACXtV2PeBXXVfQqzK+ApDygw81M7yf
      #[tokio::test]
      async fn an_encoded_payload_may_list_b64_as_critical(settings: JwtSettings) {
          let claims = json!({"sub": "user"});
@@ -235,7 +235,7 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/error/jwt.rs b/litellm/ru
 diff --git a/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs b/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs
 --- a/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs
 +++ b/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs
-@@ -353,22 +353,6 @@ async fn join<H: AuthHost>(
+@@ -362,22 +362,6 @@ async fn join<H: AuthHost>(
      Ok(Joined { team, membership })
  }
 
@@ -249,7 +249,7 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs b/li
 -    let [team_id] = user_team_ids else {
 -        return Ok(None);
 -    };
--    let Some(team) = host.team(team_id, upsert).await?.found() else {
+-    let Some(team) = host.team(team_id, upsert).await?.into_team() else {
 -        return Ok(None);
 -    };
 -    join(host, user_id, team).await.map(Some)
@@ -258,7 +258,7 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs b/li
  /// `_resolve_db_team_fallback`
  pub(crate) async fn db_team_fallback<H: AuthHost>(
      host: &H,
-@@ -1147,49 +1131,6 @@ mod tests {
+@@ -1183,49 +1167,6 @@ mod tests {
          assert_eq!(host.calls(), calls);
      }
 
@@ -311,11 +311,11 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/identity/jwt/team.rs b/li
 diff --git a/litellm/rust/crates/gateway-auth-core/src/pipeline/jwt.rs b/litellm/rust/crates/gateway-auth-core/src/pipeline/jwt.rs
 --- a/litellm/rust/crates/gateway-auth-core/src/pipeline/jwt.rs
 +++ b/litellm/rust/crates/gateway-auth-core/src/pipeline/jwt.rs
-@@ -350,10 +350,8 @@ async fn principal<H: AuthHost>(
+@@ -355,10 +355,8 @@ async fn resolve_jwt_principal<H: AuthHost>(
              }
-             joined(found)
+             to_joined_team(found)
          }
--        None => joined(
+-        None => to_joined_team(
 -            team::single_team_fallback(host, user_teams, user_id.as_deref(), team_id_upsert)
 -                .await?,
 -        ),
@@ -327,7 +327,7 @@ diff --git a/litellm/rust/crates/gateway-auth-core/src/pipeline/jwt.rs b/litellm
 diff --git a/litellm/rust/crates/gateway-auth/src/authentication.rs b/litellm/rust/crates/gateway-auth/src/authentication.rs
 --- a/litellm/rust/crates/gateway-auth/src/authentication.rs
 +++ b/litellm/rust/crates/gateway-auth/src/authentication.rs
-@@ -547,11 +547,14 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
+@@ -550,11 +550,14 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
          json!({"keys": [{"kty": "OKP", "crv": "Ed25519", "x": PUBLIC_X}]})
      }
 
@@ -344,7 +344,7 @@ diff --git a/litellm/rust/crates/gateway-auth/src/authentication.rs b/litellm/ru
              &json!({"scope": "litellm_proxy_admin", "iat": now, "exp": now + 3600}),
              &jsonwebtoken::EncodingKey::from_ed_pem(PRIVATE_PEM.as_bytes()).unwrap(),
          )
-@@ -604,7 +607,11 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
+@@ -607,7 +610,11 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
      }
 
      #[rstest]
@@ -357,7 +357,7 @@ diff --git a/litellm/rust/crates/gateway-auth/src/authentication.rs b/litellm/ru
      #[case::a_jwt_takes_the_jwt_path_to_the_jwks_this_host_declines(
          jwt_auth(true),
          true,
-@@ -665,7 +672,7 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
+@@ -668,7 +675,7 @@ MC4CAQAwBQYDK2VwBCIEIEjkuYWkj6THWjxVRFL36QT1XS2a1KjdV89JMvLev7r2
      #[rstest]
      #[case::a_jwt(jwt_auth(true), true, Some(admin_jwt()), true)]
      #[case::a_jwt_with_jwt_auth_off(jwt_auth(false), true, Some(admin_jwt()), false)]
@@ -401,3 +401,15 @@ diff --git a/litellm/rust/crates/gateway/tests/jwt/mod.rs b/litellm/rust/crates/
          ..jsonwebtoken::Header::new(jsonwebtoken::Algorithm::EdDSA)
      };
      let key = jsonwebtoken::EncodingKey::from_ed_pem(PRIVATE_PEM.as_bytes()).unwrap();
+diff --git a/litellm/rust/crates/gateway-auth-core/src/authn/jwt/userinfo.rs b/litellm/rust/crates/gateway-auth-core/src/authn/jwt/userinfo.rs
+--- a/litellm/rust/crates/gateway-auth-core/src/authn/jwt/userinfo.rs
++++ b/litellm/rust/crates/gateway-auth-core/src/authn/jwt/userinfo.rs
+@@ -204,7 +204,7 @@ mod tests {
+         let segment = |value: &Value| URL_SAFE_NO_PAD.encode(serde_json::to_vec(value).unwrap());
+         let input = format!(
+             "{}.{}",
+-            segment(&json!({"alg": "EdDSA", "kid": "k"})),
++            segment(&json!({"alg": "EdDSA", "kid": "k", "typ": "at+jwt"})),
+             segment(claims)
+         );
+         let signature = URL_SAFE_NO_PAD.encode(key.sign(input.as_bytes()));

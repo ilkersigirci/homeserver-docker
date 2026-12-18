@@ -10,8 +10,8 @@ license). Each feature already runs without enterprise code.
   accepted but has no MIT implementation, so it has no effect.
   Its legacy _premium_user_check alias follows it; require_enterprise_license
   still gates unreviewed features such as hosted admin MCP.
-- Per-model budgets (model_max_budget) on keys and teams; users already
-  accept them.
+- Per-model budgets (model_max_budget) on keys, teams, and user updates
+  (/user/new already accepts them).
 - Key regeneration, including the scheduled rotation that calls it.
 - Team admins through /team/member_add and /team/member_update.
 - Audit log writes. Storing them stays opt-in through
@@ -24,7 +24,7 @@ Checks: tests/verify_premium_features.py
 diff --git a/litellm/proxy/proxy_server.py b/litellm/proxy/proxy_server.py
 --- a/litellm/proxy/proxy_server.py
 +++ b/litellm/proxy/proxy_server.py
-@@ -20058,7 +20058,7 @@ async def alerting_settings(
+@@ -20339,7 +20339,7 @@ async def alerting_settings(
                      field_default,
                  ),
                  field_default_value=field_default,
@@ -36,7 +36,7 @@ diff --git a/litellm/proxy/proxy_server.py b/litellm/proxy/proxy_server.py
 diff --git a/litellm/proxy/utils.py b/litellm/proxy/utils.py
 --- a/litellm/proxy/utils.py
 +++ b/litellm/proxy/utils.py
-@@ -10478,7 +10478,9 @@ def require_enterprise_license(feature: str | None = None) -> None:
+@@ -10825,7 +10825,9 @@ def require_enterprise_license(feature: str | None = None) -> None:
          )
 
 
@@ -50,7 +50,7 @@ diff --git a/litellm/proxy/utils.py b/litellm/proxy/utils.py
 diff --git a/litellm/proxy/management_endpoints/common_utils.py b/litellm/proxy/management_endpoints/common_utils.py
 --- a/litellm/proxy/management_endpoints/common_utils.py
 +++ b/litellm/proxy/management_endpoints/common_utils.py
-@@ -48,7 +48,6 @@ from litellm.constants import SEMANTIC_CACHE_PARAMS_KEY
+@@ -48,7 +48,6 @@ from litellm.constants import LITELLM_PROXY_ADMIN_NAME, SEMANTIC_CACHE_PARAMS_KE
  from litellm.litellm_core_utils.core_helpers import as_str_mapping
  from litellm.models.budget import active_rollover_credit
  from litellm.proxy._types import (  # re-exported
@@ -75,7 +75,7 @@ diff --git a/litellm/proxy/management_endpoints/common_utils.py b/litellm/proxy/
 diff --git a/litellm/proxy/management_endpoints/key_management_endpoints.py b/litellm/proxy/management_endpoints/key_management_endpoints.py
 --- a/litellm/proxy/management_endpoints/key_management_endpoints.py
 +++ b/litellm/proxy/management_endpoints/key_management_endpoints.py
-@@ -7064,7 +7064,6 @@ async def regenerate_key_fn(
+@@ -7342,7 +7342,6 @@ async def regenerate_key_fn(
              hash_token,
              llm_router,
              master_key,
@@ -83,7 +83,7 @@ diff --git a/litellm/proxy/management_endpoints/key_management_endpoints.py b/li
              prisma_client,
              proxy_logging_obj,
              user_api_key_cache,
-@@ -7096,25 +7095,6 @@ async def regenerate_key_fn(
+@@ -7374,25 +7373,6 @@ async def regenerate_key_fn(
                  allow_safe_presets=True,
              )
 
@@ -109,7 +109,7 @@ diff --git a/litellm/proxy/management_endpoints/key_management_endpoints.py b/li
          # Check if key exists, raise exception if key is not in the DB
          key = data.key if data and data.key else key
          if not key:
-@@ -9056,12 +9036,6 @@ def validate_model_max_budget(model_max_budget: dict | None) -> None:
+@@ -9350,12 +9330,6 @@ def validate_model_max_budget(model_max_budget: dict | None) -> None:
          if len(model_max_budget) == 0:
              return
          if model_max_budget is not None:
@@ -125,7 +125,7 @@ diff --git a/litellm/proxy/management_endpoints/key_management_endpoints.py b/li
 diff --git a/litellm/proxy/management_endpoints/team_endpoints.py b/litellm/proxy/management_endpoints/team_endpoints.py
 --- a/litellm/proxy/management_endpoints/team_endpoints.py
 +++ b/litellm/proxy/management_endpoints/team_endpoints.py
-@@ -3339,22 +3339,6 @@ async def handle_update_object_permission(
+@@ -3361,22 +3361,6 @@ async def handle_update_object_permission(
      return data_json
 
 
@@ -148,7 +148,7 @@ diff --git a/litellm/proxy/management_endpoints/team_endpoints.py b/litellm/prox
  def team_call_validation_checks(
      prisma_client: PrismaClient | None,
      data: TeamMemberAddRequest,
-@@ -3369,14 +3353,6 @@ def team_call_validation_checks(
+@@ -3391,14 +3375,6 @@ def team_call_validation_checks(
      if data.member is None:
          raise HTTPException(status_code=400, detail={"error": "No member/members passed in"})
 
@@ -163,7 +163,7 @@ diff --git a/litellm/proxy/management_endpoints/team_endpoints.py b/litellm/prox
 
  def team_member_add_duplication_check(
      data: TeamMemberAddRequest,
-@@ -4477,12 +4453,6 @@ async def team_member_update(
+@@ -4504,12 +4480,6 @@ async def team_member_update(
      if data.team_id is None:
          raise HTTPException(status_code=400, detail={"error": "No team id passed in"})
 
@@ -203,3 +203,22 @@ diff --git a/litellm/proxy/management_helpers/audit_logs.py b/litellm/proxy/mana
 
      encoded: Final = tuple(_json_encoded(row) for row in rows)
      for row in encoded:
+diff --git a/litellm/proxy/management_endpoints/internal_user_endpoints.py b/litellm/proxy/management_endpoints/internal_user_endpoints.py
+--- a/litellm/proxy/management_endpoints/internal_user_endpoints.py
++++ b/litellm/proxy/management_endpoints/internal_user_endpoints.py
+@@ -88,7 +88,6 @@ from litellm.proxy.management_endpoints.key_management_endpoints import (  # noq
+     prepare_metadata_fields,
+     raise_on_key_config_model_list_change,
+     raise_on_logging_credential_change,
+-    require_model_max_budget_license,
+     validated_customer_key_metadata,
+ )
+ from litellm.proxy.management_helpers.audit_logs import with_audit_actor
+@@ -1567,7 +1566,6 @@ def _update_internal_user_params(
+                     _USER_MODEL_BUDGET_ADAPTER.validate_python({} if v is None else v)
+                 except ValidationError as exc:
+                     raise HTTPException(status_code=400, detail=str(exc)) from exc
+-                require_model_max_budget_license(v)
+                 non_default_values[k] = {} if v is None else v
+         elif (
+             v is not None

@@ -10,7 +10,7 @@ Removal check: tests/verify_responses_retrieve_stream.py
 diff --git a/litellm/llms/base_llm/responses/transformation.py b/litellm/llms/base_llm/responses/transformation.py
 --- a/litellm/llms/base_llm/responses/transformation.py
 +++ b/litellm/llms/base_llm/responses/transformation.py
-@@ -97,7 +97,12 @@
+@@ -97,7 +97,12 @@ class BaseResponsesAPIConfig(ABC):
          return False
 
      def supports_streamed_retrieval(self) -> bool:

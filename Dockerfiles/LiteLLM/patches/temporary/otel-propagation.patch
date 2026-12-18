@@ -4,7 +4,10 @@ provider spans bypass LiteLLM's model-call span.
 https://github.com/BerriAI/litellm/issues/39067
 
 At the provider handoff, rewrite the request's trace context with LiteLLM's
-inject_trace_context, parented on the model-call span.
+inject_trace_context, parented on the model-call span. The rewrite reaches the
+provider only where the call logs the header dict it sends: Responses and
+streamed Chat Completions. Non-streamed Chat Completions, Embeddings, and
+Completions log a separate dict and still forward the caller's context.
 
 Removal check: tests/verify_tracing.py
 

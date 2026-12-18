@@ -27,7 +27,7 @@ diff --git a/litellm/proxy/auth/host/identity.py b/litellm/proxy/auth/host/ident
 diff --git a/litellm/proxy/auth/host/python.py b/litellm/proxy/auth/host/python.py
 --- a/litellm/proxy/auth/host/python.py
 +++ b/litellm/proxy/auth/host/python.py
-@@ -701,6 +701,35 @@ class PythonAuthHost:
+@@ -728,6 +728,35 @@ class PythonAuthHost:
          )
          return user
 

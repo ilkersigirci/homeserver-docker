@@ -79,8 +79,8 @@ That admin role is the one stored in LiteLLM, not re-read from the token, so
 demoting someone in the provider takes effect once their LiteLLM role changes.
 
 LiteLLM's common checks enforce the user's models, budgets, and rate limits
-for tokens as for keys, and client-supplied fallbacks must be models the user
-may call. Three [temporary patches](README.md#temporary-upstream-workarounds)
+for tokens as for keys, and its router skips a client-supplied fallback the
+user may not call. Two [temporary patches](README.md#temporary-upstream-workarounds)
 close upstream gaps in that enforcement. `end_user_id_jwt_field: sub` pins the
 OpenAI `user` field to the same subject.
 

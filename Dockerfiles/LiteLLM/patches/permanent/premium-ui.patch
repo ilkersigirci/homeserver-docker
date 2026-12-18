@@ -65,7 +65,7 @@ diff --git a/litellm/ui/litellm-dashboard/src/components/key_team_helpers/ModelM
 diff --git a/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx b/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx
 --- a/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx
 +++ b/litellm/ui/litellm-dashboard/src/components/organisms/create_key_button.tsx
-@@ -262,7 +262,9 @@ export const fetchUserModels = async (
+@@ -292,7 +292,9 @@ export const fetchUserModels = async (
   * ─────────────────────────────────────────────────────────────────────────
   */
  const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOpenCreate, prefillData }) => {

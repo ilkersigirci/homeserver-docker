@@ -31,7 +31,7 @@ remove license gates only where the feature runs on MIT code outside
 also switch on unreviewed behavior and enterprise-backed code that is not here.
 
 - [`premium-features.patch`](patches/permanent/premium-features.patch) unlocks
-  per-model budgets on keys and teams, key regeneration and scheduled
+  per-model budgets on keys, teams, and users, key regeneration and scheduled
   rotation, team admins, premium key/team metadata (tags, guardrails,
   policies, logging, prompts, pass-through routes, secret manager settings),
   SCIM v2, the GCS Pub/Sub and Azure Storage loggers, audit log writes
@@ -54,24 +54,18 @@ the patch changes, and its removal check.
 
 - [`decision-model-turn.patch`](patches/temporary/decision-model-turn.patch):
   one contextual Decisions call per request with `decision_input: latest_turn`
-- [`jwt-fallback-access.patch`](patches/temporary/jwt-fallback-access.patch):
-  client-supplied fallbacks on JWT requests
 - [`jwt-jwks-ssl.patch`](patches/temporary/jwt-jwks-ssl.patch):
   JWKS fetch TLS settings
 - [`model-info-access.patch`](patches/temporary/model-info-access.patch):
   direct-ID `/model/info` scope
 - [`responses-websocket-budget.patch`](patches/temporary/responses-websocket-budget.patch):
   Responses WebSocket per-model budgets
-- [`responses-background.patch`](patches/temporary/responses-background.patch):
-  background Response IDs on retrieve and cancel
 - [`responses-proxy-retrieve-stream.patch`](patches/temporary/responses-proxy-retrieve-stream.patch):
   resumed background streams of `litellm_proxy` deployments
 - [`responses-streaming.patch`](patches/temporary/responses-streaming.patch):
   wildcard native streaming
-- [`responses-logging.patch`](patches/temporary/responses-logging.patch):
-  streamed Responses success logging
 - [`responses-disconnect-logging.patch`](patches/temporary/responses-disconnect-logging.patch):
-  Responses streams cancelled before any output
+  cancelled Responses streams the provider ends without a terminal event
 - [`otel-propagation.patch`](patches/temporary/otel-propagation.patch):
   provider trace context
 - [`files-settings-routing.patch`](patches/temporary/files-settings-routing.patch):
@@ -81,11 +75,14 @@ the patch changes, and its removal check.
 - [`image-generation-headers.patch`](patches/temporary/image-generation-headers.patch):
   request headers kept out of image generation bodies
 
-At each LiteLLM upgrade, test the pinned release without each workaround. Remove
-a patch, its source hashes, and its entry above only when its removal check
-passes against unpatched upstream code; keep the check. The Dockerfile applies
-every patch under `patches/` and runs every `tests/verify_*` check, so neither
-needs a Dockerfile step.
+At each LiteLLM upgrade, test the pinned release without each workaround: run
+its removal check, and replay its scenario through a running proxy, because a
+check that calls LiteLLM internals keeps failing after upstream fixes the bug
+elsewhere on the request path. Remove a patch, its source hashes, and its entry
+above only when its removal check passes against unpatched upstream code; keep
+the check, rewritten to follow the request path if that is why it failed. The
+Dockerfile applies every patch under `patches/` and runs every `tests/verify_*`
+check, so neither needs a Dockerfile step.
 
 ## File extensions
 

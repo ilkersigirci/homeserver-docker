@@ -1,6 +1,7 @@
 """Build-time checks for OIDC access tokens through LiteLLM's native JWT auth.
 
-Runs the installed auth chain; mocks only the auth host's JWKS fetch, database, and spend reads.
+Runs the installed auth chain, and for fallbacks the Chat Completions route and router behind it;
+mocks only the auth host's JWKS fetch, database, and spend reads, and the models' answers.
 """
 
 import asyncio
@@ -78,6 +79,16 @@ _MODELS = [
         ("allowed", "other-team-id", {"team_id": "other-team"}),
     )
 ]
+# Two model groups that fail with LiteLLM's mock errors, and two that answer with their own name.
+_FALLBACK_MODELS = [
+    {"model_name": name, "litellm_params": {"model": "openai/gpt-4o", "api_key": "DUMMY", "mock_response": reply}}
+    for name, reply in (
+        ("failing", "litellm.InternalServerError"),
+        ("overflowing", "litellm.ContextWindowExceededError"),
+        ("allowed", "allowed"),
+        ("denied", "denied"),
+    )
+]
 
 
 def _token_fixture():
@@ -101,7 +112,7 @@ def _token_fixture():
     return token, public_jwk
 
 
-def _app() -> FastAPI:
+def _app(*, serve_chat: bool = False) -> FastAPI:
     from litellm.proxy import proxy_server
     from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 
@@ -111,6 +122,10 @@ def _app() -> FastAPI:
     async def proxy_error(_request, exc):
         return JSONResponse({"error": exc.message}, status_code=int(exc.code))
 
+    if serve_chat:
+        # The real route, for what the router does with an authorized request.
+        app.add_api_route("/v1/chat/completions", proxy_server.chat_completion, methods=["POST"])
+        return app
     app.add_api_route("/v1/models", proxy_server.model_list, methods=["GET"])
     app.add_api_route("/v1/models/{model_id}", proxy_server.model_info, methods=["GET"])
     app.add_api_route("/v1/model/info", proxy_server.model_info_v1, methods=["GET"])
@@ -241,7 +256,7 @@ async def _verify_routes(call, user) -> None:
 
 
 async def _verify_models(client, call, user, headers) -> None:
-    """The user's models govern invocation, client fallbacks, listings, and direct model lookups."""
+    """The user's models govern invocation, listings, and direct model lookups."""
 
     async def model_info_ids(model_id=None):
         params = {"litellm_model_id": model_id} if model_id else {}
@@ -266,17 +281,47 @@ async def _verify_models(client, call, user, headers) -> None:
             response = await client.get(f"/v1/models/{model}", headers=headers)
             assert response.status_code == (200 if model in visible else 404), response.text
 
-        # Removal check for patches/temporary/jwt-fallback-access.patch.
-        for fallback in ({"fallbacks": ["denied"]}, {"context_window_fallbacks": [{"allowed": ["denied"]}]}):
-            response = await call(path="/v1/chat/completions", **fallback)
-            assert response.status_code == (200 if "denied" in visible else 403), (fallback, response.text)
-        response = await call(path="/v1/chat/completions", fallbacks=["allowed"])
-        assert response.status_code == 200, response.text
-
         # Removal check for patches/temporary/model-info-access.patch.
         assert await model_info_ids() == visible
         assert await model_info_ids("denied") == visible & {"denied"}
         assert await model_info_ids("other-team-id") == set()
+
+
+async def _verify_fallbacks(user, headers) -> None:
+    """A client-supplied fallback serves a token only if the user's models hold it.
+
+    The real Chat Completions route runs a request whose model fails; the router
+    then drops a fallback the user could not have called.
+    """
+    from litellm.proxy import proxy_server
+    from litellm.proxy.auth.fallback_model_access import router_fallback_access_check
+
+    # The access check as the proxy gives it to the router it builds from the configuration.
+    router = litellm.Router(
+        model_list=_FALLBACK_MODELS, fallback_access_check=router_fallback_access_check, num_retries=0
+    )
+    cases = (
+        ("failing", 500, lambda target: {"fallbacks": [target]}),
+        ("overflowing", 400, lambda target: {"context_window_fallbacks": [{"overflowing": [target]}]}),
+    )
+    transport = httpx.ASGITransport(app=_app(serve_chat=True))
+    with (
+        patch.object(proxy_server, "llm_router", router),
+        patch.object(proxy_server, "llm_model_list", _FALLBACK_MODELS),
+    ):
+        async with httpx.AsyncClient(transport=transport, base_url="http://litellm.invalid") as client:
+            for user_models in (["failing", "overflowing", "allowed"], []):
+                user.models = user_models
+                for model, error_status, fallbacks in cases:
+                    for target in ("allowed", "denied"):
+                        body = {"model": model, "messages": [{"role": "user", "content": "hi"}], **fallbacks(target)}
+                        response = await client.post("/v1/chat/completions", headers=headers, json=body)
+                        if user_models and target == "denied":
+                            # The model's own error: the fallback was never tried.
+                            assert response.status_code == error_status, (body, response.text)
+                            continue
+                        assert response.status_code == 200, (body, response.text)
+                        assert response.json()["choices"][0]["message"]["content"] == target, (body, response.text)
 
 
 async def _verify_budgets(call, user, authorization) -> None:
@@ -431,6 +476,7 @@ async def _verify() -> None:
             await _verify_profile(call, token, load_user, user)
             await _verify_routes(call, user)
             await _verify_models(client, call, user, headers)
+            await _verify_fallbacks(user, headers)
             await _verify_budgets(call, user, headers["Authorization"])
             user.max_budget = 10
             await _verify_mcp(call, app, user, headers["Authorization"])
