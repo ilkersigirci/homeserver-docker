@@ -143,7 +143,12 @@ def proxy(upstream_server: Upstream) -> Iterator[httpx.Client]:
     # The image's entrypoint with the command of apps/litellm.yml.
     command = ["/app/docker-entrypoint.sh", "--port", str(PROXY_PORT), "--telemetry", "False"]
     command += ["--config", str(HERE / "config.yaml")]
-    environment = {**os.environ, **ENVIRONMENT}
+    # BuildKit injects OTEL_* (notably OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=unix:///dev/otel-grpc.sock),
+    # which overrides OTEL_EXPORTER_OTLP_ENDPOINT in the OpenTelemetry SDK.
+    environment = {
+        **{k: v for k, v in os.environ.items() if not k.startswith("OTEL_")},
+        **ENVIRONMENT,
+    }
     with (
         httpx.Client(base_url=f"http://127.0.0.1:{PROXY_PORT}", timeout=60) as client,
         PROXY_LOG.open("w") as log,
