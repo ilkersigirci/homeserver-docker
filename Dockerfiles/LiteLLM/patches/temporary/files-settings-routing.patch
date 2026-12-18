@@ -9,7 +9,7 @@ Apply the provider's files_settings entry after the team credentials on those
 four fallbacks, as create_file already does. Without files_settings, nothing
 changes.
 
-Removal check: files_settings routing check in tests/verify_files_settings.py
+Removal check: tests/integration/test_files_settings_routing.py
 
 diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/proxy/openai_files_endpoints/files_endpoints.py
 --- a/litellm/proxy/openai_files_endpoints/files_endpoints.py

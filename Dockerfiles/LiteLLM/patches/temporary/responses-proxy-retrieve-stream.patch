@@ -5,7 +5,7 @@ in this list.
 
 Let litellm_proxy deployments stream a stored Response.
 
-Removal check: tests/verify_responses_retrieve_stream.py
+Removal check: tests/integration/test_responses_proxy_retrieve_stream.py
 
 diff --git a/litellm/llms/base_llm/responses/transformation.py b/litellm/llms/base_llm/responses/transformation.py
 --- a/litellm/llms/base_llm/responses/transformation.py

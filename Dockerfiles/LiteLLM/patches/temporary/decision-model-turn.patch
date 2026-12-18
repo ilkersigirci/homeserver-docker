@@ -7,7 +7,7 @@ Opt in with decision_input: latest_turn. Keep stock per-message and response
 scans unchanged. Remove when upstream can evaluate one turn with bounded
 context and one text batch per request.
 
-Removal check: tests/verify_decision_model.py
+Removal check: tests/integration/test_decision_model_turn.py
 
 diff --git a/litellm/proxy/guardrails/guardrail_hooks/decision_model/__init__.py b/litellm/proxy/guardrails/guardrail_hooks/decision_model/__init__.py
 --- a/litellm/proxy/guardrails/guardrail_hooks/decision_model/__init__.py

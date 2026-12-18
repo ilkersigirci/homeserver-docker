@@ -13,7 +13,7 @@ the budget reservation of a request cancelled before the provider's first chunk
 at its input cost, so the failure hook cannot refund it. Cancellations after
 output stay with upstream's partial billing.
 
-Removal check: tests/verify_responses_disconnect.py
+Removal check: tests/integration/test_responses_disconnect_logging.py
 
 diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_request_processing.py
 --- a/litellm/proxy/common_request_processing.py

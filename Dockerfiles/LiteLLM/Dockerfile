@@ -99,7 +99,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # One image for every component, like upstream's: docker-entrypoint.sh runs the
 # proxy by default, or the component named by its first argument.
-FROM base AS runtime
+FROM base AS image
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx \
     && rm -rf /var/lib/apt/lists/*
@@ -133,7 +133,7 @@ COPY --from=source /app/litellm/ui/docker-entrypoint.d/40-litellm-runtime-config
 COPY --from=source /app/LICENSE /app/LICENSE.litellm
 COPY LICENSE.patches /app/LICENSE.patches
 COPY src/ /app/litellm-config/
-COPY tests/ /tmp/litellm-checks/
+COPY tests/verify_*.py /tmp/litellm-checks/
 # The non-root user (or any UID in group 0) writes only its home, the dashboard
 # copy, runtime state, and the Prisma and migration packages, as upstream's
 # image allows; chowning all of /app would copy the venv into another layer.
@@ -161,3 +161,23 @@ USER 65532:65532
 RUN nginx -t
 EXPOSE 4000/tcp 4001/tcp 3000/tcp
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
+
+FROM image AS integration-test-tools
+USER root
+RUN --mount=type=cache,target=/root/.cache/uv \
+    apt-get update \
+    && apt-get install -y --no-install-recommends patch postgresql \
+    && rm -rf /var/lib/apt/lists/* \
+    && uv pip install --python /app/.venv/bin/python3 'pytest==9.2.0'
+
+# Tests the image's proxy as its clients use it, then requires every temporary
+# patch to be needed still (README.md#integration-tests).
+FROM integration-test-tools AS integration-tests
+COPY patches/temporary/ /litellm/patches/temporary/
+COPY tests/integration/ /litellm/tests/integration/
+RUN pytest /litellm/tests/integration \
+    && python3 /litellm/tests/integration/audit.py
+
+FROM image AS runtime
+# Builds the image only when the integration tests pass; the mount adds nothing to it.
+RUN --mount=type=bind,from=integration-tests,source=/litellm/tests/integration,target=/mnt true

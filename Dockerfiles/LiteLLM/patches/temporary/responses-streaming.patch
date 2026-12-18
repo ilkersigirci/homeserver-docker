@@ -10,7 +10,7 @@ model_info.supports_native_streaming decides whether a streamed Responses call
 is faked, without requiring base_model or exact graph entries. Deployments
 that leave it unset keep the upstream provider decision.
 
-Removal check: tests/verify_streaming.py
+Removal check: tests/integration/test_responses_streaming.py
 
 diff --git a/litellm/responses/main.py b/litellm/responses/main.py
 --- a/litellm/responses/main.py

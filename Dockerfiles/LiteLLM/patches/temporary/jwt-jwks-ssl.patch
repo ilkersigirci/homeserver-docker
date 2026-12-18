@@ -8,7 +8,7 @@ with SSL_VERIFY=false.
 Build that client with get_ssl_configuration(), as the shared clients do.
 JWT auth is its only user.
 
-Removal check: JWKS TLS check in tests/verify_jwt_auth.py
+Removal check: tests/integration/test_jwt_jwks_ssl.py
 
 diff --git a/litellm/llms/custom_httpx/httpx_handler.py b/litellm/llms/custom_httpx/httpx_handler.py
 --- a/litellm/llms/custom_httpx/httpx_handler.py

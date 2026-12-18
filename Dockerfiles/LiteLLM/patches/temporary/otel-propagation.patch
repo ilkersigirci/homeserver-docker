@@ -9,7 +9,7 @@ provider only where the call logs the header dict it sends: Responses and
 streamed Chat Completions. Non-streamed Chat Completions, Embeddings, and
 Completions log a separate dict and still forward the caller's context.
 
-Removal check: tests/verify_tracing.py
+Removal check: tests/integration/test_otel_propagation.py
 
 diff --git a/litellm/integrations/otel/logger.py b/litellm/integrations/otel/logger.py
 --- a/litellm/integrations/otel/logger.py

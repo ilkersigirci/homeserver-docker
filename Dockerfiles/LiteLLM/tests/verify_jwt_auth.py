@@ -1,7 +1,7 @@
 """Build-time checks for OIDC access tokens through LiteLLM's native JWT auth.
 
-Runs the installed auth chain, and for fallbacks the Chat Completions route and router behind it;
-mocks only the auth host's JWKS fetch, database, and spend reads, and the models' answers.
+Runs the installed auth chain; mocks only the auth host's JWKS fetch, database, and spend reads.
+What a token reaches through the running proxy is tested in tests/integration.
 """
 
 import asyncio
@@ -17,7 +17,7 @@ import httpx
 import jwt
 import litellm
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import Depends, FastAPI, Request, WebSocket
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from litellm.proxy._types import LiteLLM_UserTable, ProxyException
 
@@ -79,16 +79,6 @@ _MODELS = [
         ("allowed", "other-team-id", {"team_id": "other-team"}),
     )
 ]
-# Two model groups that fail with LiteLLM's mock errors, and two that answer with their own name.
-_FALLBACK_MODELS = [
-    {"model_name": name, "litellm_params": {"model": "openai/gpt-4o", "api_key": "DUMMY", "mock_response": reply}}
-    for name, reply in (
-        ("failing", "litellm.InternalServerError"),
-        ("overflowing", "litellm.ContextWindowExceededError"),
-        ("allowed", "allowed"),
-        ("denied", "denied"),
-    )
-]
 
 
 def _token_fixture():
@@ -112,7 +102,7 @@ def _token_fixture():
     return token, public_jwk
 
 
-def _app(*, serve_chat: bool = False) -> FastAPI:
+def _app() -> FastAPI:
     from litellm.proxy import proxy_server
     from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 
@@ -122,10 +112,6 @@ def _app(*, serve_chat: bool = False) -> FastAPI:
     async def proxy_error(_request, exc):
         return JSONResponse({"error": exc.message}, status_code=int(exc.code))
 
-    if serve_chat:
-        # The real route, for what the router does with an authorized request.
-        app.add_api_route("/v1/chat/completions", proxy_server.chat_completion, methods=["POST"])
-        return app
     app.add_api_route("/v1/models", proxy_server.model_list, methods=["GET"])
     app.add_api_route("/v1/models/{model_id}", proxy_server.model_info, methods=["GET"])
     app.add_api_route("/v1/model/info", proxy_server.model_info_v1, methods=["GET"])
@@ -134,31 +120,14 @@ def _app(*, serve_chat: bool = False) -> FastAPI:
     async def auth_probe(request: Request, key=Depends(user_api_key_auth)):  # noqa: B008
         # Stop after authorization without calling a model provider.
         request.app.state.authorized = key
-        return {"user_id": key.user_id, "user_role": key.user_role, "team_id": key.team_id, "end_user_id": key.end_user_id}
+        return {
+            "user_id": key.user_id,
+            "user_role": key.user_role,
+            "team_id": key.team_id,
+            "end_user_id": key.end_user_id,
+        }
 
     return app
-
-
-async def _first_frame_allowed(authorization: str) -> bool:
-    """Authorize a Responses WebSocket that names its model in the first frame."""
-    from litellm.proxy import proxy_server
-    from litellm.proxy.auth.user_api_key_auth import user_api_key_auth_websocket
-    from litellm.proxy.response_api_endpoints.endpoints import _enforce_responses_ws_first_frame_model_auth
-
-    headers = [(b"authorization", authorization.encode())]
-    scope = {"path": "/v1/responses", "query_string": b"", "headers": headers}
-    websocket = WebSocket({**scope, "type": "websocket"}, receive=AsyncMock(), send=AsyncMock())
-    handshake = await user_api_key_auth_websocket(websocket)
-    try:
-        await _enforce_responses_ws_first_frame_model_auth(
-            request=Request({**scope, "type": "http", "method": "POST"}),
-            model="allowed",
-            user_api_key_dict=handshake,
-            llm_router=proxy_server.llm_router,
-        )
-    except litellm.BudgetExceededError:
-        return False
-    return True
 
 
 async def _verify_tokens(call, token, load_user) -> None:
@@ -256,19 +225,7 @@ async def _verify_routes(call, user) -> None:
 
 
 async def _verify_models(client, call, user, headers) -> None:
-    """The user's models govern invocation, listings, and direct model lookups."""
-
-    async def model_info_ids(model_id=None):
-        params = {"litellm_model_id": model_id} if model_id else {}
-        response = await client.get("/v1/model/info", headers=headers, params=params)
-        if model_id and response.status_code == 400:
-            # A direct-ID read outside the caller's scope answers "not found".
-            assert "not found" in response.text, response.text
-            return set()
-        assert response.status_code == 200, response.text
-        rows = response.json()["data"]
-        assert all("api_key" not in row["litellm_params"] for row in rows)
-        return {row["model_info"]["id"] for row in rows}
+    """The user's models govern invocation and listings."""
 
     # The unrestricted case runs last so the budget checks cover it.
     for user_models, visible in ((["allowed"], {"allowed"}), ([], {"allowed", "denied"})):
@@ -280,58 +237,15 @@ async def _verify_models(client, call, user, headers) -> None:
             assert response.status_code == (200 if model in visible else 403), response.text
             response = await client.get(f"/v1/models/{model}", headers=headers)
             assert response.status_code == (200 if model in visible else 404), response.text
-
-        # Removal check for patches/temporary/model-info-access.patch.
-        assert await model_info_ids() == visible
-        assert await model_info_ids("denied") == visible & {"denied"}
-        assert await model_info_ids("other-team-id") == set()
+        response = await client.get("/v1/model/info", headers=headers)
+        assert {row["model_info"]["id"] for row in response.json()["data"]} == visible, response.text
 
 
-async def _verify_fallbacks(user, headers) -> None:
-    """A client-supplied fallback serves a token only if the user's models hold it.
-
-    The real Chat Completions route runs a request whose model fails; the router
-    then drops a fallback the user could not have called.
-    """
-    from litellm.proxy import proxy_server
-    from litellm.proxy.auth.fallback_model_access import router_fallback_access_check
-
-    # The access check as the proxy gives it to the router it builds from the configuration.
-    router = litellm.Router(
-        model_list=_FALLBACK_MODELS, fallback_access_check=router_fallback_access_check, num_retries=0
-    )
-    cases = (
-        ("failing", 500, lambda target: {"fallbacks": [target]}),
-        ("overflowing", 400, lambda target: {"context_window_fallbacks": [{"overflowing": [target]}]}),
-    )
-    transport = httpx.ASGITransport(app=_app(serve_chat=True))
-    with (
-        patch.object(proxy_server, "llm_router", router),
-        patch.object(proxy_server, "llm_model_list", _FALLBACK_MODELS),
-    ):
-        async with httpx.AsyncClient(transport=transport, base_url="http://litellm.invalid") as client:
-            for user_models in (["failing", "overflowing", "allowed"], []):
-                user.models = user_models
-                for model, error_status, fallbacks in cases:
-                    for target in ("allowed", "denied"):
-                        body = {"model": model, "messages": [{"role": "user", "content": "hi"}], **fallbacks(target)}
-                        response = await client.post("/v1/chat/completions", headers=headers, json=body)
-                        if user_models and target == "denied":
-                            # The model's own error: the fallback was never tried.
-                            assert response.status_code == error_status, (body, response.text)
-                            continue
-                        assert response.status_code == 200, (body, response.text)
-                        assert response.json()["choices"][0]["message"]["content"] == target, (body, response.text)
-
-
-async def _verify_budgets(call, user, authorization) -> None:
+async def _verify_budgets(call, user) -> None:
     # Budget refusals use LiteLLM's default budget_exceeded_status_code.
-    assert await _first_frame_allowed(authorization)
     user.model_max_budget = {"allowed": {"max_budget": 0, "budget_duration": "1d"}}
     response = await call()
     assert response.status_code == 422, response.text
-    # Removal check for patches/temporary/responses-websocket-budget.patch.
-    assert not await _first_frame_allowed(authorization), "Responses WebSocket bypassed the user's model budget"
     user.model_max_budget = {}
     user.max_budget = 0
     response = await call()
@@ -346,14 +260,20 @@ async def _verify_mcp(call, app, user, authorization) -> None:
     team's policy to other routes. A token sent to a delegate_auth_to_upstream
     server is forwarded to it and still admits its user.
     """
-    import litellm.proxy.auth.auth_checks as auth_checks
     from litellm.proxy import proxy_server
     from litellm.proxy._experimental.mcp_server.auth.user_api_key_auth_mcp import (
         MCPRequestHandler,
         _admission_request,
     )
-    from litellm.proxy._experimental.mcp_server.mcp_server_manager import global_mcp_server_manager
-    from litellm.proxy._types import LiteLLM_ObjectPermissionTable, LiteLLM_TeamTable, Member
+    from litellm.proxy._experimental.mcp_server.mcp_server_manager import (
+        global_mcp_server_manager,
+    )
+    from litellm.proxy._types import (
+        LiteLLM_ObjectPermissionTable,
+        LiteLLM_TeamTable,
+        Member,
+    )
+    from litellm.proxy.auth import auth_checks
     from litellm.types.mcp import MCPAuth
     from litellm.types.mcp_server.mcp_server_manager import MCPServer
 
@@ -425,7 +345,9 @@ async def _verify() -> None:
     import litellm.proxy.auth.user_api_key_auth as auth_module
     from litellm.caching.caching import DualCache
     from litellm.proxy import proxy_server
-    from litellm.proxy.hooks.model_max_budget_limiter import _PROXY_VirtualKeyModelMaxBudgetLimiter
+    from litellm.proxy.hooks.model_max_budget_limiter import (
+        _PROXY_VirtualKeyModelMaxBudgetLimiter,
+    )
 
     token, public_jwk = _token_fixture()
     headers = {"Authorization": f"Bearer {token()}"}
@@ -476,16 +398,15 @@ async def _verify() -> None:
             await _verify_profile(call, token, load_user, user)
             await _verify_routes(call, user)
             await _verify_models(client, call, user, headers)
-            await _verify_fallbacks(user, headers)
-            await _verify_budgets(call, user, headers["Authorization"])
+            await _verify_budgets(call, user)
             user.max_budget = 10
             await _verify_mcp(call, app, user, headers["Authorization"])
 
 
 def _verify_jwks_tls() -> None:
-    """The JWKS client follows LiteLLM's SSL_VERIFY.
+    """The JWKS client of patches/temporary/jwt-jwks-ssl.patch verifies TLS unless SSL_VERIFY is false.
 
-    Removal check for patches/temporary/jwt-jwks-ssl.patch.
+    The integration tests run with SSL_VERIFY=false, so they cannot show the default.
     """
     from litellm.llms.custom_httpx.httpx_handler import HTTPHandler
 

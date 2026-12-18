@@ -21,7 +21,8 @@ Enterprise source tree.
 - [`patches/temporary/`](patches/temporary/) holds
   [temporary upstream workarounds](#temporary-upstream-workarounds).
 - [`tests/`](tests/) holds the `verify_*.py` and Admin UI
-  `verify_*.integration.test.tsx` checks for every retained customization.
+  `verify_*.integration.test.tsx` build checks of the retained customizations,
+  and the [integration tests](#integration-tests).
 
 ## Unlocked features
 
@@ -75,14 +76,48 @@ the patch changes, and its removal check.
 - [`image-generation-headers.patch`](patches/temporary/image-generation-headers.patch):
   request headers kept out of image generation bodies
 
-At each LiteLLM upgrade, test the pinned release without each workaround: run
-its removal check, and replay its scenario through a running proxy, because a
-check that calls LiteLLM internals keeps failing after upstream fixes the bug
-elsewhere on the request path. Remove a patch, its source hashes, and its entry
-above only when its removal check passes against unpatched upstream code; keep
-the check, rewritten to follow the request path if that is why it failed. The
-Dockerfile applies every patch under `patches/` and runs every `tests/verify_*`
-check, so neither needs a Dockerfile step.
+Each workaround's removal check is the [integration test](#integration-tests)
+named after it, `tests/integration/test_<patch>.py`. Every build runs that test
+with the patch, and [`audit.py`](tests/integration/audit.py) runs it again with
+only that patch taken out of the installed LiteLLM. The build fails when the
+test passes without the patch, or when a patch has no test: upstream has then
+fixed the bug, or the test does not cover it. Remove a fixed patch, its source
+hashes, and its entry above, and keep its test, which then guards against the
+bug's return. The Dockerfile applies every patch under `patches/`, so removal
+needs no Dockerfile step.
+
+## Integration tests
+
+[`tests/integration/`](tests/integration/) tests the image's proxy as its
+clients use it, with what upstream's own
+[`tests/integration`](https://github.com/BerriAI/litellm/tree/main/tests/integration)
+uses: a real proxy, a real PostgreSQL database, and a scripted upstream. Each
+build starts the installed LiteLLM as [`apps/litellm.yml`](../../apps/litellm.yml)
+does, and [`upstream.py`](tests/integration/upstream.py) stands in for
+everything outside it: model providers, the files backend, the OIDC issuer,
+and the OTLP collector.
+
+A test asserts what a client or a provider sees, never which LiteLLM function
+did the work or how a patch fixes a bug. A check of LiteLLM's internals keeps
+failing after upstream fixes the bug elsewhere on the request path, and so
+keeps a workaround that is no longer needed. Otherwise write a test as
+upstream's [`tests/AGENTS.md`](https://github.com/BerriAI/litellm/blob/main/tests/AGENTS.md)
+asks. The `verify_*.py` build checks cover the image's contents and the
+permanent customizations in-process.
+
+[`config.yaml`](tests/integration/config.yaml) repeats the settings of
+[`configs/litellm/config.yaml`](../../configs/litellm/config.yaml), which the
+build context cannot read; change both together.
+
+To run single tests while writing them, build the stage that holds their tools
+and mount the tests into it:
+
+```sh
+docker build --target integration-test-tools -t homeserver-litellm:integration-test-tools Dockerfiles/LiteLLM
+docker run --rm --user 0 --entrypoint pytest \
+  --volume "$PWD/Dockerfiles/LiteLLM/tests/integration:/litellm/tests/integration:ro" \
+  homeserver-litellm:integration-test-tools /litellm/tests/integration/test_<name>.py
+```
 
 ## File extensions
 
@@ -338,9 +373,10 @@ OpenTelemetry SDK assigns each process its own ID.
     docker build --progress=plain -t homeserver-litellm:check Dockerfiles/LiteLLM
     ```
 
-    The build rebuilds the OSS dashboard and runs all `verify_*.py` checks against
-    the installed proxy. Fix failures without skipping checks or accepting patch
-    fuzz. Verify startup with an isolated configuration if entrypoint or
+    The build rebuilds the OSS dashboard, runs all `verify_*.py` checks against
+    the installed proxy, and runs the [integration tests](#integration-tests) and their
+    audit of the workarounds. Fix failures without skipping checks or accepting
+    patch fuzz. Verify startup with an isolated configuration if entrypoint or
     migration behavior changed; do not restart the live stack for a patch rebase.
 
     While iterating, add `--build-arg MATURIN_PEP517_ARGS="--profile ci"` to

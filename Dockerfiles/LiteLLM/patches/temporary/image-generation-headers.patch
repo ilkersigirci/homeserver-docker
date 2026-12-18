@@ -13,7 +13,7 @@ for every provider, not only chatgpt/. The merged headers still reach the
 OpenAI SDK as HTTP headers. The pull request's image edit, Azure, and OpenAI
 handler changes are not carried.
 
-Removal check: tests/verify_image_generation_headers.py
+Removal check: tests/integration/test_image_generation_headers.py
 
 diff --git a/litellm/images/main.py b/litellm/images/main.py
 --- a/litellm/images/main.py

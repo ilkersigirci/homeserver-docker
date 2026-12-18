@@ -1,0 +1,95 @@
+# The proxy under test: the settings of configs/litellm/config.yaml, with
+# deployments, guardrails and a files backend that all point at upstream.py.
+model_list:
+  - model_name: allowed
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/allowed/v1, api_key: upstream-key}
+    model_info: {id: allowed-id}
+  - model_name: denied
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/denied/v1, api_key: upstream-key}
+    model_info: {id: denied-id}
+  # Another team's deployment of a model name the user may call.
+  - model_name: allowed
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/other-team/v1, api_key: upstream-key}
+    model_info: {id: other-team-id, team_id: other-team}
+  # upstream.py answers these names as its docstring describes.
+  - model_name: failing
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/failing/v1, api_key: upstream-key}
+  - model_name: overflowing
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/overflowing/v1, api_key: upstream-key}
+  - model_name: fractional
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/fractional/v1, api_key: upstream-key}
+  - model_name: slow
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/slow/v1, api_key: upstream-key}
+  - model_name: cut
+    litellm_params: {model: openai/gpt-4o, api_base: http://127.0.0.1:9000/cut/v1, api_key: upstream-key}
+  # A gateway such as LGOS, which the Admin UI adds as a LiteLLM Gateway model.
+  - model_name: gateway
+    litellm_params: {model: litellm_proxy/gpt-4o, api_base: http://127.0.0.1:9000/gateway, api_key: upstream-key}
+  - model_name: gateway-cut
+    litellm_params: {model: litellm_proxy/gpt-4o, api_base: http://127.0.0.1:9000/cut, api_key: upstream-key}
+  # Wildcards whose models are absent from LiteLLM's catalog, except gpt-4o.
+  - model_name: native/*
+    litellm_params: {model: openai/*, api_base: http://127.0.0.1:9000/native/v1, api_key: upstream-key}
+    model_info: {supports_native_streaming: true}
+  - model_name: faked/*
+    litellm_params: {model: openai/*, api_base: http://127.0.0.1:9000/faked/v1, api_key: upstream-key}
+    model_info: {supports_native_streaming: false}
+  - model_name: undeclared/*
+    litellm_params: {model: openai/*, api_base: http://127.0.0.1:9000/undeclared/v1, api_key: upstream-key}
+  - model_name: image
+    litellm_params: {model: openai/gpt-image-1, api_base: http://127.0.0.1:9000/image/v1, api_key: upstream-key}
+  - model_name: decider
+    litellm_params: {model: openai/decider, api_base: http://127.0.0.1:9000/decider/v1, api_key: upstream-key}
+
+guardrails:
+  - guardrail_name: every-message
+    litellm_params: &decision_model
+      guardrail: decision_model
+      mode: pre_call
+      decision_model: decider
+      checks:
+        - name: flag
+          instructions: Should the target be blocked?
+  - guardrail_name: latest-turn
+    litellm_params:
+      <<: *decision_model
+      decision_input: latest_turn
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  enable_jwt_auth: true
+  litellm_jwtauth:
+    user_id_jwt_field: sub
+    user_id_upsert: true
+    end_user_id_jwt_field: sub
+    custom_validate: access_token.validate_claims
+    enforce_rbac: true
+    admin_allowed_routes: []
+  role_permissions:
+    - role: internal_user
+      routes: [openai_routes, model_info_routes, mcp_inference_routes, "/v1/models/*", "/models/*"]
+  fail_closed_budget_enforcement: true
+  ui_access_mode: admin_only
+  disable_env_credential_login: true
+  # Write spend rows at once, so the tests need not wait.
+  proxy_batch_write_at: 1
+
+litellm_settings:
+  callbacks: caller_identity.stamp
+  default_internal_user_params:
+    max_budget: 0
+  store_audit_logs: true
+  forward_traceparent_to_llm_provider: true
+
+callback_settings:
+  otel:
+    attributes:
+      include_list:
+        - gen_ai.operation.name
+        - gen_ai.provider.name
+
+files_settings:
+  - custom_llm_provider: openai
+    api_base: http://127.0.0.1:9000/files-backend/v1
+    api_key: files-backend-key

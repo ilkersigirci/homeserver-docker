@@ -221,7 +221,9 @@ fallback, profile fields, route limits, model access and listings, budgets,
 and MCP grants.
 The MCP principal is internal to LiteLLM, so the check resolves grants with
 LiteLLM's own resolver on every build. Change it together with this document
-and [`config.yaml`](../../configs/litellm/config.yaml).
+and [`config.yaml`](../../configs/litellm/config.yaml). The
+[integration tests](README.md#integration-tests) send tokens of a real issuer
+through the running proxy.
 
 [`verify_files_ownership.py`](tests/verify_files_ownership.py) checks on every
 build that each file operation gives the files backend exactly the

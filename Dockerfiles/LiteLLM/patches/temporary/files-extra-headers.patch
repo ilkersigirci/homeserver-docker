@@ -6,8 +6,7 @@ No upstream report yet.
 Carry per-request extra_headers through the sync/async adapters. This patch has
 no ownership policy; custom identity injection lives in files-identity.patch.
 
-Removal check: tests/verify_files_ownership.py must pass without this patch once
-upstream forwards the headers (with the permanent ownership integration enabled).
+Removal check: tests/integration/test_files_extra_headers.py
 
 diff --git a/litellm/files/main.py b/litellm/files/main.py
 --- a/litellm/files/main.py
