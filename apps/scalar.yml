@@ -1,6 +1,6 @@
 services:
   scalar:
-    image: scalarapi/api-reference:0.6.33@sha256:0de4f5d93a517f85f785d1517530504ecd719e1615c510f6b674524edd2985b9
+    image: scalarapi/api-reference:0.6.41@sha256:a5d306ad810f6aeb76837ac30b57973f39f675216075c94cb9c0135b5fe6cc91
     container_name: scalar
     restart: $RESTART_POLICY_PROGRAMMING
     profiles:
