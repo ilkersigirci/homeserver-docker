@@ -6,7 +6,7 @@ networks:
 
 services:
   rybbit-clickhouse:
-    image: clickhouse/clickhouse-server:26.11.14@sha256:87d1e66deb68b6a080a8e3821dae3e536dfe2b5c84cb0b8015c8a95f65c790d8
+    image: clickhouse/clickhouse-server:26.11.24@sha256:ed6637bcf984284c9f19dd9ca90e4414934eac7fa7ff0549f324603bcb2d1e19
     container_name: rybbit-clickhouse
     restart: $RESTART_POLICY_MAINTENANCE
     profiles:
