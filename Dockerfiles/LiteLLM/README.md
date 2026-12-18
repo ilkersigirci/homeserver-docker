@@ -244,12 +244,9 @@ that both send forged values, and checks what the provider receives.
 An OpenAI-compatible API can describe its models in fields of its own on
 `GET /v1/models`. LiteLLM builds that list itself and drops them.
 [`upstream_model_metadata.py`](src/upstream_model_metadata.py), which the image
-runs through LiteLLM's `LITELLM_WORKER_STARTUP_HOOKS`, adds them back for the
-public prefixes the environment names, and does nothing without the variable:
-
-```sh
-UPSTREAM_MODEL_METADATA_PREFIXES=team-a,team-b/staging
-```
+runs through LiteLLM's `LITELLM_WORKER_STARTUP_HOOKS`, adds them back for any
+deployment whose `model_info` sets `upstream_model_metadata: true`, and does
+nothing for other deployments:
 
 ```python
 for model in client.models.list():
@@ -258,7 +255,9 @@ for model in client.models.list():
 
 LiteLLM's own fields win, and callers still see only the models they may use.
 Each proxy process reads an API's list at most once in 30 seconds, for all its
-callers and models. While the API does not answer, its last list stands.
+callers and models, following LiteLLM's TLS settings (`SSL_VERIFY`,
+`SSL_CERT_FILE`). While the API does not answer, its last list stands and a
+warning is logged.
 
 One wildcard deployment covers every model of an API, now and later. Add it in
 the Admin UI under **Model Management → Add Model**:
@@ -270,7 +269,7 @@ the Admin UI under **Model Management → Add Model**:
 | Public Model Name | `team-a/*` |
 | API Base | The API's `/v1` URL as LiteLLM reaches it |
 | API Key | The API's key, or `DUMMY` for an API without one |
-| Advanced Settings → Model Info | `{"supports_native_streaming": true}` |
+| Advanced Settings → Model Info | `{"supports_native_streaming": true, "upstream_model_metadata": true}` |
 
 - `litellm_proxy` is LiteLLM's name for the provider type, the only one whose API
   it asks for a model list; `openai/*` lists OpenAI's public models instead. The
@@ -282,10 +281,12 @@ the Admin UI under **Model Management → Add Model**:
   [the calling user](#caller-identity).
 - One wildcard covers one API address. Entries with the same Public Model Name are
   replicas: LiteLLM balances requests between them, and the metadata comes from
-  the first that lists the model. Give APIs with different models different prefixes.
+  the first opted-in deployment that lists the model. Give APIs with different
+  models different prefixes.
 - A more specific name wins, so `team-a/staging/*` or `team-a/report` can point
-  elsewhere. Delete per-model entries that the wildcard replaces. Access to
-  `team-a/*` alone does not list the models of such a separate entry.
+  elsewhere; set `upstream_model_metadata: true` on each separate entry that
+  should keep upstream fields. Delete per-model entries that a wildcard replaces.
+  Access to `team-a/*` alone does not list the models of such a separate entry.
 - A new model is callable at once, and listed when LiteLLM's model list cache
   expires, after about 17 minutes, or on a restart. An API that does not answer at
   that moment holds the list up for 15 seconds, and its models leave the list
