@@ -48,6 +48,7 @@ services:
       ENABLE_SIGNUP: false
       ENABLE_LOGIN_FORM: false
       ENABLE_OAUTH_SIGNUP: true
+      OAUTH_AUTO_REDIRECT: true # Use /auth?form=true to bypass the redirect.
       DEFAULT_USER_ROLE: pending
       OAUTH_CLIENT_ID: $OPENWEBUI_CLIENT_ID
       OAUTH_CLIENT_SECRET: $OPENWEBUI_CLIENT_SECRET
