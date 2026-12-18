@@ -6,11 +6,17 @@ env_vars_mapping:
     item: "Homeserver.titan"
   DOMAINNAME:
     item: "Homeserver.titan"
+  IMMICH_CLIENT_ID:
+    item: "pocketid.ilker"
+  IMMICH_CLIENT_SECRET:
+    item: "pocketid.ilker"
   IMMICH_DATA_PATH:
     item: "Homeserver.titan"
   IMMICH_DB_PASSWORD:
     item: "Homeserver.gpu"
   IMMICH_DB_USERNAME:
     item: "Homeserver.gpu"
+  IMMICH_SERVER_IP:
+    item: "Homeserver.titan"
   IMMICH_THUMBS_PATH:
     item: "Homeserver.titan"

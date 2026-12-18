@@ -1,6 +1,6 @@
 services:
   immich-redis:
-    cap_add:
+    cap_add: &database-caps
       - CHOWN
       - DAC_OVERRIDE
       - FOWNER
@@ -8,17 +8,20 @@ services:
       - SETUID
 
   immich-postgres:
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETGID
-      - SETUID
+    cap_add: *database-caps
 
   immich-server:
     ports:
       - "2283:2283"
+    environment:
+      IMMICH_CONFIG_PASSWORD_LOGIN_ENABLED: true
+      IMMICH_CONFIG_OAUTH_AUTO_LAUNCH: false
+      IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://immich-machine-learning:3003
+      IMMICH_CONFIG_FFMPEG_ACCEL: qsv
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
     volumes: !override
+      - $REPO_PATH/appdata/immich-cache:/cache
       - type: bind
         source: $IMMICH_THUMBS_PATH
         target: /data/thumbs

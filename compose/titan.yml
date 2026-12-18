@@ -49,7 +49,9 @@ include:
   # - ../apps/vscodium.yml
   # - ../apps/webtop.yml
   #### MEDIA ####
-  - ../apps/immich-worker.yml
+  - path:
+      - ../apps/immich-worker.yml
+      - ./fragments/immich-worker/titan.yml
   - path:
       - ../apps/immich-machine-learning.yml
       - ./fragments/immich-machine-learning/nvidia.yml

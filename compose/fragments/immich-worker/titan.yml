@@ -1,0 +1,15 @@
+services:
+  immich-worker:
+    env_file:
+      - $REPO_PATH/compose/fragments/immich/nas-titan.env
+    environment:
+      DB_HOSTNAME: $IMMICH_SERVER_IP
+      REDIS_HOSTNAME: $IMMICH_SERVER_IP
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

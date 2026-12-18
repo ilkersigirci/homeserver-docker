@@ -1,5 +1,4 @@
 # NOTE: https://docs.immich.app/install/environment-variables/#machine-learning
-# NOTE: Change URL in Immich settings -> admin/system-settings?isOpen=machine-learning
 
 services:
   immich-machine-learning:

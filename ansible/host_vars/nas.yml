@@ -20,6 +20,10 @@ env_vars_mapping:
     item: "drive.nas"
   IMMICH_API_KEY:
     item: "photos.nas.ilker"
+  IMMICH_CLIENT_ID:
+    item: "pocketid.ilker"
+  IMMICH_CLIENT_SECRET:
+    item: "pocketid.ilker"
   IMMICH_DATA_PATH:
     item: "Homeserver.nas"
   IMMICH_DB_PASSWORD:

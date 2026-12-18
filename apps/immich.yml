@@ -38,7 +38,7 @@ services:
       start_period: 10s
 
   immich-postgres:
-    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:58056067d55672613dde95d52abdac0beb83e626e8dd94cf53f818e2b64f288f
     container_name: immich-postgres
     restart: $RESTART_POLICY_MEDIA
     profiles:
@@ -67,7 +67,7 @@ services:
       POSTGRES_USER: $IMMICH_DB_USERNAME
       POSTGRES_DB: immich
       POSTGRES_INITDB_ARGS: "--data-checksums"
-      DB_STORAGE_TYPE: "SSD" # Change to "HDD" if your database isn't stored on SSDs
+      DB_STORAGE_TYPE: "SSD"
     healthcheck:
       test:
         [
@@ -126,12 +126,23 @@ services:
   ##############################################
   # https://github.com/Salvoxia/immich-folder-album-creator
   immich-folder-album-creator:
-    image: salvoxia/immich-folder-album-creator:2.0.3@sha256:0bcb08e37a5de9bf2a2d7c1b1b6898351cd4a244306983e1d8126777dc34e789
+    image: salvoxia/immich-folder-album-creator:2.1.0@sha256:94516f1ad47d1b66b0bf2b996742fa12d13d5c03b67b4aa7abacb9ff195d7c0b
     container_name: immich-folder-album-creator
     restart: $RESTART_POLICY_MEDIA
     depends_on:
       immich-server:
         condition: service_healthy
+    # The bundled immichpy still expects search fields removed in v4.
+    pre_start:
+      - entrypoint: ["pip", "download", "--no-index", "--no-deps", "--no-cache-dir", "--dest", "/client"]
+        command:
+          - https://files.pythonhosted.org/packages/2e/03/90e58e24bee3c11e27664477ab67fd4c2d2a2a88d6a5311204f38c7cfbf8/immichpy-11.0.0-py3-none-any.whl#sha256=99917dc60c3dfa2f53744e30fd1ec1dc0fa3840cf3c57b17ee23e02019dc8020
+        environment:
+          API_KEY: ""
+        volumes:
+          - $REPO_PATH/appdata/immich-folder-album-creator:/client
+    volumes:
+      - $REPO_PATH/appdata/immich-folder-album-creator:/client:ro
     profiles:
       - media
       - immich
@@ -152,16 +163,15 @@ services:
         soft: 4096
         hard: 8192
     environment:
+      PYTHONPATH: /client/immichpy-11.0.0-py3-none-any.whl
       API_URL: http://immich-server:2283/api
       API_KEY: $IMMICH_API_KEY
       ROOT_PATH: /mnt/media/Photos/Pictures
-      # NOTE: Admin library settings: watching disabled for SMB; scan at "30 * * * *".
       CRON_EXPRESSION: "0 * * * *"
-      TZ: Europe/Istanbul
+      TZ: $TZ
       ALBUM_LEVELS: 1
       LOG_LEVEL: INFO
-      SYNC_MODE: "2" # Remove offline assets and delete empty albums after each run
-      # RUN_IMMEDIATELY: "true" # Startup dry run; also set UNATTENDED=true to apply changes
+      SYNC_MODE: "1" # Delete empty albums only. Immich handles offline assets.
     healthcheck:
       test:
         [

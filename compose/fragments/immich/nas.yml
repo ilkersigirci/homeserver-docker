@@ -1,10 +1,12 @@
 services:
   immich-server:
+    env_file:
+      - $REPO_PATH/compose/fragments/immich/nas-titan.env
     environment:
       IMMICH_WORKERS_INCLUDE: api
   immich-postgres:
     environment:
-      PGDATA: /var/lib/postgresql/data/pgdata
+      PGDATA: /var/lib/postgresql/data/19
     ports:
       - "${LOCAL_STATIC_IP}:5432:5432"
   immich-redis:

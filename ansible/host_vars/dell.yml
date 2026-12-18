@@ -18,6 +18,10 @@ env_vars_mapping:
     item: "Homeserver.dell"
   IMMICH_API_KEY:
     item: "Homeserver.dell"
+  IMMICH_CLIENT_ID:
+    item: "pocketid.ilker"
+  IMMICH_CLIENT_SECRET:
+    item: "pocketid.ilker"
   IMMICH_DATA_PATH:
     item: "Homeserver.dell"
   IMMICH_DB_PASSWORD:

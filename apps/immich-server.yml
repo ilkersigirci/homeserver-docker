@@ -1,6 +1,6 @@
 services:
   immich-server:
-    image: ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+    image: ghcr.io/immich-app/immich-server:v4.0.0@sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0
     restart: $RESTART_POLICY_MEDIA
     profiles:
       - media
@@ -19,6 +19,7 @@ services:
         soft: 8192
         hard: 16384
     volumes:
+      - $REPO_PATH/appdata/immich-cache:/cache
       - type: bind
         source: $IMMICH_THUMBS_PATH
         target: /data/thumbs
@@ -40,10 +41,11 @@ services:
         read_only: true
         bind:
           create_host_path: false
+    env_file:
+      - $REPO_PATH/compose/fragments/immich/system.env
     environment:
       TZ: $TZ
       IMMICH_ENV: production
-      IMMICH_LOG_LEVEL: ${IMMICH_LOG_LEVEL:-warn}
       IMMICH_LOG_FORMAT: console
       IMMICH_MEDIA_LOCATION: /data
       NO_COLOR: false
