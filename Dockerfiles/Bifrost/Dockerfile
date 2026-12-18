@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.26@sha256:ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32
 # renovate: datasource=github-tags depName=maximhq/bifrost
-ARG IMAGE_VERSION=v2.9.0
+ARG IMAGE_VERSION=v2.9.2
 ARG UPSTREAM_COMMIT=0b3f2a6bef7a6fe52f31fd7a7bde524d96a9492e
 
 FROM alpine:3.23.7@sha256:ff7f0c727dd796aa36787bfcd9a64bf35a6ce72a73451b3359fde849b6703d63 AS source
