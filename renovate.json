@@ -325,10 +325,15 @@
       "groupName": "Arcane"
     },
     {
-      "description": "Use GitHub releases for Bambubuddy Docker image changelogs",
+      "description": "Track three and four part Bambuddy releases with their slicer sidecar",
       "matchManagers": ["docker-compose"],
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/maziggy/bambuddy"],
+      "matchPackageNames": [
+        "ghcr.io/maziggy/bambuddy",
+        "ghcr.io/maziggy/orca-slicer-api"
+      ],
+      "groupName": "Bambuddy",
+      "versioning": "regex:^(?<compatibility>bambuddy-)?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?$",
       "sourceUrl": "https://github.com/maziggy/bambuddy"
     },
     {

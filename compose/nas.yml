@@ -63,3 +63,5 @@ include:
   - ../apps/quartz.yml
   - ../apps/readeck.yml
   - ../apps/silverbullet.yml
+  #### OTHERS ####
+  - ../apps/bambuddy.yml

@@ -3,7 +3,7 @@
 services:
   # NOTE: It uses sqlite by default but supports PostgreSQL database also
   bambuddy:
-    image: ghcr.io/maziggy/bambuddy:1.2.5.7@sha256:807f67511fa8c2b644b09de50a5d41794372214d00bd04fda59f576d9958d280
+    image: ghcr.io/maziggy/bambuddy:1.4.0@sha256:8dfabc059864b353b277927d2cea31f10722b465d849857468e0ffa0f7f018e2
     container_name: bambuddy
     restart: $RESTART_POLICY_OTHERS
     profiles:
@@ -23,8 +23,9 @@ services:
     #  - "50000-50100:50000-50100"    # Virtual printer FTP passive data
     user: $PUID:$PGID
     read_only: true
+    # Multipart uploads spill to /tmp before Bambuddy saves them to the library.
     tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=64m,uid=$PUID,gid=$PGID,mode=1777
+      - /tmp:rw,noexec,nosuid,nodev,size=1g,uid=$PUID,gid=$PGID,mode=1777
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -49,14 +50,7 @@ services:
       DEBUG: false
       PORT: 8000
       # USE_SYSTEM_TRUST_STORE: true # NOTE: Needs root user
-      ## Slicer API
-      # https://github.com/maziggy/bambuddy/blob/main/slicer-api/README.md
-      # Slicer API sidecar (optional — Settings → "Use Slicer API" toggles this on).
-      # Default points at the OrcaSlicer sidecar on the docker host; change if you
-      # run the sidecar on a different host/port. The matching docker-compose.yml
-      # for the sidecars lives in the orca-slicer-api fork
-      # (https://github.com/maziggy/orca-slicer-api).
-      #- SLICER_API_URL=http://localhost:3003
+      SLICER_API_URL: https://orca-slicer-api.titan.$BASE_DOMAINNAME
       ## Home Assistant Integration
       # HA_URL: http://homeassistant:8123
       # HA_TOKEN: $HA_TOKEN
@@ -83,9 +77,9 @@ services:
       homepage.icon: "bambuddy.png"
       homepage.href: "https://bambuddy.$DOMAINNAME"
       homepage.target: "_blank"
-      homepage.description: "No cloud command center for Bambu Lab Printers"
+      homepage.description: "Manage Bambu Lab printers and slice models with OrcaSlicer"
       ####### GLANCE #######
       glance.name: "bambuddy"
       glance.icon: "sh:bambuddy"
       glance.url: "https://bambuddy.$DOMAINNAME"
-      glance.description: "No cloud command center for Bambu Lab Printers"
+      glance.description: "Manage Bambu Lab printers and slice models with OrcaSlicer"

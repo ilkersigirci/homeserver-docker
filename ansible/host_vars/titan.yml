@@ -2,6 +2,8 @@
 env_vars_mapping:
   ARCANE_AGENT_TOKEN:
     item: "Homeserver.titan"
+  BAMBUDDY_SERVER_IP:
+    item: "Homeserver.titan"
   DIR_PHOTOS:
     item: "Homeserver.titan"
   DOMAINNAME:

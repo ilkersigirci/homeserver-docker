@@ -39,7 +39,7 @@ include:
       - ./fragments/otel-collector-agent/immich.yml
       - ./fragments/otel-collector-agent/immich-worker.yml
   #### DESKTOP APPS ####
-  # - ../apps/bambustudio.yml
+  - ../apps/orcaslicer.yml
   # - ../apps/krita.yml
   # - ../apps/firefox.yml
   # - ../apps/gimp.yml
@@ -58,4 +58,4 @@ include:
   #### MONITORING ####
   - ../apps/gatus-container-health.yml
   #### OTHERS ####
-  - ../apps/bambuddy.yml
+  - ../apps/orca-slicer-api.yml

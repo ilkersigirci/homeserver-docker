@@ -1,0 +1,48 @@
+services:
+  orca-slicer-api:
+    image: ghcr.io/maziggy/orca-slicer-api:bambuddy-1.4.0@sha256:c83a55265c39140075f79c196f5f7f6ec6ff22509b9201a66a7397cb4db0e82f
+    container_name: orca-slicer-api
+    restart: $RESTART_POLICY_OTHERS
+    profiles:
+      - others
+    networks:
+      - app_internal
+    expose:
+      - 3000
+    init: true
+    user: $PUID:$PGID
+    read_only: true
+    # OrcaSlicer writes a log in its working directory during 3MF export.
+    working_dir: /tmp
+    command: ["node", "/app/dist/index.js"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1g,uid=$PUID,gid=$PGID,mode=0700
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    cpus: "4.0"
+    mem_limit: 5G
+    volumes:
+      - $REPO_PATH/data/orca-slicer-api:/app/data
+    environment:
+      HOME: /tmp
+      XDG_RUNTIME_DIR: /tmp
+      TZ: $TZ
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "http://127.0.0.1:3000/health"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "app_internal"
+      ## HTTP Routers
+      # The CLI wrapper has no authentication. Only accept calls from the bambuddy server.
+      traefik.http.routers.orca-slicer-api-rtr.entrypoints: "websecure"
+      traefik.http.routers.orca-slicer-api-rtr.rule: "Host(`orca-slicer-api.$DOMAINNAME`) && ClientIP(`$BAMBUDDY_SERVER_IP`)"
+      ## HTTP Services
+      traefik.http.routers.orca-slicer-api-rtr.service: "orca-slicer-api-svc"
+      traefik.http.services.orca-slicer-api-svc.loadbalancer.server.port: "3000"

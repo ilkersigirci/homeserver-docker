@@ -20,6 +20,7 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Frigate on Dell: [docs/frigate/](docs/frigate/README.md)
 - Quartz publishing: [docs/quartz/](docs/quartz/README.md)
 - Immich: [docs/immich/](docs/immich/README.md)
+- Bambuddy and OrcaSlicer: [docs/bambuddy/](docs/bambuddy/README.md)
 - VersityGW access and IAM provisioning: [docs/versitygw/](docs/versitygw/README.md)
 - New service fragments: [docs/skills/create-docker-service/SKILL.md](docs/skills/create-docker-service/SKILL.md)
 - Custom images: [docs/skills/create-custom-image/SKILL.md](docs/skills/create-custom-image/SKILL.md)
