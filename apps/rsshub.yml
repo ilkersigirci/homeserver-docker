@@ -81,7 +81,7 @@ services:
       glance.parent: "rsshub"
 
   rsshub:
-    image: ghcr.io/diygod/rsshub:2026-12-09@sha256:e437cb59c4975a6c5197ee6bd6bfee300ae2ca9d73ace43e2e250bed8e709e36
+    image: ghcr.io/diygod/rsshub:2026-12-19@sha256:460ae7b8ec66aa06c90ab29fd4840b22efc92690cc7571dc68d30d01ca9c88b4
     container_name: rsshub
     restart: $RESTART_POLICY_OTHERS
     depends_on:
