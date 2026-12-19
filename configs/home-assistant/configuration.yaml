@@ -15,13 +15,13 @@ script:
     alias: Update Marketplace projects
     variables:
       versions:
-        update.advanced_camera_card_update: v8.2.0
+        update.advanced_camera_card_update: v8.3.0
         update.bambuddy: v2.2.0
         update.dreame_vacuum_map_card_update: v1.6.2
-        update.dreame_vacuum_update: v2.0.3
+        update.dreame_vacuum_update: v2.0.5
         update.firemote_card_update: v4.1.9
-        update.frigate: v5.15.7
-        update.openid_connect_update: v1.3.0
+        update.frigate: v5.16.0
+        update.openid_connect_update: v1.4.0
         update.xiaomi_miot_auto_update: v1.1.6
         update.xiaomi_vacuum_map_card_update: v2.4.1
     sequence:
