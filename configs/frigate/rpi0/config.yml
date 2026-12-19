@@ -12,8 +12,11 @@ proxy:
 mqtt:
   host: mosquitto
 
-# Live view, PTZ and two-way talk only. Object detection, recording, snapshots and
-# audio detection are off by default.
+# Keep background processing light on the Pi. Live view uses the camera's frame rate.
+ffmpeg:
+  input_args: preset-rtsp-restream
+detect:
+  fps: 1
 motion:
   enabled: false
 birdseye:
@@ -21,13 +24,20 @@ birdseye:
 
 go2rtc:
   streams:
-    # The main RTSP stream carries the talkback channel; keep it free of # options.
+    # Reolink talkback needs an unmodified main RTSP stream.
     e1pro:
       - rtsp://{FRIGATE_REOLINK_USER}:{FRIGATE_REOLINK_PASSWORD}@192.168.2.120:554/Preview_01_main
       - ffmpeg:e1pro#audio=opus
     e1pro_sub:
       - rtsp://{FRIGATE_REOLINK_USER}:{FRIGATE_REOLINK_PASSWORD}@192.168.2.120:554/Preview_01_sub#backchannel=0
+    # The C222 needs its native LAN protocol for talkback.
+    c222:
+      - tapo://admin:{FRIGATE_TAPO_CLOUD_PASSWORD_SHA256}@192.168.2.121
+      - ffmpeg:c222#audio=opus
+    c222_sub:
+      - rtsp://{FRIGATE_TAPO_USER}:{FRIGATE_TAPO_PASSWORD}@192.168.2.121:554/stream2#backchannel=0
   webrtc:
+    ice_servers: [] # LAN and Tailscale clients can reach the Pi without public STUN.
     candidates:
       - 192.168.2.12:8555
       - 100.64.0.12:8555
@@ -43,11 +53,23 @@ cameras:
     ffmpeg:
       inputs:
         - path: rtsp://127.0.0.1:8554/e1pro_sub
-          input_args: preset-rtsp-restream
           roles: [detect]
-    detect:
-      fps: 1
     live:
       streams:
         Main: e1pro
         Sub: e1pro_sub
+  c222:
+    friendly_name: Tapo C222
+    onvif:
+      host: 192.168.2.121
+      port: 2020
+      user: "{FRIGATE_TAPO_USER}"
+      password: "{FRIGATE_TAPO_PASSWORD}"
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/c222_sub
+          roles: [detect]
+    live:
+      streams:
+        Main: c222
+        Sub: c222_sub

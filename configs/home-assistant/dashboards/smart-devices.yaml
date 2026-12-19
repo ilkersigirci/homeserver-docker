@@ -59,12 +59,14 @@ views:
       - type: grid
         cards:
           - type: custom:advanced-camera-card
+            cameras_global:
+              live_provider: go2rtc
+              capabilities:
+                # The card's two-second probe can time out before talkback is ready.
+                force: [2-way-audio]
             cameras:
               - camera_entity: camera.e1pro
-                live_provider: go2rtc # Required for two-way audio.
-                capabilities:
-                  # Skip talkback detection; the camera probe exceeds the card's 2 s timeout.
-                  force: [2-way-audio]
+              - camera_entity: camera.c222
             live:
               # Close the stream when the dashboard is hidden so the Pi stops relaying it.
               lazy_unload: [unselected, hidden]

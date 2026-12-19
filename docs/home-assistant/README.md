@@ -1,6 +1,6 @@
 # Home Assistant on rpi0
 
-See also [Frigate camera](reolink-camera.md) and [Computer power](computer-power.md).
+See also [Frigate cameras](frigate-cameras.md) and [Computer power](computer-power.md).
 
 ## Dashboards
 

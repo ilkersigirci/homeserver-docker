@@ -71,6 +71,11 @@ env_vars_mapping:
     item: "syncthing.home"
   QUARTZ_REBUILD_WEBHOOK_SECRET:
     item: "Homeserver.rpi0"
+  TAPO_CAM_PASSWORD:
+    item: "tplink-tapo"
+    field: "password"
+  TAPO_CAM_USERNAME:
+    item: "tplink-tapo"
   TMDB_API_READ_ACCESS_TOKEN:
     item: "tmdb.themoviedb"
   TRAKT_CLIENT_ID:
