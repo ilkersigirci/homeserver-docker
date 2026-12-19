@@ -23,6 +23,25 @@ automation:
       - action: script.reload
       - action: script.update_marketplace_projects
 
+  # - id: c222_person_alert
+  #   alias: C222 person alert
+  #   triggers:
+  #     - trigger: state
+  #       entity_id: binary_sensor.tp_link_tapo_c222_person_detection
+  #       from: "off"
+  #       to: "on"
+  #   actions:
+  #     - action: notify.mobile_app_sm_g998b
+  #       data:
+  #         title: Tapo C222
+  #         message: Person detected.
+  #         data:
+  #           tag: c222-person
+  #           clickAction: /dashboard-smart-devices/camera?advanced-camera-card-action.camera_select=camera.c222
+  #     - delay: "00:01:00" # Suppress repeat detections during the cooldown.
+  #   mode: single
+  #   max_exceeded: silent
+
 script:
   update_marketplace_projects:
     alias: Update Marketplace projects

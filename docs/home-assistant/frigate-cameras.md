@@ -32,6 +32,15 @@ and **Advanced Camera Card** from **Settings → Marketplace**, then add the
 Keep the Frigate configuration directory and file group-writable. Stop
 Frigate before backing up the directory because it also holds the database.
 
+## C222 person sensor
+
+Enable **Person Detection** in Tapo. In Home Assistant, add
+[ONVIF](https://www.home-assistant.io/integrations/onvif/) using the camera
+account and the [configured host and port](../../configs/frigate/rpi0/config.yml).
+Walk past the camera once to create the person sensor. Home Assistant receives
+events directly from the camera. Frigate supplies the live view. See
+[Notifications](notifications.md) to enable phone alerts.
+
 ## Troubleshooting
 
 - **Missing camera** — Reload the Frigate integration, check the entity IDs
