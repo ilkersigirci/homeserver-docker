@@ -36,9 +36,14 @@ HA and copy the whole `configs/home-assistant/` directory with `sudo`, because H
 writes root-owned files.
 
 A new installation needs the host's `.env` and the
-[SSH files](computer-power.md#ssh-files). During onboarding, the Bambu device IDs
-and Glance's `HASS_API_KEY` can stay empty in the local `.env`. Install the
+[SSH files](computer-power.md#ssh-files). During onboarding, the printer device ID
+and Glance's access token can stay empty in the local `.env`. Install the
 Marketplace projects and **OpenID Connect**, set up each integration under
 **Settings → Devices & services**, pair the devices, and assign the entity IDs
-the YAML uses. Then save the new printer and AMS device IDs and a long-lived
-access token for Glance in the vault before the next Ansible environment sync.
+the YAML uses. Save a long-lived access token for Glance in the vault.
+
+Add [BamBuddy](https://github.com/Spegeli/hacs_bambuddy) as a custom integration
+repository in Marketplace. Connect it to the NAS with a printer-scoped API key
+with **Read Status**, **Control Printer** and **Manage Maintenance**. Save the
+printer device ID from its Home Assistant device page in the vault before the
+next Ansible environment sync. The card finds the AMS through the printer.

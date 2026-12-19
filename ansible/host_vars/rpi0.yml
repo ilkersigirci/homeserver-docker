@@ -31,8 +31,6 @@ env_vars_mapping:
     item: "Homeserver.rpi0"
   HASS_API_KEY:
     item: "homeassistant.home"
-  HA_BAMBU_AMS_DEVICE_ID:
-    item: "homeassistant.home"
   HA_BAMBU_PRINTER_DEVICE_ID:
     item: "homeassistant.home"
   HEADSCALE_API_KEY:

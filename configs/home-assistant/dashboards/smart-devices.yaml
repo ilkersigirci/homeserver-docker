@@ -82,48 +82,39 @@ views:
         cards:
           - type: heading
             heading: Print status
-          - type: custom:ha-bambulab-print_status-card
+          - type: custom:bambuddy-printer-card
             printer: !env_var HA_BAMBU_PRINTER_DEVICE_ID
-          - type: custom:ha-bambulab-ams-card
-            ams: !env_var HA_BAMBU_AMS_DEVICE_ID
-            style: graphic
-            show_info_bar: true
-            show_type: true
-            spool_anim_reflection: true
-            custom_humidity: sensor.printer_ams_humidity
-            custom_temperature: sensor.printer_ams_temperature
+            camera: "off"
+            header_chips: [network, hms, firmware, maintenance, door, drying]
       - type: grid
         cards:
           - type: heading
-            heading: Printer controls
-          - type: entities
-            show_header_toggle: false
-            entities:
-              - entity: button.printer_pause
-                name: Pause print
-              - entity: button.printer_resume
-                name: Resume print
-              - entity: button.printer_stop
-                name: Stop print
-              - entity: select.printer_speed
-                name: Printing speed
-              - entity: light.printer_chamber
-                name: Chamber light
-              - entity: button.printer_refresh
-                name: Refresh printer data
-          - type: button
-            name: Unload filament
-            icon: mdi:eject
-            tap_action:
-              action: perform-action
-              perform_action: bambu_lab.unload_filament
-              data:
-                device_id: !env_var HA_BAMBU_AMS_DEVICE_ID
+            heading: Live camera
           - type: picture-entity
             entity: camera.printer
             camera_view: live
             show_name: false
             show_state: false
+          - type: tile
+            entity: sensor.printer_smart_plug_current_consumption
+            name: Printer power
+          - type: tile
+            entity: binary_sensor.printer_usb_drive
+            name: USB drive
+          - type: heading
+            heading: Bambuddy archive
+          - type: tile
+            entity: sensor.bambuddy_total_prints
+            name: Total prints
+          - type: tile
+            entity: sensor.bambuddy_total_filament_used
+            name: Filament used
+          - type: tile
+            entity: sensor.bambuddy_successful_prints
+            name: Successful prints
+          - type: tile
+            entity: sensor.bambuddy_failed_prints
+            name: Failed prints
 
   - title: Air purifier
     path: air-purifier

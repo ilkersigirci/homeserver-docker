@@ -16,7 +16,7 @@ script:
     variables:
       versions:
         update.advanced_camera_card_update: v8.2.0
-        update.bambu_lab_update: v2.4.1
+        update.bambuddy: v2.2.0
         update.dreame_vacuum_map_card_update: v1.6.2
         update.dreame_vacuum_update: v2.0.3
         update.firemote_card_update: v4.1.9
