@@ -1,30 +1,31 @@
-# Frigate on Dell
+# Frigate
 
-The [Dell overlay](../../compose/fragments/frigate/dell.yml) selects the
-[camera configuration](../../configs/frigate/dell/config.yml). Before applying
-shorter [retention](https://docs.frigate.video/configuration/record/), export
-anything important from History. Cleanup also evaluates existing recordings.
-Changing the policy back cannot restore expired video.
+The host's [Compose overlay](../../compose/fragments/frigate/) selects the
+[camera configuration](../../configs/frigate/). For live view and talkback,
+see [Frigate cameras in Home Assistant](../home-assistant/frigate-cameras.md).
 
-## Camera time after a power cut
+Before shortening [retention](https://docs.frigate.video/configuration/record/),
+export anything important from History. Cleanup also evaluates existing
+recordings. Changing the policy back cannot restore expired video.
 
-The Dell starts from its battery-backed clock. Frigate shares that clock and
-the cameras check it over the local network. This works automatically without
-internet. While offline, the whole system can drift together.
+## Camera time
 
-When replacing a Tiandy camera, open **Configuration → System → System → Time**
-in the [camera interface](https://en.tiandy.com/ueditor/php/upload/file/20230905/1693880396360107.pdf).
-Choose the UTC+03 entry that includes Istanbul and leave daylight saving off.
-Use the Proxmox host's static LAN address for NTP so startup does not depend
-on DNS. Keep the camera address in the host's allow list in
-`/etc/chrony/conf.d/tiandy-cameras.conf`. Set **Time Interval** to one minute
-so the camera can retry shortly after the Dell finishes booting.
+Frigate uses the host clock for History. The timestamp in the video comes
+from the camera. When adding a camera or changing its address, update the
+[Chrony allow list in Ansible](https://github.com/ilkersigirci/ansible-automations/blob/main/docs/ANSIBLE_CHEATSHEET.md#camera-time).
 
-If the time in a camera picture disagrees with Frigate's History timeline,
-check `chronyc -n clients` on Proxmox for recent requests from that camera.
-If all clocks agree but show the wrong time, reconnect the Dell to the
-internet and check for a source marked `^*` in `chronyc sources`. If the Dell
-loses the date while unplugged, check its clock battery.
+During setup or after a factory reset, set the camera's NTP server to the
+local time server's static LAN address so it can sync without DNS.
+
+- **Reolink E1 Pro and Tapo C222** — Set the server and select NTP time mode
+  through ONVIF. After reconnecting, the C222 can take several minutes to sync.
+- **Tiandy** — Open **Configuration → System → System → Time** in the
+  [camera interface](https://en.tiandy.com/ueditor/php/upload/file/20230905/1693880396360107.pdf).
+  Choose the UTC+03 entry for Istanbul, disable daylight saving and set
+  **Time Interval** to one minute so the camera retries soon after a power cut.
+
+For power cuts or timestamps that disagree with History, see
+[camera clock troubleshooting](https://github.com/ilkersigirci/ansible-automations/blob/main/docs/ANSIBLE_CHEATSHEET.md#camera-clock-troubleshooting).
 
 ## Check coverage
 

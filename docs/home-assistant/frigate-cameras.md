@@ -1,4 +1,4 @@
-# Frigate cameras on rpi0
+# Frigate cameras in Home Assistant
 
 In Home Assistant, open **Devices → Camera** and select the camera's main
 stream. Choose **Start 2-way audio call** in the card menu and unmute the
@@ -18,8 +18,9 @@ in DHCP. Use URL-safe credentials for both camera accounts.
   Set **Video & Display → Frame Rate** to 25 fps. After setup, you can block
   the camera's internet access at the router while allowing LAN access.
 
-Save camera credentials in the [vault](../../ansible/host_vars/rpi0.yml) and
-[deploy to rpi0](../RUNNING.md#deploy-from-coding) after each change.
+Set up [camera time](../frigate/README.md#camera-time) for each camera.
+Save credentials in the [vault](../../ansible/host_vars/rpi0.yml) and
+[redeploy](../RUNNING.md#deploy-from-coding) whenever they change.
 
 ## Home Assistant setup
 
@@ -54,8 +55,8 @@ events directly from the camera. Frigate supplies the live view. See
 - **Reolink stream drops** — Try [HTTP-FLV](https://docs.frigate.video/configuration/camera_specific/)
   for video and keep RTSP for talkback.
 
-To test a restream on the Pi, substitute the local RTSP URL from the
-Frigate config. For the main stream, use its live view stream name.
+To test a restream on the Home Assistant host, use the local RTSP URL from
+the Frigate config. For the main stream, use its live view stream name.
 
 ```bash
 docker exec home-assistant ffprobe -v error -rtsp_transport tcp \
