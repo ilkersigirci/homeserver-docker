@@ -68,7 +68,10 @@ views:
               - camera_entity: camera.e1pro
               - camera_entity: camera.c222
             live:
-              # Close the stream when the dashboard is hidden so the Pi stops relaying it.
+              display:
+                mode: grid
+                grid_columns: 1
+              # Stop relaying streams when the dashboard is hidden.
               lazy_unload: [unselected, hidden]
             menu:
               buttons:
