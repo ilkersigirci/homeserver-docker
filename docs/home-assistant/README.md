@@ -19,12 +19,13 @@ its device name followed by the entity name, so most cards need no `name:`. Set
 
 ## Marketplace projects
 
-Install custom integrations and cards from **Settings → Marketplace**. For a
-specific release, use **⋮ → Install another version** on the project page. To
-roll out upgrades, change the versions pinned in the **Update Marketplace
-projects** script in
-[`configuration.yaml`](../../configs/home-assistant/configuration.yaml), reload
-**Scripts** under **Settings → Tools → YAML**, then run the script.
+Install each project once in **Settings → Marketplace**. Add its update entity,
+release tag and GitHub repository alongside the other projects in
+[`configuration.yaml`](../../configs/home-assistant/configuration.yaml).
+After merging a Renovate PR, pull `main` on rpi0. To apply the pins immediately,
+run **Apply Marketplace versions** under **Settings → Automations & scenes**.
+Restart Home Assistant if Marketplace requests it. If you upgrade through the UI,
+update the pin in Git too.
 
 HA installs the projects' Python requirements inside the container. They are
 reinstalled after every image update, so that first start needs internet access.

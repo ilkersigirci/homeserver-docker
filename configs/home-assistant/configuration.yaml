@@ -10,20 +10,33 @@ recorder:
       - sensor.*_smart_plug_voltage
       - sensor.*_smart_plug_current
 
+automation:
+  - id: apply_marketplace_versions
+    alias: Apply Marketplace versions
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "0"
+    actions:
+      # Pick up pins pulled into the mounted checkout while HA is running.
+      - action: script.reload
+      - action: script.update_marketplace_projects
+
 script:
   update_marketplace_projects:
     alias: Update Marketplace projects
     variables:
       versions:
-        update.advanced_camera_card_update: v8.3.0
-        update.bambuddy: v2.2.0
-        update.dreame_vacuum_map_card_update: v1.6.2
-        update.dreame_vacuum_update: v2.0.5
-        update.firemote_card_update: v4.1.9
-        update.frigate: v5.16.0
-        update.openid_connect_update: v1.4.0
-        update.xiaomi_miot_auto_update: v1.1.6
-        update.xiaomi_vacuum_map_card_update: v2.4.1
+        update.advanced_camera_card_update: v8.3.0 # renovate: depName=dermotduffy/advanced-camera-card
+        update.bambuddy: v2.2.0 # renovate: depName=Spegeli/hacs_bambuddy
+        update.dreame_vacuum_map_card_update: v1.6.2 # renovate: depName=noambergauz/dreame-vacuum-map-card
+        update.dreame_vacuum_update: v2.0.5 # renovate: depName=Tasshack/dreame-vacuum
+        update.firemote_card_update: v4.1.9 # renovate: depName=PRProd/HA-Firemote
+        update.frigate: v5.16.0 # renovate: depName=blakeblackshear/frigate-hass-integration
+        update.openid_connect_update: v1.4.0 # renovate: depName=christiaangoossens/hass-oidc-auth
+        update.xiaomi_miot_auto_update: v1.1.6 # renovate: depName=al-one/hass-xiaomi-miot
+        update.xiaomi_vacuum_map_card_update: v2.4.1 # renovate: depName=PiotrMachowski/lovelace-xiaomi-vacuum-map-card
     sequence:
       - repeat:
           for_each: "{{ versions | list }}"

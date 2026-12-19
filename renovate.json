@@ -12,6 +12,7 @@
   "includePaths": [
     "apps/**",
     "compose/fragments/**",
+    "configs/home-assistant/configuration.yaml",
     "Dockerfiles/**",
     ".github/workflows/**"
   ],
@@ -23,6 +24,15 @@
     "managerFilePatterns": ["/^(?:apps|compose\\/fragments)\\/.*\\.ya?ml$/"]
   },
   "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["configs/home-assistant/configuration.yaml"],
+      "matchStrings": [
+        "update\\.\\w+:\\s+(?<currentValue>\\S+)\\s+# renovate: depName=(?<depName>\\S+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    },
     {
       "customType": "regex",
       "managerFilePatterns": ["/^Dockerfiles/Bifrost/Dockerfile$/"],
@@ -405,6 +415,12 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/juanfont/headscale"],
       "sourceUrl": "https://github.com/juanfont/headscale"
+    },
+    {
+      "description": "Group Home Assistant Marketplace updates",
+      "matchFileNames": ["configs/home-assistant/configuration.yaml"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Home Assistant Marketplace"
     },
     {
       "description": "Group Immich server, CUDA and OpenVINO version updates",
