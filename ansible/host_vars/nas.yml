@@ -2,6 +2,10 @@
 env_vars_mapping:
   ARCANE_AGENT_TOKEN:
     item: "Homeserver.nas"
+  BAMBUDDY_CLIENT_ID:
+    item: "pocketid.ilker"
+  BAMBUDDY_CLIENT_SECRET:
+    item: "pocketid.ilker"
   BICHON_ENCRYPT_PASSWORD:
     item: "Homeserver.nas"
   DIR_MEDIA:
