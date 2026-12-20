@@ -25,6 +25,8 @@ env_vars_mapping:
     item: "Homeserver.rpi0"
   DOMAINNAME:
     item: "Homeserver.rpi0"
+  GEMINI_API_KEY:
+    item: "google.ilker4fun"
   GITHUB_DASHBOARD_TOKEN:
     item: "github.sigirciilker"
   GLANCE_SECRET_TOKEN:

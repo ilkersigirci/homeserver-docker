@@ -48,7 +48,39 @@
       }
     }
   ],
+  "governance": {
+    "pricing_overrides": [
+      {
+        "id": "fb94d098-2dbb-4873-890a-0ac627e0c4ff",
+        "name": "Gemini Transcribe 1 generateContent",
+        "scope_kind": "provider",
+        "provider_id": "gemini",
+        "match_type": "exact",
+        "pattern": "gemini-transcribe-1",
+        "request_types": ["responses"],
+        "pricing_patch": "{\"input_cost_per_token\":0.00000125,\"output_cost_per_token\":0.0000075,\"input_cost_per_audio_token\":0.00000125}"
+      }
+    ]
+  },
   "providers": {
+    "gemini": {
+      "keys": [
+        {
+          "name": "dictation",
+          "value": "env.GEMINI_API_KEY",
+          "models": ["gemini-transcribe-1"],
+          "weight": 1
+        }
+      ],
+      "passthrough": {
+        "allowed_routes": [
+          {
+            "methods": ["POST"],
+            "path": "/v1beta/models/gemini-transcribe-1:generateContent"
+          }
+        ]
+      }
+    },
     "lgos": {
       "keys": [],
       "network_config": {
