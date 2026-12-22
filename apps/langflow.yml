@@ -89,7 +89,7 @@ services:
   # NOTE: The custom image includes the OpenAI and OpenAI Compatible bundles.
   # The optional package mount is for additional bundles (not these pinned dependencies).
   langflow-backend:
-    image: ghcr.io/ilkersigirci/homeserver-langflow-backend:1.14.0@sha256:16198b5c37f627ee679fa260a5c2bfb79710b61b6f110749da109c481059b6f3
+    image: ghcr.io/ilkersigirci/homeserver-langflow-backend:1.14.0@sha256:8d0c29e320d9fe918d9acd62205584cfd7496302d14533c00a796cc5abfc2eb7
     # container_name: langflow-backend # NOTE: Omit container_name so Compose can run multiple backend replicas.
     restart: $RESTART_POLICY_PROGRAMMING
     deploy:
