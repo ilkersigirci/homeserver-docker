@@ -128,11 +128,10 @@ carry no files. A file has one ID, uploaded with the credential of the user
 Open WebUI first needs it for, to extract its text or to send it, and Open
 WebUI sends that ID for every user who can read the file. Under
 [Files API ownership](../LiteLLM/ARCHITECTURE.md#files-api-ownership), with a
-`system_oauth` connection that upload belongs to that first user. A model
-server holding the model token reads it for anyone. A backend that reads as
-the user it answers, through `on_behalf_of` as a Langflow flow does, gets 404
-for a file another user uploaded, such as one in a shared chat. Open WebUI
-never checks an ID again, so the Files API must keep its files.
+`system_oauth` connection the first user owns that upload. A backend
+that calls LiteLLM with `on_behalf_of` gets the current user's file access.
+Sharing a chat grants no file access by itself, so retrieving a file may
+return 404. Open WebUI reuses the stored ID without checking it again.
 
 ### Extracting text
 

@@ -136,20 +136,24 @@ in place, keeping its settings.
 ## Provisioning and model access
 
 The first OIDC request (`user_id_upsert`) or Admin UI SSO login creates the
-`sub`-keyed Internal User from `default_internal_user_params`
-(`max_budget: 0`, empty model list). OIDC requests update the user's email
+`sub`-keyed Internal User from the deployment's `default_internal_user_params`:
+a role and a budget. OIDC requests update the user's email
 and alias from the token's `email` and `name` claims as an SSO login does
 ([`jwt-user-profile.patch`](patches/permanent/jwt-user-profile.patch)): the
 email follows the provider and an empty alias is filled; `sub` alone still
-selects the user. An empty `models` list allows all models. Assign models (or
-a model access group) in the Admin UI to limit which models the user can see
-and invoke, and per-model budgets to cap spend on individual models. New users
-can list models immediately;
-their zero budget blocks paid model calls until an administrator assigns a
-budget. Zero-cost models are exempt from monetary budget checks.
-`fail_closed_budget_enforcement` rejects requests whose current spend cannot
-be verified. Monetary budgets need nonzero model pricing; TPM/RPM are
-independent.
+selects the user.
+
+Which models a user may use comes from the user's teams when the deployment
+sets `personal_key_model_access_from_teams`: the user's token and own keys get
+what any of the teams allows, `/v1/models` lists the same, and a user in no
+team gets nothing. Without that setting, the user's own `models` list decides,
+and an empty one allows all models. Do not set `fallback_to_db_teams` with it:
+`/v1/models` then lists nothing for a token.
+
+A budget of 0 blocks every call, also to a model without a price, so give new
+users a budget above it. `fail_closed_budget_enforcement` rejects requests
+whose current spend cannot be verified. Spend is counted only for models with
+a price; TPM/RPM are independent.
 
 ## Client contracts
 
@@ -169,41 +173,22 @@ independent.
 
 ## Files API ownership
 
-LiteLLM tells Files API who is calling, from the authenticated key only
-([file ownership](README.md#file-ownership)). Files API decides what the
-caller may do.
+LiteLLM supplies [authenticated file ownership headers](README.md#file-ownership).
+Files API enforces access. Its README documents ownership and AuthZEN decisions.
+A LiteLLM `proxy_admin` has no implicit file grant.
 
-| Caller | Identified by | Access |
-| --- | --- | --- |
-| User | the key's `user_id` | Own files. The key's team does not matter. |
-| Service account | the key's `team_id` and `metadata.service_account_id` | Own files. |
-| Administrator | a service account listed in `FILES_ADMINS` with its team | Every file. Its uploads stay its own. |
-| Administrator, for a user | an administrator sending `on_behalf_of=<user id>` | That user's files, as that user. |
-| Model server | `FILES_MODEL_TOKEN`, sent directly to Files API | Read any file by ID. No listing, upload, or delete. |
+A model backend working for a user calls LiteLLM's Files routes with its own
+administrator key. It takes the user ID from
+[caller identity](README.md#caller-identity) and sends it in the
+`on_behalf_of` query parameter, which the proxy
+[forwards](README.md#file-extensions). Open WebUI's cross-owner re-indexing
+also needs an administrator key.
 
-- LiteLLM sends nothing else, so nothing else selects the owner: not a key
-  alias, a key hash, an email, the request's `user` field, or end-user tracking.
-- A key with neither a `user_id` nor a service-account id is rejected. So is
-  key metadata over 16 KiB.
-- A LiteLLM `proxy_admin` gets no extra access. Leave `FILES_ADMINS` empty to
-  have no administrator.
-- Regenerating a key keeps its owner.
-- Open WebUI's cross-owner re-indexing must use the administrator's key.
-- A model backend that works with its user's files is an administrator. It
-  calls LiteLLM's Files routes with its own key and names the user LiteLLM
-  told it of ([caller identity](README.md#caller-identity)) in the
-  `on_behalf_of` query parameter, which reaches Files API like any other
-  [file extension](README.md#file-extensions). `on_behalf_of` from any other
-  caller is refused.
-- The model server can read any file, so the application must check that a
-  caller may use a file ID before passing it on.
-- `FILES_GATEWAY_TOKEN` lets its holder claim any owner. Never give it to
-  users, restrict who can reach Files API, and protect the connection.
-- LiteLLM's `/key/generate` and `/key/update` accept any
-  `metadata.service_account_id` on a team key. Anyone who can create or edit
-  keys in a team can therefore act as any of that team's service accounts,
-  including the administrator. Keep ordinary users out of the administrator's
-  team.
+Keep the gateway token private. Its holder can claim any owner. Keep
+administrator service accounts in a dedicated team where only trusted
+operators can create or edit keys. LiteLLM's `/key/generate` and `/key/update`
+accept arbitrary `metadata.service_account_id` on a team key. Anyone who
+can issue or edit a userless key there can act as the team's administrator.
 
 ## Provider notes
 

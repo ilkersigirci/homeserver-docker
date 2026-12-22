@@ -160,9 +160,8 @@ class OpenaiFilesAPI(Component):
             if parsed.query or parsed.fragment or parsed.username or parsed.password:
                 raise ValueError("Files API Base URL cannot contain credentials, a query, or a fragment.")
             api_key = secret_value_to_str(self.api_key) if self.api_key else ""
-            # files-api shows each file to its owner only. A key listed in its FILES_ADMINS reads
-            # the request's file IDs as the end user the gateway names. Without that user it would
-            # read any file by ID, so it refuses; Playground uploads are the key's own files.
+            # An administrator key without on_behalf_of could read any file by ID.
+            # Require the gateway's user for external IDs. Playground uploads belong to the key.
             user = self.ctx.get("responses_safety_identifier")
             if (file_ids or image_ids) and not user:
                 raise ValueError(

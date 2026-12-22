@@ -138,6 +138,49 @@ async def check(client: AsyncOpenAI) -> None:
     assert not sent[-1].url.query, sent[-1].url
 
 
+async def check_delegation(proxy: httpx.AsyncClient) -> None:
+    """Every file route must preserve a single delegation or reject it before reaching the backend."""
+    item = f"/files/{FILE['id']}"
+    for method, path in (
+        ("POST", "/files"),
+        ("GET", "/files"),
+        ("GET", item),
+        ("GET", f"{item}/content"),
+        ("DELETE", item),
+    ):
+        url = f"http://proxy.check/v1{path}"
+        upload = (
+            {"files": {"file": ("document.txt", UPLOAD)}, "data": {"purpose": "user_data"}}
+            if method == "POST"
+            else {}
+        )
+        before = len(sent)
+        response = await proxy.request(method, f"{url}?on_behalf_of=alice", **upload)
+        assert response.status_code == 200, (method, path, response.text)
+        assert len(sent) == before + 1, (method, path)
+        assert sent[-1].url.params.get_list("on_behalf_of") == ["alice"], sent[-1].url
+
+        before = len(sent)
+        for invalid in (
+            "on_behalf_of=",
+            "on_behalf_of=%20",
+            "on_behalf_of=alice&on_behalf_of=bob",
+            "on_behalf_of[]=alice",
+        ):
+            response = await proxy.request(method, f"{url}?{invalid}", **upload)
+            assert response.status_code == 400, (method, path, invalid, response.text)
+            assert len(sent) == before, (method, path, invalid)
+
+        if method == "POST":
+            response = await proxy.post(
+                url,
+                files=upload["files"],
+                data={"purpose": "user_data", "on_behalf_of": "alice"},
+            )
+            assert response.status_code == 400, response.text
+            assert len(sent) == before
+
+
 async def main() -> None:
     app = FastAPI()
     app.include_router(files_endpoints.router)
@@ -176,6 +219,7 @@ async def main() -> None:
                 openai_files_instance, "get_openai_client", provider_client
             ):
                 await check(client)
+                await check_delegation(proxy_http)
     finally:
         files_endpoints.files_config = None
 

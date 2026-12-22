@@ -144,15 +144,18 @@ string instead. The proxy keeps its own fields (`file`, `purpose`,
 a team's enforced file expiry still applies. List's `limit`, `after`, and
 `order` reach the backend too.
 
+When delegating, send one nonempty `on_behalf_of` query parameter. Empty,
+repeated, bracketed or form values return 400. The SDK can otherwise drop or
+merge values, which could leave a request running with administrator rights.
+
 ### File ownership
 
 [`files-identity.patch`](patches/permanent/files-identity.patch) tells the
 files_settings backend who is calling, so
 [Files API](ARCHITECTURE.md#files-api-ownership) can scope each file to its
-owner. On every file operation it adds three of LiteLLM's
-`x-litellm-user_api_key_*` headers to the backend request: `user_id`,
-`team_id`, and `auth_metadata` (the key's metadata as JSON, without callback
-credentials). They are named and encoded as
+owner. On every file operation it sends the available `user_id`, `team_id`
+and `auth_metadata` fields as `x-litellm-user_api_key_*` headers. The key's
+metadata is JSON with callback credentials removed. Fields are encoded as
 `add_user_information_to_llm_headers` does on model calls. The key's other
 details, such as aliases, email, and spend, are not sent.
 
@@ -177,42 +180,36 @@ Settings:
 - Leave `general_settings.user_header_mappings` unset. It lets a request header
   replace the key's user id.
 
-Setup:
-
-- [`configs/litellm/config.yaml`](../../configs/litellm/config.yaml) sets
-  `files_settings`.
-- [`apps/litellm.yml`](../../apps/litellm.yml) and
-  [`apps/litellm-stack.yml`](../../apps/litellm-stack.yml) require
-  `FILES_API_BASE_URL` (including `/v1`) and `FILES_GATEWAY_TOKEN`, which must
-  equal Files API's own `FILES_GATEWAY_TOKEN`.
-- On `.212` the running container mounts
-  `core-services/configs/litellm/config.yaml`, not this template. Give it the
-  same `files_settings` entry when rolling out.
+For this repository's template, enable the commented `files_settings` entry
+in [`configs/litellm/config.yaml`](../../configs/litellm/config.yaml) and its
+environment settings in [`apps/litellm.yml`](../../apps/litellm.yml).
+[`apps/litellm-stack.yml`](../../apps/litellm-stack.yml) already requires them.
+The platform deployment uses its own `core-services/configs/litellm/config.yaml`.
+The backend URL includes `/v1`, and the gateway token must match Files API's.
 
 The patch needs two [temporary workarounds](#temporary-upstream-workarounds):
 `files-settings-routing.patch` and `files-extra-headers.patch`.
 [`verify_files_ownership.py`](tests/verify_files_ownership.py) runs every file
 operation as a user key, a service-account key, and a key with neither, while
 the caller sends forged headers. The user and service-account keys have
-non-ASCII aliases, and the backend must receive exactly the three headers.
+non-ASCII aliases. The backend must receive only the fields present on the key.
 
 ## Caller identity
 
-LiteLLM passes a client's `safety_identifier` and `user` fields to the
-provider as sent, so a backend cannot believe them.
-[`caller_identity.py`](src/caller_identity.py) makes them true for the
-deployments that ask, with no source patch: it is a LiteLLM
-[callback](https://docs.litellm.ai/docs/proxy/call_hooks). Enable it in the
-configuration:
+By default LiteLLM forwards the client's `user` and `safety_identifier`.
+Before routing to any backend that acts for a user, enable the
+[caller identity callback](src/caller_identity.py) on every gateway instance.
 
 ```yaml
 litellm_settings:
   callbacks: caller_identity.stamp
 ```
 
-A deployment whose `model_info` sets `caller_identity: true` then receives the
-authenticated caller's user id as `safety_identifier`, OpenAI's end-user field,
-on Responses and Chat Completions requests:
+The callback removes both client fields from Responses and Chat Completions
+for **every deployment**, including providers that use them for tracking.
+Only deployments with `caller_identity: true` receive a `safety_identifier`.
+It comes from the authenticated key's or token's `user_id`, the same identity
+used for [file ownership](#file-ownership).
 
 ```yaml
 - model_name: agent
@@ -224,16 +221,10 @@ on Responses and Chat Completions requests:
     caller_identity: true
 ```
 
-- The id is the key's or the access token's `user_id`, the one
-  [file ownership](#file-ownership) sends the files backend. A client's own
-  `safety_identifier` and `user` are dropped, and nothing in the request body
-  or headers can set the id.
-- A caller without a user id, such as a service account, is sent with neither
-  field: the backend sees no user.
-- The backend may believe the field only because this proxy alone holds its
-  `api_key`. Such a backend can act for the user it is told of, for example as
-  a [Files API administrator](ARCHITECTURE.md#files-api-ownership).
-- Other deployments are unchanged.
+A caller without a user ID sends neither field. Keep the backend API key
+private to the gateway and require a verified user before acting as a
+[Files API administrator](ARCHITECTURE.md#files-api-ownership) for that user.
+The deployment flag alone has no effect without the callback.
 
 [`verify_caller_identity.py`](tests/verify_caller_identity.py) calls the real
 Responses and Chat Completions routes as a user key and a service-account key

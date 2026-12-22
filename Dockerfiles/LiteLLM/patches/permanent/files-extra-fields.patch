@@ -9,9 +9,10 @@ not OpenAI's, so this is not an upstream bug.
 On upload, content, retrieve, delete, and list, pass every form field and query
 parameter except the proxy's own upload, routing, and logging fields to the
 OpenAI SDK as extra_body and extra_query. They never become LiteLLM call
-kwargs, and `expires_after` keeps the team's enforced expiry. List pagination
-(limit, after, order) reaches the backend as well. Keep extra fields on file
-objects.
+kwargs, and `expires_after` keeps the team's enforced expiry. Reject ambiguous or
+empty delegation before the SDK can turn it into an undelegated call.
+List pagination (limit, after, order) reaches the backend as well.
+Keep extra fields on file objects.
 
 Checks: tests/verify_files_extra_fields.py
 
@@ -124,11 +125,11 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
  )
  from fastapi.exceptions import RequestValidationError
  from pydantic import TypeAdapter
-+from starlette.datastructures import ImmutableMultiDict
++from starlette.datastructures import ImmutableMultiDict, QueryParams
  from typing_extensions import ReadOnly
 
  import litellm
-@@ -221,6 +222,39 @@ class UploadedFileInfo(TypedDict):
+@@ -221,6 +222,45 @@ class UploadedFileInfo(TypedDict):
  files_config = None
 
 
@@ -155,12 +156,18 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
 +
 +    The SDK encodes objects as key[sub] and arrays as key[]. Keys pass through as sent, but
 +    key[] becomes key with a list, so the provider SDK sends key[] again, not key[][].
-+    A repeated plain key keeps its last value, as FastAPI reads it.
++    A repeated plain key keeps its last value, except for the delegation parameter.
 +    """
 +    backend_fields: Final[dict[str, Any]] = {}
 +    for key in fields:
 +        values = [value for value in fields.getlist(key) if isinstance(value, str)]
-+        if values and key.split("[", 1)[0] not in _FILE_PROXY_FIELDS:
++        name = key.split("[", 1)[0]
++        # The SDK drops empty values. Losing delegation would restore full administrator rights.
++        if name == "on_behalf_of" and (
++            not isinstance(fields, QueryParams) or key != name or len(values) != 1 or not values[0].strip()
++        ):
++            raise HTTPException(status_code=400, detail="Expected one nonempty on_behalf_of query parameter.")
++        if values and name not in _FILE_PROXY_FIELDS:
 +            backend_fields[key.removesuffix("[]")] = values if key.endswith("[]") else values[-1]
 +    return backend_fields
 +
@@ -168,7 +175,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
  def set_files_config(config: object):
      global files_config
      if config is None:
-@@ -821,6 +855,8 @@ async def create_file(
+@@ -821,6 +861,8 @@ async def create_file(
          # Parse expires_after if provided
          expires_after: FileExpiresAfter | None = None
          form_data_raw: Final = await request.form()
@@ -177,7 +184,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
          form_data_dict: Final[Mapping[str, object]] = dict(form_data_raw)
          extracted_litellm_metadata: Final[Mapping[str, object] | None] = extract_nested_form_metadata(
              form_data=form_data_dict, prefix="litellm_metadata["
-@@ -1123,7 +1159,7 @@ async def get_file_content(
+@@ -1123,7 +1165,7 @@ async def get_file_content(
          version,
      )
 
@@ -186,7 +193,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
      try:
          await validate_managed_id_requirement(
              resource_id=file_id,
-@@ -1431,7 +1467,7 @@ async def get_file(
+@@ -1431,7 +1473,7 @@ async def get_file(
          version,
      )
 
@@ -195,7 +202,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
      try:
          await validate_managed_id_requirement(
              resource_id=file_id,
-@@ -1633,7 +1669,7 @@ async def delete_file(
+@@ -1633,7 +1675,7 @@ async def delete_file(
          version,
      )
 
@@ -204,7 +211,7 @@ diff --git a/litellm/proxy/openai_files_endpoints/files_endpoints.py b/litellm/p
      try:
          await validate_managed_id_requirement(
              resource_id=file_id,
-@@ -2052,7 +2088,7 @@ async def list_files(
+@@ -2052,7 +2094,7 @@ async def list_files(
          version,
      )
 

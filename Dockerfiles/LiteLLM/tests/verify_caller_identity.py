@@ -1,4 +1,4 @@
-"""Verify a caller_identity deployment learns the user from the authenticated key alone.
+"""Only an opted-in deployment learns the authenticated user. No deployment receives a forged user.
 
 A caller's OpenAI SDK calls the real Responses and Chat Completions routes, which
 call a local provider through the installed router and the image's
@@ -115,14 +115,13 @@ async def _check(auth: UserAPIKeyAuth, expected: str | None, provider: Provider)
         "plain chat/completions",
     ], provider.bodies
     for call, body in provider.bodies:
-        if call.startswith("identified"):
-            # Exactly the authenticated user, or no end user at all.
+        assert "user" not in body, (call, body)
+        assert "victim" not in json.dumps(body), (call, body)
+        if call.startswith("identified") and expected:
             assert body.get("safety_identifier") == expected, (call, body)
-            assert "user" not in body, (call, body)
-            assert "victim" not in json.dumps(body), (call, body)
         else:
-            # Any other deployment gets what the client sent, as upstream sends it.
-            assert body.get("safety_identifier") == "victim", (call, body)
+            assert "safety_identifier" not in body, (call, body)
+            assert "real-user" not in json.dumps(body), (call, body)
 
 
 async def main() -> None:

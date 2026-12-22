@@ -1,0 +1,44 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Build SpiceDB Playground Image
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - Dockerfiles/SpiceDBPlayground/**
+  pull_request:
+    paths:
+      - Dockerfiles/SpiceDBPlayground/**
+      - .github/workflows/custom-images-build.yml
+      - .github/workflows/custom-images-spicedb-playground.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/custom-images-build.yml
+    with:
+      name: SpiceDB Playground
+      context: Dockerfiles/SpiceDBPlayground
+      repository: homeserver-spicedb-playground
+      publish: false
+
+  publish:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/custom-images-build.yml
+    with:
+      name: SpiceDB Playground
+      context: Dockerfiles/SpiceDBPlayground
+      repository: homeserver-spicedb-playground
+      publish: true

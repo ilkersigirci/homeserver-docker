@@ -228,30 +228,25 @@ flowchart LR
 1. Connect Chat Input's **Chat Message** to OpenaiFilesAPI's **Chat Input**.
 2. Connect OpenaiFilesAPI's **Message** to the model's **Input**, replacing
     the direct Chat Input connection. Keep the model connected to Chat Output.
-3. Set **Files API Base URL**, including `/v1`, and the **Files API Key**
-    bearer token. Use a Langflow secret global variable for the key.
+3. Set **Files API Base URL** to LiteLLM's endpoint including `/v1`. Store a
+    LiteLLM service-account key with
+    [Files API administrator access](../LiteLLM/ARCHITECTURE.md#files-api-ownership)
+    in a Langflow secret global variable for **Files API Key**.
 
-The Files API shows each file only to its owner. To read files that callers
-uploaded through LiteLLM, use a LiteLLM service-account key that the Files API
-lists as an [administrator](../LiteLLM/ARCHITECTURE.md#files-api-ownership),
-and enable [caller identity](../LiteLLM/README.md#caller-identity) on the
-flow's LiteLLM deployment, which must use the flow owner's Langflow API key.
-The component sends the end user that key names as `on_behalf_of` on every
-Files API request, so the administrator key reads only that user's files.
-Requests with file IDs but no such end user fail, since an administrator key
-would otherwise read any file by ID; LiteLLM names no end user for
-service-account callers. Playground document uploads need none: the key reads
-back only what it uploaded. Keep the Langflow API keys of such a flow's owner
-to LiteLLM: [Bifrost](#expose-a-langflow-flow-through-bifrost) passes on
-whatever end user a caller names.
+Enable [caller identity](../LiteLLM/README.md#caller-identity) on the flow's
+LiteLLM deployment. Give the flow owner's Langflow API key only to LiteLLM.
+The component sends the authenticated user as `on_behalf_of`, so Files API
+applies that user's access to each request. External file IDs require a
+user. Without one, an administrator key could read any file by ID. Playground
+uploads use the key's own files.
 
 The component resolves external file IDs and uploads Playground documents
 (`pdf`, `docx`, `doc`, `pptx`, `ppt`, `xlsx`, `xls`) to the same Files API with
 `purpose=user_data`. It uses Langflow's storage readers for local and S3
 attachments, preserving their access checks. Upload IDs are cached through
-Langflow's configured cache, scoped to endpoint, credential, storage path,
-and content hash. Cache expiration or a missing remote file causes a new
-upload; shared-cache configuration determines reuse across workers.
+Langflow's configured cache, scoped to endpoint, credential, user,
+storage path and content hash. Cache expiration or a missing remote file
+causes a new upload. Workers can reuse uploads through a shared cache.
 
 The OpenAI SDK waits for processing before fetching each distinct file's
 content. **Processing Timeout** bounds extraction waiting; **Request Timeout**

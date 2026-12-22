@@ -234,6 +234,52 @@
       "sourceUrl": "https://git.proxmox.com/?p=proxmox-backup.git;a=summary"
     },
     {
+      "description": "Ignore non-final images in the SpiceDB Dockerfile",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["Dockerfiles/SpiceDB/Dockerfile"],
+      "matchDepTypes": ["stage", "syntax"],
+      "enabled": false
+    },
+    {
+      "description": "Track SpiceDB releases only",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "ghcr.io/ilkersigirci/homeserver-spicedb",
+        "authzed/spicedb"
+      ],
+      "sourceUrl": "https://github.com/authzed/spicedb",
+      "changelogUrl": "https://github.com/authzed/spicedb/releases",
+      "digest": {
+        "enabled": false
+      },
+      "prBodyNotes": [
+        "Use Dockerfiles/SpiceDB/README.md#updating. The build holds the image's removal check: read the release notes for an AuthZEN API."
+      ]
+    },
+    {
+      "description": "Ignore non-final images in the SpiceDB Playground Dockerfile",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["Dockerfiles/SpiceDBPlayground/Dockerfile"],
+      "matchDepTypes": ["stage", "syntax"],
+      "enabled": false
+    },
+    {
+      "description": "Track SpiceDB Playground releases only",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "ghcr.io/ilkersigirci/homeserver-spicedb-playground",
+        "ghcr.io/authzed/spicedb-playground"
+      ],
+      "sourceUrl": "https://github.com/authzed/playground",
+      "changelogUrl": "https://github.com/authzed/playground/releases",
+      "digest": {
+        "enabled": false
+      },
+      "prBodyNotes": [
+        "Use Dockerfiles/SpiceDBPlayground/README.md#updating. The build stops when a patch is no longer needed."
+      ]
+    },
+    {
       "description": "Disable standalone lock-file maintenance for package-derived custom images",
       "matchManagers": ["npm", "pep621"],
       "matchFileNames": [
