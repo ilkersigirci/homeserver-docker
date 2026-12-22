@@ -42,8 +42,8 @@ dns:
     - hostname.bind
   bogus_nxdomain: []
   bootstrap_dns:
-    - 9.9.9.10
-    - 149.112.112.10
+    - tcp://9.9.9.10:53
+    - tcp://149.112.112.10:53
   disallowed_clients: []
   fallback_dns: []
   ipset: []
