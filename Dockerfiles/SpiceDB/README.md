@@ -28,7 +28,10 @@ about any subject. Keep SpiceDB's write key separate.
   Omitting `page.limit` selects the server's maximum. An explicit zero
   requests no results and ends the search. The first page and each evaluation
   read the latest committed state. Subsequent pages use the revision in the
-  cursor.
+  cursor. An unknown subject or resource type returns an empty first page.
+  Each page lists a resource once. When combining pages, deduplicate by
+  type and ID because [SpiceDB can return the same resource through several
+  paths](https://github.com/authzed/spicedb/issues/3190).
 - IDs outside SpiceDB's object alphabet grant nothing. Only the typed IDs
   and action reach SpiceDB. Request properties and context do not supply
   evidence for caveats, and conditional results are excluded.
@@ -36,17 +39,37 @@ about any subject. Keep SpiceDB's write key separate.
   return HTTP 501. The API publishes no discovery metadata. The health
   endpoint checks the HTTP process only.
 
-This internal HTTP deployment does not meet the HTTPS binding in
-[§10](https://openid.net/specs/authorization-api-1_0.html#section-10).
-A deployment claiming conformance needs TLS for the caller connection.
-[§9.1.1](https://openid.net/specs/authorization-api-1_0.html#section-9.1.1)
-also requires an HTTPS identifier when publishing metadata.
+The adapter serves HTTP. For the [AuthZEN HTTPS binding](https://openid.net/specs/authorization-api-1_0.html#section-10),
+terminate TLS at a private reverse proxy such as Traefik and give callers
+the HTTPS URL.
 
 ## Configuration
 
 The image runs either program, each in a container of its own: SpiceDB with
 the official entrypoint, and the API with the entrypoint `authzen-spicedb`,
 whose settings the head of [`src/main.go`](src/main.go) documents.
+
+## Conformance tests
+
+Run the [OpenID Foundation suite](https://openid.net/certification/authzen_testing/)
+after changing the HTTP API. The [test stack](conformance.yaml) runs the
+Evaluation and Resource Search plans over HTTPS against a disposable
+[Core fixture](src/testdata/authzen-core.yaml). It publishes no ports and
+needs no deployment credentials.
+
+From the repository root, run
+
+```sh
+docker compose -f Dockerfiles/SpiceDB/conformance.yaml up --build --exit-code-from tests --attach tests &&
+  docker compose -f Dockerfiles/SpiceDB/conformance.yaml down
+```
+
+The runner retries while the suite starts. If the run fails, inspect the
+test stack's logs and run the cleanup command above.
+
+When updating the suite, keep its runner, server and nginx on the same
+release and check the
+[certification fixture](https://openid.github.io/authzen/authorization-api-1_0-certification-scenario.html#section-4).
 
 ## Removal
 

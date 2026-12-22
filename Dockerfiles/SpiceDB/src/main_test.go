@@ -29,41 +29,6 @@ const (
 	asker = "test-asker"
 )
 
-const schema = `
-caveat on_weekdays(weekday bool) {
-	weekday
-}
-
-definition user {}
-
-definition team {
-	relation member: user
-}
-
-definition document {
-	relation viewer: user | user with on_weekdays | team#member
-	permission view = viewer
-}
-`
-
-// Ada views five documents, Bob one through his team, and Cy one only on
-// weekdays, which no question here says it is.
-var relationships = []*v1.Relationship{
-	related("document:draft1", "viewer", "user:ada"),
-	related("document:draft2", "viewer", "user:ada"),
-	related("document:draft3", "viewer", "user:ada"),
-	related("document:draft4", "viewer", "user:ada"),
-	related("document:plan", "viewer", "user:ada"),
-	related("document:plan", "viewer", "user:core/bot"),
-	related("document:plan", "viewer", "user:a_b|c-d=e+f"),
-	related("document:plan", "viewer", "user:"+strings.Repeat("x", 1024)),
-	onWeekdays(related("document:rota", "viewer", "user:ada")),
-	onWeekdays(related("document:changes", "viewer", "user:ada")),
-	related("document:plan", "viewer", "team:core#member"),
-	related("team:core", "member", "user:bob"),
-	onWeekdays(related("document:rota", "viewer", "user:cy")),
-}
-
 var (
 	api     string // The AuthZEN API under test.
 	gateway string // SpiceDB's own HTTP API, which the removal check asks.
@@ -76,8 +41,9 @@ func TestMain(m *testing.M) {
 func run(m *testing.M) int {
 	grpcAddress, httpAddress := freeAddress(), freeAddress()
 	engine := exec.Command(spicedbBinary(), "serve",
-		"--datastore-engine=memory", "--grpc-preshared-key="+key,
-		"--grpc-addr="+grpcAddress, "--http-enabled", "--http-addr="+httpAddress,
+		"--datastore-engine=memory", "--datastore-bootstrap-files=testdata/spicedb.yaml",
+		"--grpc-addr="+grpcAddress, "--grpc-preshared-key="+key,
+		"--http-enabled", "--http-addr="+httpAddress,
 		"--metrics-enabled=false", "--telemetry-endpoint=", "--skip-release-check", "--log-level=error")
 	engine.Stdout, engine.Stderr = os.Stderr, os.Stderr
 	if err := engine.Start(); err != nil {
@@ -95,8 +61,11 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer connection.Close()
-	if err := fill(connection); err != nil {
-		log.Print(err)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	_, err = v1.NewSchemaServiceClient(connection).ReadSchema(ctx, &v1.ReadSchemaRequest{}, grpc.WaitForReady(true))
+	cancel()
+	if err != nil {
+		log.Printf("SpiceDB did not load the test schema: %v", err)
 		return 1
 	}
 	front := httptest.NewServer(handler(v1.NewPermissionsServiceClient(connection), asker))
@@ -119,50 +88,6 @@ func freeAddress() string {
 	}
 	defer listener.Close()
 	return listener.Addr().String()
-}
-
-// fill writes the schema, as soon as SpiceDB takes it, and the relationships.
-func fill(connection *grpc.ClientConn) error {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	for {
-		_, err := v1.NewSchemaServiceClient(connection).WriteSchema(ctx, &v1.WriteSchemaRequest{Schema: schema})
-		if err == nil {
-			break
-		}
-		if ctx.Err() != nil {
-			return fmt.Errorf("SpiceDB did not take the schema: %w", err)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	var updates []*v1.RelationshipUpdate
-	for _, relationship := range relationships {
-		updates = append(updates, &v1.RelationshipUpdate{
-			Operation:    v1.RelationshipUpdate_OPERATION_TOUCH,
-			Relationship: relationship,
-		})
-	}
-	_, err := v1.NewPermissionsServiceClient(connection).WriteRelationships(ctx, &v1.WriteRelationshipsRequest{Updates: updates})
-	return err
-}
-
-// related reads "type:id" on both sides, and "type:id#relation" for a subject set.
-func related(resource, relation, subject string) *v1.Relationship {
-	object := func(named string) *v1.ObjectReference {
-		kind, id, _ := strings.Cut(named, ":")
-		return &v1.ObjectReference{ObjectType: kind, ObjectId: id}
-	}
-	subject, subjectRelation, _ := strings.Cut(subject, "#")
-	return &v1.Relationship{
-		Resource: object(resource),
-		Relation: relation,
-		Subject:  &v1.SubjectReference{Object: object(subject), OptionalRelation: subjectRelation},
-	}
-}
-
-func onWeekdays(relationship *v1.Relationship) *v1.Relationship {
-	relationship.OptionalCaveat = &v1.ContextualizedCaveat{CaveatName: "on_weekdays"}
-	return relationship
 }
 
 type object = map[string]any
@@ -301,6 +226,30 @@ func TestASearchIsSpiceDBsLookupInPages(t *testing.T) {
 	}
 }
 
+func TestSearchDeduplicatesOverlappingGrants(t *testing.T) {
+	// One document reached by two paths exercises both duplicate results
+	// and lookahead on a full page, regardless of SpiceDB's result order.
+	for _, limit := range []int{1, 2} {
+		ids, pages := found(t, "dan", limit)
+		if !slices.Equal(ids, []string{"plan"}) || len(pages) != 1 {
+			t.Errorf("limit %d: %v in pages of %v", limit, ids, pages)
+		}
+	}
+}
+
+func TestSearchForUnknownTypesReturnsAnEmptyPage(t *testing.T) {
+	for _, field := range []string{"subject", "resource"} {
+		search := question("ada", "view", "document", "")
+		search[field].(object)["type"] = "unknown"
+		code, answer := ask(t, api, "/access/v1/search/resource", asker, search)
+		results, ok := answer["results"].([]any)
+		page, _ := answer["page"].(object)
+		if code != http.StatusOK || !ok || len(results) != 0 || page["next_token"] != "" {
+			t.Errorf("unknown %s type: %d %v", field, code, answer)
+		}
+	}
+}
+
 func TestUnknownFieldsAreIgnored(t *testing.T) {
 	eval := question("ada", "view", "document", "plan")
 	eval["page"] = "not part of an evaluation"
@@ -346,6 +295,10 @@ func TestSearchLimitAndContinuation(t *testing.T) {
 	if status, _ := ask(t, api, path, asker, search); status != http.StatusBadRequest {
 		t.Errorf("changed subject returned %d", status)
 	}
+	search["subject"] = object{"type": "unknown", "id": "ada"}
+	if status, _ := ask(t, api, path, asker, search); status != http.StatusBadRequest {
+		t.Errorf("changed to an unknown type mid-search returned %d", status)
+	}
 }
 
 func TestWrongContentType(t *testing.T) {
@@ -386,6 +339,7 @@ func TestWhatIsNotAQuestionGetsNoDecision(t *testing.T) {
 		{"an action the schema lacks", "/access/v1/evaluation", asker, question("ada", "shred", "document", "plan"), http.StatusBadRequest},
 		{"a type the schema lacks", "/access/v1/evaluation", asker, question("ada", "view", "folder", "plan"), http.StatusBadRequest},
 		{"an action the schema lacks, in a search", "/access/v1/search/resource", asker, question("ada", "shred", "document", ""), http.StatusBadRequest},
+		{"invalid resource type syntax", "/access/v1/search/resource", asker, question("ada", "view", "bad type", ""), http.StatusBadRequest},
 		{"no resource id", "/access/v1/evaluation", asker, question("ada", "view", "document", ""), http.StatusBadRequest},
 		{"no subject", "/access/v1/evaluation", asker, without("subject"), http.StatusBadRequest},
 		{"no action", "/access/v1/evaluation", asker, without("action"), http.StatusBadRequest},

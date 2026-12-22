@@ -1,0 +1,97 @@
+---
+# Disposable OpenID test stack. All keys and data belong to this network only.
+name: spicedb-authzen-tests
+networks:
+  default:
+    internal: true
+
+services:
+  spicedb:
+    build: .
+    command:
+      - serve
+      - --datastore-engine=memory
+      - --datastore-bootstrap-files=/authzen-core.yaml
+      - --grpc-preshared-key=test-key
+      - --telemetry-endpoint=
+      - --skip-release-check
+    volumes:
+      - ./src/testdata/authzen-core.yaml:/authzen-core.yaml:ro
+
+  adapter:
+    build: .
+    entrypoint: authzen-spicedb
+    environment:
+      SPICEDB_ENDPOINT: spicedb:50051
+      SPICEDB_TOKEN: test-key
+      AUTHZEN_TOKEN: test-asker
+    depends_on: [spicedb]
+
+  pdp:
+    image: ghcr.io/traefik/traefik:v3.8.0@sha256:cd3078e07dfe0c551b1df6fca2697c52f35da0a18c7bd81da4d3b1f012405098
+    command: [--entrypoints.https.address=:443, --providers.file.filename=/routes.yaml]
+    configs: [routes.yaml]
+    depends_on: [adapter]
+
+  mongodb:
+    image: mongo:6.0.13@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
+    tmpfs: [/data/db, /data/configdb]
+
+  server:
+    image: registry.gitlab.com/openid/conformance-suite:release-v5.3.6@sha256:d138e9c6001468a676446ae817573203f824788b85cda968b7a998428f887510
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      OIDC_GOOGLE_CLIENTID: google-client
+      OIDC_GOOGLE_SECRET: google-secret
+      OIDC_GITLAB_CLIENTID: gitlab-client
+      OIDC_GITLAB_SECRET: gitlab-secret
+    depends_on: [mongodb]
+
+  nginx:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.6@sha256:71628b8fe29dabad0cb27ca73ba0a20689d9d0ffd56bf02b050fbff802e9cbe1
+    depends_on: [server]
+
+  tests:
+    # Use the runner and requirements from the same release as the server.
+    build:
+      context: https://gitlab.com/openid/conformance-suite.git?tag=release-v5.3.6&checksum=20a8e959e9502c3a48a04c895b06f17afcf9c02e&subdir=scripts
+      dockerfile_inline: |
+        FROM python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+        WORKDIR /suite
+        COPY requirements.txt .
+        RUN pip install --no-cache-dir -r requirements.txt
+        COPY . .
+    environment:
+      CONFORMANCE_SERVER: https://nginx:8443/
+      CONFORMANCE_DEV_MODE: "true"
+    configs: [plan.json]
+    command:
+      - python
+      - run-test-plan.py
+      - authzen-pdp-evaluation-test-plan[pdp_auth_type=api_key][pdp_server_metadata=static][authzen_support=core]
+      - /plan.json
+      - authzen-pdp-resource-search-test-plan[pdp_auth_type=api_key][pdp_server_metadata=static][authzen_support=core]
+      - /plan.json
+    depends_on: [nginx, pdp]
+
+configs:
+  routes.yaml:
+    content: |
+      http:
+        routers:
+          authzen:
+            rule: Host(`pdp`)
+            service: adapter
+            tls: {}
+        services:
+          adapter:
+            loadBalancer:
+              servers:
+                - url: http://adapter:8080
+  plan.json:
+    content: |
+      {
+        "description": "SpiceDB AuthZEN Core",
+        "pdp": {"policy_decision_point": "https://pdp"},
+        "client": {"api_key": "test-asker"}
+      }

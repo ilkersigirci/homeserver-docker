@@ -32,11 +32,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"regexp"
 	"syscall"
 	"time"
 
 	v1 "github.com/authzed/authzed-go/proto/authzed/api/v1"
+	"github.com/authzed/grpcutil"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -111,12 +112,11 @@ func (q query) subject() *v1.SubjectReference {
 	return &v1.SubjectReference{Object: &v1.ObjectReference{ObjectType: q.Subject.Type, ObjectId: q.Subject.ID}}
 }
 
-// No relationship can name an id outside SpiceDB's object alphabet. The
-// wildcard is not the id of an individual subject or resource.
-var objectID = regexp.MustCompile(`^[a-zA-Z0-9/_|=+-]+$`)
-
 func representable(id string) bool {
-	return len(id) <= 1024 && objectID.MatchString(id)
+	// A valid placeholder type isolates the ID check. SpiceDB reports errors
+	// for the requested type separately. A wildcard names a set of subjects.
+	ref := v1.ObjectReference{ObjectType: "object", ObjectId: id}
+	return id != "*" && ref.Validate() == nil
 }
 
 func (q evaluation) evaluate(ctx context.Context, permissions v1.PermissionsServiceClient) (bool, error) {
@@ -151,9 +151,11 @@ func (q resourceSearch) search(ctx context.Context, permissions v1.PermissionsSe
 	if q.Page.Token != "" {
 		lookup.OptionalCursor = &v1.Cursor{Token: q.Page.Token}
 	}
-	// AuthZEN §8.2.2 requires an empty token on the last page, even
-	// when full. Look for one more unconditional grant before returning
-	// a cursor. Skipped conditional grants can take more than one lookup.
+	// Limited lookups can return the same resource along several paths.
+	// Count distinct unconditional grants across all lookups for this page.
+	// Look ahead by one such grant so a full last page ends with an empty
+	// token (AuthZEN §8.2.2).
+	seen := make(map[string]bool)
 	for {
 		stream, err := permissions.LookupResources(ctx, lookup)
 		if err != nil {
@@ -168,12 +170,14 @@ func (q resourceSearch) search(ctx context.Context, permissions v1.PermissionsSe
 			if err != nil {
 				return found, err
 			}
-			if answer.GetPermissionship() == v1.LookupPermissionship_LOOKUP_PERMISSIONSHIP_HAS_PERMISSION {
+			id := answer.GetResourceObjectId()
+			if !seen[id] && answer.GetPermissionship() == v1.LookupPermissionship_LOOKUP_PERMISSIONSHIP_HAS_PERMISSION {
 				if len(found.Results) == limit {
 					found.Page.NextToken = after.GetToken()
 					return found, nil
 				}
-				found.Results = append(found.Results, entity{Type: q.Resource.Type, ID: answer.GetResourceObjectId()})
+				seen[id] = true
+				found.Results = append(found.Results, entity{Type: q.Resource.Type, ID: id})
 			}
 			after = answer.GetAfterResultCursor()
 		}
@@ -181,15 +185,16 @@ func (q resourceSearch) search(ctx context.Context, permissions v1.PermissionsSe
 	}
 }
 
-// bearer sends SpiceDB its preshared key with every call.
-type bearer string
-
-func (b bearer) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
-	return map[string]string{"authorization": "Bearer " + string(b)}, nil
+// SpiceDB uses FailedPrecondition for unknown types, bad cursors and
+// unknown permissions. Only an unknown type means an empty search.
+func unknownDefinition(err error) bool {
+	for _, detail := range status.Convert(err).Details() {
+		if info, ok := detail.(*errdetails.ErrorInfo); ok && info.Reason == v1.ErrorReason_ERROR_REASON_UNKNOWN_DEFINITION.String() {
+			return true
+		}
+	}
+	return false
 }
-
-// SpiceDB is reached inside the deployment's own network, without TLS.
-func (bearer) RequireTransportSecurity() bool { return false }
 
 func handler(permissions v1.PermissionsServiceClient, token string) http.Handler {
 	want := []byte("Bearer " + token)
@@ -231,6 +236,9 @@ func handler(permissions v1.PermissionsServiceClient, token string) http.Handler
 				return
 			}
 			response, err = q.search(ctx, permissions)
+			if err != nil && q.Page.Token == "" && unknownDefinition(err) {
+				response, err = searchResponse{Results: []entity{}}, nil
+			}
 		case "evaluations", "search/subject", "search/action":
 			http.Error(w, "Unsupported operation.", http.StatusNotImplemented)
 			return
@@ -258,7 +266,7 @@ func handler(permissions v1.PermissionsServiceClient, token string) http.Handler
 func connect(endpoint, token string) (*grpc.ClientConn, error) {
 	return grpc.NewClient(endpoint,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithPerRPCCredentials(bearer(token)))
+		grpcutil.WithInsecureBearerToken(token))
 }
 
 func required(name string) string {

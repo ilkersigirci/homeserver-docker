@@ -1,0 +1,19 @@
+---
+# OpenID AuthZEN Core fixture for the Evaluation and Resource Search plans.
+# https://openid.github.io/authzen/authorization-api-1_0-certification-scenario.html#section-4
+schema: |
+  definition user {}
+
+  definition record {
+      relation reader: user
+      relation writer: user
+
+      permission read = reader
+      permission write = writer
+      permission delete = nil
+  }
+relationships: |
+  record:record-1#reader@user:alice
+  record:record-1#writer@user:alice
+  record:record-1#reader@user:bob
+  record:record-2#reader@user:alice

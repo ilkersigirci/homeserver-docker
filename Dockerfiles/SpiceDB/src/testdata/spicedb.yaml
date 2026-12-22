@@ -1,0 +1,35 @@
+---
+schema: |
+  caveat on_weekdays(weekday bool) {
+    weekday
+  }
+
+  definition user {}
+
+  definition team {
+    relation member: user
+  }
+
+  definition document {
+    relation viewer: user | user with on_weekdays | team#member
+    permission view = viewer
+  }
+
+# Dan can view the plan both directly and through his team. Bob needs the team.
+# The last subject ID is exactly 1024 bytes.
+relationships: |
+  document:draft1#viewer@user:ada
+  document:draft2#viewer@user:ada
+  document:draft3#viewer@user:ada
+  document:draft4#viewer@user:ada
+  document:plan#viewer@user:ada
+  document:plan#viewer@user:dan
+  document:plan#viewer@team:core#member
+  team:core#member@user:bob
+  team:core#member@user:dan
+  document:rota#viewer@user:ada[on_weekdays]
+  document:changes#viewer@user:ada[on_weekdays]
+  document:rota#viewer@user:cy[on_weekdays]
+  document:plan#viewer@user:core/bot
+  document:plan#viewer@user:a_b|c-d=e+f
+  document:plan#viewer@user:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
