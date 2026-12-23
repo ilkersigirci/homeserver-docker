@@ -1,6 +1,7 @@
 # Open WebUI
 
-Thin wrapper over the pinned official Open WebUI slim image. Its patches let an
+The image builds the UI from the source release matching the pinned official
+Open WebUI slim runtime. Its patches let an
 Open WebUI that signs users in with OIDC send each user's own OAuth token where
 upstream allows only a shared key, let a Pipe describe the models it lists, let
 a connection leave out models or send them to the Responses API by pattern,
@@ -72,6 +73,11 @@ patch changes, and its removal check.
   Upstream closed both native file input PRs unmerged
   ([open-webui#27627](https://github.com/open-webui/open-webui/pull/27627),
   [open-webui#27998](https://github.com/open-webui/open-webui/pull/27998)).
+- [`workspace.patch`](workspace.patch) and [`vector-stores.patch`](patches/vector-stores.patch)
+  connect [Knowledge](#vector-stores) and the chat pickers to the same gateway.
+  Remove these patches and the corresponding files in `src/` when upstream
+  supports per-user OAuth management, attachment and retrieval against the
+  OpenAI Vector Stores API.
 - [`webui-name-suffix-env.patch`](patches/webui-name-suffix-env.patch):
   `ENABLE_WEBUI_NAME_SUFFIX=false` keeps `WEBUI_NAME` without upstream's
   " (Open WebUI)" suffix; see [Branding](#branding).
@@ -155,8 +161,50 @@ saving it, check that `GET /api/v1/retrieval/config` still reports
 
 Requests go through the image's OpenAI SDK, with its retries, and
 authenticate like the OpenAI connection with the same base URL, as in
-`speech-system-oauth.patch`. Open WebUI never deletes files from the
-Files API.
+`speech-system-oauth.patch`. Removing a chat attachment leaves the
+original in the Files API.
+
+## Vector Stores
+
+Set `ENABLE_OPENAI_VECTOR_STORES=true` and configure an OpenAI connection
+using `system_oauth` at `OPENAI_FILES_API_BASE_URL`. This binds operations
+to the signed-in user's credential. A shared key never substitutes for it.
+The service also supplies `/vector_stores/options` and the
+`include_permissions` extension for the management UI.
+
+In **Workspace → Knowledge**, personal stores default to **Private**.
+System administrators and designated admin services can access them.
+Managers can still read their employees’ original uploads in Files.
+Set **Access** at creation or under
+**Edit knowledge base** to share extracted text and search with one team
+and its subteams. Choose **Private** to revoke that read-only access.
+For department ownership, choose the department under **Owner** at creation.
+Stores marked **Service account** have no team sharing controls.
+The gateway supplies eligible Keycloak group IDs and store permissions.
+
+Upload a document, wait for **Ready** and test retrieval. In chat, choose
+**+ → Attachments → Attach Knowledge** or use the knowledge picker. Existing
+local knowledge remains accessible through **Local knowledge** with its own
+workspace permissions.
+
+Removing a document or deleting a knowledge base leaves its source in
+Files. If the gateway definitively rejects a new upload's attachment
+with 400, 403 or 404, the UI requests deletion of that new upload only.
+The workspace never automatically retries a POST. On a timeout or
+server error, refresh the store before trying again. The attachment may
+already have succeeded, so the upload stays in Files. A file-specific
+rejection lets the other selected uploads proceed. An uncertain result
+stops the selection and reports which upload to check.
+
+The picker carries IDs. For an ordinary model, the server searches the
+selected stores for the current turn and uses Open WebUI's source display.
+Search uses the first 8,192 characters of the question. If a store is
+unavailable the other results remain usable. Both the UI and the model
+receive a warning about the incomplete search.
+A Pipe advertising `info.meta.capabilities.vector_store_search` receives
+`vector_store_ids` in its metadata and performs retrieval itself. Limit the
+selection to eight stores. Revocation affects future retrieval. Chat history
+can still contain earlier answers and excerpts.
 
 ## Branding
 
@@ -226,9 +274,15 @@ Upstream settings cover an isolated deployment:
 
 ## Updating
 
-`IMAGE_VERSION` selects the official tag and the published tag. The build
-applies every patch under `patches/` with zero fuzz and runs `tests/`, so an
-upstream change near a patch stops the build for review.
+`IMAGE_VERSION` selects the official tag and the published tag. Match
+`SOURCE_VERSION` to the tag without `-slim` and update the checksum of the
+GitHub source tarball. The workspace build uses the release's Pyodide assets.
+Test sign-in, the workspace and the chat picker after rebasing. Open a
+delete confirmation and follow an in-app link to a different store.
+Check that the dialog closes without a request to delete either store.
+
+The build applies every patch under `patches/` with zero fuzz and runs
+`tests/`, so an upstream change near a patch stops the build for review.
 
 At each Open WebUI upgrade, check each patch's removal condition first. Rebase
 a patch that no longer applies by editing the upstream files from the new image

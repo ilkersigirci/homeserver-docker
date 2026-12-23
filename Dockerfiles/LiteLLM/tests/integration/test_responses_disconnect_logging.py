@@ -17,7 +17,7 @@ def leave_after_created(proxy, caller, model, **fields):
 @pytest.mark.parametrize("model", ["cut", "gateway-cut"])
 def test_stream_the_provider_ends_without_a_terminal_event_is_logged(proxy, caller, spend_logs, model):
     rows = spend_logs(leave_after_created(proxy, caller, model))
-    # Without the patch there is no row. Which error the row names is the patch's choice, so it is not asserted.
+    # The provider supplied no billable output or usage.
     assert [(row["status"], row["spend"]) for row in rows] == [("failure", 0)], rows
 
 

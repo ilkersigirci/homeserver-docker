@@ -1,0 +1,430 @@
+List the signed-in user's OpenAI stores in Manage Vector Stores and Test Vector
+Store using LiteLLM's gateway client. Provider registration and its write
+actions stay scoped to the registry. Remove once upstream supports discovery.
+
+Checks: tests/verify_vector_stores_ui.integration.test.tsx
+
+diff --git a/litellm/ui/litellm-dashboard/src/components/vector_store_management/types.tsx b/litellm/ui/litellm-dashboard/src/components/vector_store_management/types.tsx
+--- a/litellm/ui/litellm-dashboard/src/components/vector_store_management/types.tsx
++++ b/litellm/ui/litellm-dashboard/src/components/vector_store_management/types.tsx
+@@ -13,6 +13,7 @@
+ }
+
+ export interface VectorStore {
++  apiFileCounts?: import("openai/resources/vector-stores").VectorStore["file_counts"];
+   vector_store_id: string;
+   custom_llm_provider: string;
+   vector_store_name?: string;
+diff --git a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.tsx b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.tsx
+--- a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.tsx
++++ b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.tsx
+@@ -5,12 +5,14 @@
+ import { displayTimestamp } from "@/i18n/displayDate";
+ import { Database, RefreshCw } from "lucide-react";
+ import {
++  getGatewayBaseUrl,
+   vectorStoreListCall,
+   vectorStoreDeleteCall,
+   credentialListCall,
+   CredentialItem,
+ } from "@/components/networking";
+ import { VectorStore } from "@/components/vector_store_management/types";
++import { createGatewayClient } from "@/components/llm_calls/gateway_client";
+ import VectorStoreTable from "./VectorStoreTable";
+ import VectorStoreForm from "./VectorStoreForm";
+ import DeleteResourceModal from "@/components/common_components/DeleteResourceModal";
+@@ -24,6 +26,27 @@
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+ import { useVisitedTabs } from "@/hooks/useVisitedTabs";
+
++// Keep discovery local to this page. The registry also supplies key and team permission pickers.
++async function listApiStores(accessToken: string, signal: AbortSignal) {
++  const client = createGatewayClient({ accessToken, baseURL: `${getGatewayBaseUrl()}/v1` });
++  const stores = new Map<string, VectorStore>();
++  for await (const store of client.vectorStores.list({ limit: 100 }, { signal })) {
++    const row: VectorStore = {
++      apiFileCounts: store.file_counts,
++      vector_store_id: store.id,
++      vector_store_name: store.name,
++      vector_store_description:
++        "description" in store && typeof store.description === "string" ? store.description : undefined,
++      vector_store_metadata: store.metadata ?? undefined,
++      custom_llm_provider: "openai",
++      created_at: new Date(store.created_at * 1000).toISOString(),
++      updated_at: "",
++    };
++    stores.set(store.id, row);
++  }
++  return stores;
++}
++
+ interface VectorStoreProps {
+   accessToken: string | null;
+   userID: string | null;
+@@ -33,6 +56,7 @@
+
+ const VectorStoreManagement: React.FC<VectorStoreProps> = ({ accessToken, userID, userRole, isViewOnly }) => {
+   const { t, i18n } = useTranslation();
++  const [apiStores, setApiStores] = useState<Map<string, VectorStore> | null>(null);
+   const [vectorStores, setVectorStores] = useState<VectorStore[]>([]);
+   const [isLoadingVectorStores, setIsLoadingVectorStores] = useState(true);
+   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
+@@ -44,7 +68,7 @@
+   const [editVectorStore, setEditVectorStore] = useState(false);
+   const [isDeleting, setIsDeleting] = useState(false);
+   const canCreateVectorStores = isProxyAdminRole(userRole || "") && !isViewOnly;
+-  const defaultTab = canCreateVectorStores ? "create" : "manage";
++  const defaultTab = "manage";
+   const [activeTab, setActiveTab] = useState(defaultTab);
+   const { onTabChange, hasVisited } = useVisitedTabs(defaultTab);
+
+@@ -75,7 +99,24 @@
+     }
+   };
+
++  useEffect(() => {
++    if (!accessToken) return;
++    const controller = new AbortController();
++    const { signal } = controller;
++    listApiStores(accessToken, signal)
++      .then((stores) => {
++        if (!signal.aborted) setApiStores(stores);
++      })
++      .catch((error) => {
++        if (signal.aborted) return;
++        setApiStores(new Map());
++        toast.fromError(t("vectorStores.page.toasts.fetchStoresFailed", { error: String(error) }));
++      });
++    return () => controller.abort();
++  }, [accessToken, lastRefreshed, t]);
++
+   const handleRefreshClick = () => {
++    setApiStores(null);
+     fetchVectorStores();
+     fetchCredentials();
+     setLastRefreshed(new Date());
+@@ -134,9 +175,13 @@
+     fetchCredentials();
+   }, [accessToken]);
+
++  const discovered = Array.from(apiStores?.values() ?? []);
++  const registered = vectorStores.filter((store) => !apiStores?.has(store.vector_store_id));
++
+   return selectedVectorStoreId ? (
+     <VectorStoreInfoView
+       vectorStoreId={selectedVectorStoreId}
++      apiStore={apiStores?.get(selectedVectorStoreId)}
+       onClose={handleCloseInfo}
+       accessToken={accessToken}
+       is_admin={isAdminRole(userRole || "")}
+@@ -176,7 +221,7 @@
+       </PageHeader>
+
+       <Tabs
+-        defaultValue={defaultTab}
++        value={activeTab}
+         onValueChange={(value) => {
+           setActiveTab(value);
+           onTabChange(value);
+@@ -211,8 +256,8 @@
+
+         <TabsContent keepMounted={hasVisited("manage")} value="manage">
+           <VectorStoreTable
+-            data={vectorStores}
+-            isLoading={isLoadingVectorStores}
++            data={[...discovered, ...registered]}
++            isLoading={isLoadingVectorStores || (!!accessToken && !apiStores)}
+             onView={handleView}
+             onEdit={handleEdit}
+             onDelete={handleDelete}
+@@ -220,12 +265,12 @@
+         </TabsContent>
+
+         <TabsContent keepMounted={hasVisited("test")} value="test">
+-          <TestVectorStoreTab accessToken={accessToken} vectorStores={vectorStores} />
++          <TestVectorStoreTab accessToken={accessToken} vectorStores={discovered} />
+         </TabsContent>
+
+         {isProxyAdminRole(userRole || "") && (
+           <TabsContent keepMounted={hasVisited("indexes")} value="indexes">
+-            <IndexesTab accessToken={accessToken} vectorStores={vectorStores} onViewVectorStore={handleView} />
++            <IndexesTab accessToken={accessToken} vectorStores={registered} onViewVectorStore={handleView} />
+           </TabsContent>
+         )}
+       </Tabs>
+@@ -256,4 +301,7 @@
+   );
+ };
+
+-export default VectorStoreManagement;
++// A new caller must never inherit rows, selections or search results from the previous session.
++export default function VectorStores(props: VectorStoreProps) {
++  return <VectorStoreManagement key={props.accessToken ? props.userID : null} {...props} />;
++}
+diff --git a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/VectorStoreTableColumns.tsx b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/VectorStoreTableColumns.tsx
+--- a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/VectorStoreTableColumns.tsx
++++ b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/VectorStoreTableColumns.tsx
+@@ -21,6 +21,11 @@
+ import { copyToClipboard } from "@/utils/dataUtils";
+
+ const CONFIG_STORE_HINT: ParseKeys = "vectorStores.table.actions.configHint";
++
++export function storeSource(store: VectorStore, t: TFunction) {
++  if (store.apiFileCounts) return "API";
++  return store.is_config ? t("vectorStores.table.source.config") : t("vectorStores.table.source.db");
++}
+
+ function VectorStoreProviderCell({ provider }: { provider: string }) {
+   const { displayName, logo } = getVectorStoreProviderLogoAndName(provider);
+@@ -43,6 +48,10 @@
+
+ function VectorStoreFilesCell({ vectorStore }: { vectorStore: VectorStore }) {
+   const { t } = useTranslation();
++  if (vectorStore.apiFileCounts) {
++    const { completed, total } = vectorStore.apiFileCounts;
++    return <span>{completed} / {total}</span>;
++  }
+   const ingestedFiles = vectorStore.vector_store_metadata?.ingested_files || [];
+   if (ingestedFiles.length === 0) {
+     return <span className="text-sm text-muted-foreground">-</span>;
+@@ -73,6 +82,7 @@
+ function VectorStoreRowActions({ vectorStore, onEdit, onDelete }: VectorStoreRowActionsProps) {
+   const { t } = useTranslation();
+   const isFromConfig = vectorStore.is_config ?? false;
++  const readOnly = isFromConfig || !!vectorStore.apiFileCounts;
+   return (
+     <DropdownMenu>
+       <DropdownMenuTrigger
+@@ -85,7 +95,7 @@
+       <DropdownMenuContent align="end" className="w-52">
+         <DropdownMenuItem
+           data-testid="vector-store-action-edit"
+-          disabled={isFromConfig}
++          disabled={readOnly}
+           onClick={() => onEdit(vectorStore.vector_store_id)}
+         >
+           <Pencil />
+@@ -102,7 +112,7 @@
+         <DropdownMenuItem
+           variant="destructive"
+           data-testid="vector-store-action-delete"
+-          disabled={isFromConfig}
++          disabled={readOnly}
+           onClick={() => onDelete(vectorStore.vector_store_id)}
+         >
+           <Trash2 />
+@@ -180,7 +190,7 @@
+   },
+   {
+     id: "source",
+-    accessorFn: (row) => row.is_config ?? false,
++    accessorFn: (row) => storeSource(row, t),
+     meta: { title: t("vectorStores.table.columns.source"), skeleton: "badge" },
+     header: ({ column }) => <DataTableSortHeader column={column} title={t("vectorStores.table.columns.source")} />,
+     size: 110,
+@@ -190,7 +200,7 @@
+       return (
+         <StatusBadge
+           tone={isFromConfig ? "neutral" : "info"}
+-          label={isFromConfig ? t("vectorStores.table.source.config") : t("vectorStores.table.source.db")}
++          label={storeSource(row.original, t)}
+         />
+       );
+     },
+diff --git a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.tsx b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.tsx
+--- a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.tsx
++++ b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.tsx
+@@ -13,6 +13,7 @@
+ import { Providers, provider_map } from "@/components/provider_info_helpers";
+ import { getVectorStoreProviderLogoAndName } from "@/components/vector_store_providers";
+ import { Logo } from "@/components/molecules/logo/Logo";
++import { storeSource } from "./VectorStoreTableColumns";
+ import VectorStoreTester from "./VectorStoreTester";
+ import { toast } from "@/lib/toast";
+ import i18n from "@/i18n/i18n";
+@@ -37,6 +38,7 @@
+
+ interface VectorStoreInfoViewProps {
+   vectorStoreId: string;
++  apiStore?: VectorStore;
+   onClose: () => void;
+   accessToken: string | null;
+   is_admin: boolean;
+@@ -80,6 +82,7 @@
+
+ const VectorStoreInfoView: React.FC<VectorStoreInfoViewProps> = ({
+   vectorStoreId,
++  apiStore,
+   onClose,
+   accessToken,
+   is_admin,
+@@ -97,7 +100,7 @@
+     if (!accessToken) return;
+     try {
+       setLoadFailed(false);
+-      const response = await vectorStoreInfoCall(accessToken, vectorStoreId);
++      const response = apiStore ? { vector_store: apiStore } : await vectorStoreInfoCall(accessToken, vectorStoreId);
+       if (!response || !response.vector_store) {
+         setLoadFailed(true);
+         return;
+@@ -132,8 +135,8 @@
+
+   useEffect(() => {
+     fetchVectorStoreDetails();
+-    fetchCredentials();
+-  }, [vectorStoreId, accessToken]);
++    if (!apiStore) fetchCredentials();
++  }, [vectorStoreId, accessToken, apiStore]);
+
+   const startEditing = () => {
+     if (vectorStoreDetails) {
+@@ -190,7 +193,7 @@
+     return <div>{t("vectorStores.info.loading")}</div>;
+   }
+
+-  const canEdit = is_admin && !vectorStoreDetails.is_config;
++  const canEdit = is_admin && !vectorStoreDetails.is_config && !apiStore;
+   const showEditForm = isEditing && canEdit;
+
+   return (
+@@ -207,9 +210,7 @@
+             </h1>
+             <StatusBadge
+               tone={vectorStoreDetails.is_config ? "neutral" : "info"}
+-              label={
+-                vectorStoreDetails.is_config ? t("vectorStores.info.source.config") : t("vectorStores.info.source.db")
+-              }
++              label={storeSource(vectorStoreDetails, t)}
+             />
+           </div>
+           <p className="text-sm text-muted-foreground">
+@@ -232,9 +233,11 @@
+           <TabsTrigger value="details" className="flex-none rounded-none px-4 py-2">
+             {t("vectorStores.info.tabs.details")}
+           </TabsTrigger>
+-          <TabsTrigger value="test" className="flex-none rounded-none px-4 py-2">
+-            {t("vectorStores.info.tabs.test")}
+-          </TabsTrigger>
++          {apiStore && (
++            <TabsTrigger value="test" className="flex-none rounded-none px-4 py-2">
++              {t("vectorStores.info.tabs.test")}
++            </TabsTrigger>
++          )}
+         </TabsList>
+
+         <TabsContent value="details" keepMounted>
+@@ -439,9 +442,11 @@
+           )}
+         </TabsContent>
+
+-        <TabsContent value="test" keepMounted>
+-          <VectorStoreTester vectorStoreId={vectorStoreDetails.vector_store_id} accessToken={accessToken || ""} />
+-        </TabsContent>
++        {apiStore && (
++          <TabsContent value="test" keepMounted>
++            <VectorStoreTester vectorStoreId={vectorStoreDetails.vector_store_id} accessToken={accessToken || ""} />
++          </TabsContent>
++        )}
+       </Tabs>
+     </div>
+   );
+diff --git a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.test.tsx b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.test.tsx
+--- a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.test.tsx
++++ b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/vector_store_info.test.tsx
+@@ -136,18 +136,16 @@
+
+   it("keeps the test panel's search state when switching to Details and back", async () => {
+     const user = userEvent.setup();
+-    mockVectorStoreInfoCall.mockResolvedValue({
+-      vector_store: {
+-        vector_store_id: "vs-1",
+-        vector_store_name: "support-docs-store",
+-        custom_llm_provider: "bedrock",
+-        created_at: "2024-01-01T00:00:00Z",
+-        updated_at: "2024-01-01T00:00:00Z",
+-      },
+-    });
+     render(
+       <VectorStoreInfoView
+         vectorStoreId="vs-1"
++        apiStore={{
++          vector_store_id: "vs-1",
++          custom_llm_provider: "openai",
++          apiFileCounts: { completed: 0, total: 0, failed: 0, cancelled: 0, in_progress: 0 },
++          created_at: "2024-01-01T00:00:00Z",
++          updated_at: "",
++        }}
+         onClose={vi.fn()}
+         accessToken="sk-test"
+         is_admin={true}
+diff --git a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/TestVectorStoreTab.tsx b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/TestVectorStoreTab.tsx
+--- a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/TestVectorStoreTab.tsx
++++ b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/TestVectorStoreTab.tsx
+@@ -21,7 +21,8 @@
+
+ const TestVectorStoreTab: React.FC<TestVectorStoreTabProps> = ({ accessToken, vectorStores }) => {
+   const { t } = useTranslation();
+-  const [selectedVectorStore, setSelectedVectorStore] = useState<VectorStore | null>(vectorStores[0] ?? null);
++  const [selectedId, setSelectedId] = useState<string | null>(vectorStores[0]?.vector_store_id ?? null);
++  const selectedVectorStore = vectorStores.find((store) => store.vector_store_id === selectedId) ?? null;
+
+   if (!accessToken) {
+     return (
+@@ -57,7 +58,7 @@
+           <Combobox
+             items={vectorStores}
+             value={selectedVectorStore}
+-            onValueChange={setSelectedVectorStore}
++            onValueChange={(store) => setSelectedId(store?.vector_store_id ?? null)}
+             itemToStringLabel={storeLabel}
+           >
+             <ComboboxInput className="w-full" placeholder={t("vectorStores.testTab.selectPlaceholder")} />
+@@ -81,7 +82,11 @@
+       </Card>
+
+       {selectedVectorStore && (
+-        <VectorStoreTester vectorStoreId={selectedVectorStore.vector_store_id} accessToken={accessToken} />
++        <VectorStoreTester
++          key={selectedVectorStore.vector_store_id}
++          vectorStoreId={selectedVectorStore.vector_store_id}
++          accessToken={accessToken}
++        />
+       )}
+     </div>
+   );
+diff --git a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.test.tsx b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.test.tsx
+--- a/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.test.tsx
++++ b/litellm/ui/litellm-dashboard/src/app/(dashboard)/vector-stores/_components/index.test.tsx
+@@ -7,10 +7,15 @@
+ import VectorStoreManagement from "./index";
+
+ vi.mock("@/components/networking", () => ({
++  getGatewayBaseUrl: () => "https://gateway.example.com",
+   vectorStoreListCall: vi.fn(),
+   vectorStoreDeleteCall: vi.fn(),
+   credentialListCall: vi.fn(),
+   indexesListCall: vi.fn(),
++}));
++
++vi.mock("@/components/llm_calls/gateway_client", () => ({
++  createGatewayClient: () => ({ vectorStores: { list: () => [] } }),
+ }));
+
+ vi.mock("./VectorStoreTable", () => ({
+@@ -53,6 +58,7 @@
+
+   it("should show the loading state until the vector store fetch settles", async () => {
+     const user = userEvent.setup();
++    mockCredentialListCall.mockResolvedValue({ credentials: [] });
+     let resolveFetch: (value: { data: never[] }) => void = () => {};
+     mockVectorStoreListCall.mockReturnValue(
+       new Promise((resolve) => {
+@@ -100,6 +106,8 @@
+     const user = userEvent.setup();
+     render(<VectorStoreManagement accessToken="sk-test" userID="user-1" userRole="Admin" isViewOnly={false} />);
+     await waitFor(() => expect(mockCredentialListCall).toHaveBeenCalledWith("sk-test"));
++    expect(screen.getByRole("tab", { name: "Manage Vector Stores" })).toHaveAttribute("aria-selected", "true");
++    await user.click(screen.getByRole("tab", { name: "Create Vector Store" }));
+     expect(screen.getByRole("tab", { name: "Create Vector Store" })).toHaveAttribute("aria-selected", "true");
+     await openManageTab(user);
+     expect(screen.getByRole("button", { name: "+ Add Vector Store" })).toBeInTheDocument();

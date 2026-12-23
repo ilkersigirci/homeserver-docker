@@ -139,7 +139,7 @@ async def request_headers(
         patch.object(audio.Config, "get_many", many),
         patch.object(audio, "get_session", AsyncMock(return_value=session)),
         patch.object(realtime, "get_session", AsyncMock(return_value=session)),
-        patch.object(realtime.Models, "get_model_by_id", AsyncMock(return_value=None)),
+        patch.object(realtime, "get_model_info", AsyncMock(return_value=None)),
     ):
         await send(flow, user, feature_url, Path(workdir))
     assert len(session.headers) <= 1, session.headers

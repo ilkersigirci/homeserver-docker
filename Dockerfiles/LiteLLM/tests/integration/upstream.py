@@ -217,6 +217,20 @@ class Handler(BaseHTTPRequestHandler):
             if unknown:
                 return self._error(400, f"Unknown parameter: '{unknown[0]}'.")
             return self._send(200, {"created": 1700000000, "data": [{"b64_json": PNG}]})
+        if rest == "vector_stores" and self.command == "POST":
+            return self._send(200, {"id": "vs_created", "object": "vector_store", "name": payload.get("name")})
+        if rest == "vector_stores/vs_created":
+            return self._send(200, {"id": "vs_created", "object": "vector_store", "name": "private title"})
+        if rest == "vector_stores/vs_quiet/files/file-test/content":
+            return self._send(200, {"data": [{"type": "text", "text": "private document"}]})
+        if rest == "vector_stores/vs_missing/search":
+            return self._error(404, "private backend message")
+        if rest in {"vector_stores/vs_created/search", "vector_stores/vs_quiet/search"}:
+            hit = {"score": 0.95, "content": [{"type": "text", "text": "private passage"}]}
+            query = payload["query"]
+            return self._send(200, {"search_query": [query] if isinstance(query, str) else query, "data": [hit]})
+        if rest == "vector_stores" or rest.startswith("vector_stores/"):
+            return self._send(200, {"object": "list", "data": [], "has_more": False})
         if rest == "files" or rest.startswith("files/"):
             return self._files(rest.removeprefix("files").strip("/"))
         if rest == "responses" or rest.startswith("responses/"):

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.25@sha256:0adf442eae370b6087e08edc7c50b552d80ddf261576f4ebd6421006b2461f12
 # renovate: datasource=github-tags depName=BerriAI/litellm
-ARG IMAGE_VERSION=1.114.1
-ARG UPSTREAM_COMMIT=8e455fa16cafadbbad8c3301465bdc7c53c0bd17
+ARG IMAGE_VERSION=1.115.0
+ARG UPSTREAM_COMMIT=ef506e3adba5ac880e315514593d6fa479cfe146
 # Upstream's in-container PgBouncer (LITELLM_PGBOUNCER_ENABLED), as pinned upstream.
 ARG PGBOUNCER_VERSION=1.26.0
 ARG PGBOUNCER_SHA256=afd25dd61ee6775d37b40629b87ce08736b3e6955f3057bb212e410fbf21c71d

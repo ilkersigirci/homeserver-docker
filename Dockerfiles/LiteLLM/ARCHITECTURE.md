@@ -117,8 +117,8 @@ provider ([`apps/litellm.yml`](../../apps/litellm.yml)). In
 [`apps/litellm-stack.yml`](../../apps/litellm-stack.yml) the backend serves SSO
 and keeps the PKCE verifier in Valkey, so the callback can reach any replica.
 `GENERIC_USER_ID_ATTRIBUTE: sub` resolves an SSO login and an OIDC request to
-the same Internal User. The `groups` claim maps `admin` to `proxy_admin`, and
-`ui_access_mode: admin_only` limits the UI to administrators.
+the same Internal User. `GENERIC_ROLE_MAPPINGS_GROUP_CLAIM` selects the OIDC
+claim used by `GENERIC_ROLE_MAPPINGS_ROLES` to assign `proxy_admin`.
 [`sso.patch`](patches/permanent/sso.patch) removes the OSS five-user SSO cap
 and the SSO debug-login license gate.
 
@@ -174,10 +174,13 @@ a price; TPM/RPM are independent.
 ## Files API ownership
 
 LiteLLM supplies [authenticated file ownership headers](README.md#file-ownership).
-Files API enforces access. Its README documents ownership and AuthZEN decisions.
-A LiteLLM `proxy_admin` has no implicit file grant.
+Files API enforces access to both files and [Vector Stores](README.md#vector-stores).
+It owns the upload and store catalogs and requests AuthZEN decisions.
+The gateway keeps no parallel list of owners or department grants.
+Files API checks system administrators through AuthZEN. A LiteLLM
+`proxy_admin` flag alone grants no access to files or stores.
 
-A model backend working for a user calls LiteLLM's Files routes with its own
+A model backend working for a user calls these routes with its own
 administrator key. It takes the user ID from
 [caller identity](README.md#caller-identity) and sends it in the
 `on_behalf_of` query parameter, which the proxy

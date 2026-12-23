@@ -1,0 +1,100 @@
+Enable the authenticated OpenAI vector store catalog and source collection.
+Pipe models advertising vector_store_search receive IDs to retrieve themselves.
+
+diff --git a/open_webui/main.py b/open_webui/main.py
+--- a/open_webui/main.py
++++ b/open_webui/main.py
+@@ -815,8 +815,13 @@
+
+ app.include_router(models.router, prefix='/api/v1/models', tags=['models'])
+ app.include_router(notifications.router, prefix='/api/v1/notifications', tags=['notifications'])
+ app.include_router(knowledge.router, prefix='/api/v1/knowledge', tags=['knowledge'])
++
++from open_webui.routers import vector_stores
++
++if vector_stores.ENABLED:
++    app.include_router(vector_stores.router, prefix='/api/v1/vector_stores', tags=['vector_stores'])
+ app.include_router(prompts.router, prefix='/api/v1/prompts', tags=['prompts'])
+ app.include_router(tools.router, prefix='/api/v1/tools', tags=['tools'])
+ app.include_router(mcp.router, prefix='/api/v1/mcp', tags=['mcp'])
+ app.include_router(skills.router, prefix='/api/v1/skills', tags=['skills'])
+@@ -2503,8 +2508,9 @@
+             'enable_ldap': config.get('ldap.enable'),
+             'enable_signup': config.get('ui.enable_signup'),
+             'enable_login_form': config.get('ui.enable_login_form'),
+             'enable_websocket': ENABLE_WEBSOCKET_SUPPORT,
++            'enable_openai_vector_stores': vector_stores.ENABLED,
+             **(
+                 {'websocket_heartbeat_interval': WEBSOCKET_HEARTBEAT_INTERVAL}
+                 if WEBSOCKET_HEARTBEAT_INTERVAL is not None
+                 else {}
+diff --git a/open_webui/utils/openai_files.py b/open_webui/utils/openai_files.py
+--- a/open_webui/utils/openai_files.py
++++ b/open_webui/utils/openai_files.py
+@@ -71,16 +71,21 @@
+     model_ids = (model.get('id'), (model.get('info') or {}).get('base_model_id'))
+     return any(OPENAI_FILES_API_MODELS_REGEX.match(model_id) for model_id in model_ids if model_id)
+
+
+-async def get_client(request, user) -> AsyncOpenAI:
++async def get_client(request, user, *, oauth_only=False) -> AsyncOpenAI:
+     """A Files API client that authenticates like the OpenAI connection with the same base URL."""
+     # Defined by speech-system-oauth.patch.
+     from open_webui.routers.openai import get_connection_api_key
+
+     headers = include_user_info_headers({}, user, request=request) if ENABLE_FORWARD_USER_INFO_HEADERS else {}
++    key = await get_connection_api_key(request, user, OPENAI_FILES_API_BASE_URL, '' if oauth_only else OPENAI_FILES_API_KEY)
++    if oauth_only and not key:
++        from fastapi import HTTPException
++
++        raise HTTPException(401, 'Sign in to use knowledge through the configured OpenAI connection.')
+     return AsyncOpenAI(
+-        api_key=await get_connection_api_key(request, user, OPENAI_FILES_API_BASE_URL, OPENAI_FILES_API_KEY),
++        api_key=key,
+         base_url=OPENAI_FILES_API_BASE_URL,
+         default_headers=headers,
+         default_query=OPENAI_FILES_API_PARAMS,
+         # The SDK's connect timeout, so an unreachable Files API fails fast on each retry.
+diff --git a/open_webui/utils/middleware.py b/open_webui/utils/middleware.py
+--- a/open_webui/utils/middleware.py
++++ b/open_webui/utils/middleware.py
+@@ -2774,8 +2774,19 @@
+         if machine_id:
+             log.debug('Excluded external plugins disabled by plugin configuration')
+         machine_id = None
+     files = form_data.pop('files', None)
++    from open_webui.routers import vector_stores
++
++    selected_stores = []
++    metadata.pop('vector_store_ids', None)
++    if vector_stores.ENABLED and files:
++        selected_stores, files = vector_stores.selections(files)
++        capabilities = ((model.get('info') or {}).get('meta') or {}).get('capabilities') or {}
++        if selected_stores and capabilities.get('vector_store_search'):
++            metadata['vector_store_ids'] = selected_stores
++            selected_stores = []
++
+     form_data.pop('folder_id', None)
+     metadata['machine_id'] = machine_id
+     can_author_skills = (
+         use_builtin_tools
+@@ -3251,8 +3262,19 @@
+                     )
+                     sources.extend(flags.get('sources', []))
+                 except Exception as e:
+                     log.exception(e)
++
++    if selected_stores and prompt:
++        passages, unavailable = await vector_stores.sources(request, user, selected_stores, prompt)
++        sources.extend(passages)
++        if unavailable:
++            notice = f'Could not search {unavailable} of {len(selected_stores)} selected knowledge bases.'
++            form_data['messages'] = add_or_update_system_message(
++                notice + ' Mention this limitation in the answer.', form_data['messages'], append=True
++            )
++            if event_emitter:
++                await event_emitter({'type': 'notification', 'data': {'type': 'warning', 'content': notice}})
+
+     file_context_enabled = is_file_context_enabled(model, metadata)
+
+     if file_context_enabled:

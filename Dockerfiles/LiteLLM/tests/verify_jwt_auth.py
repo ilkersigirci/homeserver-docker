@@ -274,6 +274,7 @@ async def _verify_mcp(call, app, user, authorization) -> None:
         Member,
     )
     from litellm.proxy.auth import auth_checks
+    from litellm.proxy.mcp_server.artifact_tools import ARTIFACTS_MCP_ID
     from litellm.types.mcp import MCPAuth
     from litellm.types.mcp_server.mcp_server_manager import MCPServer
 
@@ -298,8 +299,9 @@ async def _verify_mcp(call, app, user, authorization) -> None:
         response = await call()
         assert response.status_code == 200 and response.json()["team_id"] is None, response.text
         for role, servers_for_role in (
-            ("internal_user", {"open", "user_grant", "team_grant"}),
-            ("proxy_admin", set(servers)),
+            # With a database, LiteLLM also serves Artifacts to signed-in users.
+            ("internal_user", {"open", "user_grant", "team_grant", ARTIFACTS_MCP_ID}),
+            ("proxy_admin", {*servers, ARTIFACTS_MCP_ID}),
         ):
             user.user_role = role
             # An admin without explicit MCP permissions gets LiteLLM's admin view.

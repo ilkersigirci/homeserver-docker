@@ -10,16 +10,16 @@ Checks: tests/verify_oss.py
 diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/management_endpoints/ui_sso.py
 --- a/litellm/proxy/management_endpoints/ui_sso.py
 +++ b/litellm/proxy/management_endpoints/ui_sso.py
-@@ -163,7 +163,7 @@ from litellm.repositories.chunked_in import find_many_in
+@@ -168,7 +168,7 @@
  from litellm.repositories.prisma_protocols import TableActions
  from litellm.repositories.table_repositories import SSOConfigRepository
  from litellm.repositories.team_repository import TeamRepository
 -from litellm.repositories.user_repository import UserRepository, free_sso_user_creation
 +from litellm.repositories.user_repository import UserRepository
- from litellm.secret_managers.main import get_secret_bool, get_secret_str
+ from litellm.secret_managers.main import async_get_secret_str_with_env_fallback, get_secret_bool, get_secret_str
  from litellm.types.llms.base import LiteLLMBaseModel
  from litellm.types.proxy.management_endpoints.ui_sso import *  # noqa: F403
-@@ -3163,20 +3163,10 @@ async def insert_sso_user(
+@@ -3450,20 +3450,10 @@
          metadata={"auth_provider": getattr(result_openid, "provider")} if hasattr(result_openid, "provider") else {},
      )
 
@@ -44,16 +44,17 @@ diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/manage
 
 
  DefaultTeamJoin: TypeAlias = Callable[
-@@ -5364,22 +5354,10 @@ async def debug_sso_login(request: Request):
+@@ -5642,21 +5632,11 @@
      """
      _raise_if_sso_debug_disabled()
 
--    from litellm.proxy.proxy_server import premium_user
--
+-    from litellm.proxy.proxy_server import premium_user, saml_sso_cache
++    from litellm.proxy.proxy_server import saml_sso_cache
+
      microsoft_client_id: Final = os.getenv("MICROSOFT_CLIENT_ID", None)
      google_client_id: Final = os.getenv("GOOGLE_CLIENT_ID", None)
      generic_client_id: Final = os.getenv("GENERIC_CLIENT_ID", None)
-
+-
 -    ####### Check if user is a Enterprise / Premium User #######
 -    if microsoft_client_id is not None or google_client_id is not None or generic_client_id is not None:
 -        if premium_user is not True:
@@ -63,7 +64,6 @@ diff --git a/litellm/proxy/management_endpoints/ui_sso.py b/litellm/proxy/manage
 -                param="premium_user",
 -                code=status.HTTP_403_FORBIDDEN,
 -            )
--
+
      # get url from request
      redirect_url: Final = SSOAuthenticationHandler.get_redirect_url_for_sso(
-         request=request,

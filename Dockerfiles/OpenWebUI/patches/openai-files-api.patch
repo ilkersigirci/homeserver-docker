@@ -77,17 +77,17 @@ Files API file ID and extracts document text through a Files API.
 +            loader = self.openai_files_loader
          elif self.engine == 'tika' and self.config['rag.tika_server_url']:
              if self._is_text_file(file_ext, file_content_type):
-                 loader = TextLoader(file_path, encoding=self._detect_text_encoding(file_path))
+                 loader = TextLoader(file_path, encoding=Loader.detect_text_encoding(file_path))
 --- a/open_webui/routers/openai.py
 +++ b/open_webui/routers/openai.py
-@@ -1296,6 +1296,11 @@
-                         url = url_data if isinstance(url_data, str) else ''
-                         detail = 'auto'
-                     content_parts.append({'type': 'input_image', 'image_url': url, 'detail': detail})
+@@ -1382,6 +1382,11 @@
+                     content_parts.append({'type': 'input_image', 'image_url': url, 'detail': detail, **cache_control})
+                 elif part.get('type') == 'input_audio':
+                     content_parts.append(part)
 +                elif part.get('type') == 'input_image' and part.get('file_id'):
 +                    # An image openai-files-api.patch sends by Files API ID.
 +                    content_parts.append(
-+                        {'type': 'input_image', 'file_id': part['file_id'], 'detail': part.get('detail') or 'auto'}
++                        {'type': 'input_image', 'file_id': part['file_id'], 'detail': part.get('detail') or 'auto', **cache_control}
 +                    )
                  elif part.get('type') == 'file':
                      # OpenAI-compatible proxy path only. Open WebUI attachments are handled
@@ -129,7 +129,7 @@ Files API file ID and extracts document text through a Files API.
          output = message.get('output')
 --- /dev/null
 +++ b/open_webui/utils/openai_files.py
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,269 @@
 +"""Chat documents and images in an OpenAI-compatible Files API (homeserver openai-files-api.patch).
 +
 +A model matching OPENAI_FILES_API_MODELS_REGEX_PATTERN receives each user message's documents
@@ -147,10 +147,9 @@ Files API file ID and extracts document text through a Files API.
 +from pathlib import Path
 +
 +import httpx
-+from langchain_core.document_loaders import BaseLoader
-+from langchain_core.documents import Document
 +from open_webui.env import AIOHTTP_CLIENT_SESSION_SSL, ENABLE_FORWARD_USER_INFO_HEADERS
 +from open_webui.models.files import Files
++from open_webui.retrieval.loaders.base import BaseLoader, Document
 +from open_webui.storage.provider import Storage
 +from open_webui.utils.access_control.files import has_access_to_file
 +from open_webui.utils.files import FILE_CONTENT_URL_PATTERN

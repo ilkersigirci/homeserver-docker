@@ -69,19 +69,13 @@ Langflow client needs login scopes only; flows call the gateway with
 such as Keycloak, update the middleware's `Provider` settings and
 `LANGFLOW_EXTERNAL_AUTH_*` in [`apps/langflow.yml`](../../apps/langflow.yml).
 
-Langflow provisions every PocketID user as a regular user; unlike Open WebUI,
-it maps no identity-provider group to its administrator (superuser) role, and
-later logins never change that flag. Langflow restricts regular users' custom
-code by default (`custom_component_admin_only`). Their flows then refuse
-to build while a component is outdated ("Flow build blocked: outdated
-components must be updated"), so update saved flows after an image upgrade
-that changes component code. Opening such a flow can sign a regular user out:
-the editor refreshes outdated model components with their saved source, the
-restriction rejects it with 403, and the frontend treats the 403 as an expired
-session. For that update, make the owner a superuser and revoke it afterwards,
-as `bootstrap-admin` through `PATCH /api/v1/users/{user_id}` (`is_superuser`)
-from inside the backend container, since Traefik admits only PocketID sessions
-to Langflow's API.
+Langflow provisions regular users and leaves their roles unchanged on login.
+Saved flows embed component code. When an image changes a template, the
+default `custom_component_admin_only` policy can block those flows with HTTP
+403. Keep the owner a regular user. As an administrator, use Langflow's
+[upgrade check and selected repairs](https://docs.langflow.org/upgrade-check)
+with the installed component bundles. Back up the database before applying
+repairs in maintenance mode.
 
 ## Endpoint contract
 
@@ -173,6 +167,22 @@ runs, where it is empty. To apply them, add a
 flow's instructions, connect **Instructions** to it, and connect the prompt
 to **Agent Instructions**. Custom Python components can read
 `self.ctx.get("responses_instructions", "")`.
+
+## Search a knowledge base
+
+For a flow that always consults one shared collection, connect **Chat Input →
+Responses → Vector Store Search → model**. Set **Vector Store ID**, the
+LiteLLM base URL including `/v1` and an administrator service key from a
+secret global variable. Choose one to ten passages. Enable
+[caller identity](../LiteLLM/README.md#caller-identity) on its gateway route.
+
+The component searches with the authenticated end user's `on_behalf_of`
+and the current question. A request without that identity, including the
+Playground, is refused. The output is a new message with the question and
+filename-labelled excerpts. Keep it out of saved history. Access is checked
+on every invocation. Use the file component below for individual attachments.
+A store already attached in Open WebUI is searched by the UI for this turn.
+Avoid connecting a second search of the same collection in the flow.
 
 ## File references
 

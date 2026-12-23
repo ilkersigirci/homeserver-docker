@@ -134,7 +134,7 @@ def upstream_server() -> Iterator[Upstream]:
 
 
 @pytest.fixture(scope="session")
-def proxy(upstream_server: Upstream) -> Iterator[httpx.Client]:
+def proxy(upstream_server: Upstream, request: pytest.FixtureRequest) -> Iterator[httpx.Client]:
     """The running proxy, as its clients reach it."""
     subprocess.run(["service", "postgresql", "start"], check=True, stdout=subprocess.DEVNULL)
     # The database outlives the session, so the audit's sessions migrate it once.
@@ -148,6 +148,7 @@ def proxy(upstream_server: Upstream) -> Iterator[httpx.Client]:
     environment = {
         **{k: v for k, v in os.environ.items() if not k.startswith("OTEL_")},
         **ENVIRONMENT,
+        **getattr(request, "param", {}),
     }
     with (
         httpx.Client(base_url=f"http://127.0.0.1:{PROXY_PORT}", timeout=60) as client,

@@ -1,5 +1,33 @@
-ARG IMAGE_VERSION=v0.14.0-slim
-FROM ghcr.io/open-webui/open-webui:${IMAGE_VERSION}@sha256:a1f53f3eef2c36ea9881940691eeed6a99fea48288485b78a8d3eba860814a1e
+ARG IMAGE_VERSION=v0.14.3-slim
+FROM ghcr.io/open-webui/open-webui:${IMAGE_VERSION}@sha256:89dc128359c27d7380dc6096b03a53d3a5e9740289e859086b25acd1a3762b47 AS upstream
+
+# Rebuild only the workspace and chat client, keeping the matching release's
+# offline Pyodide packages and public notices.
+FROM --platform=$BUILDPLATFORM node:22-alpine3.22@sha256:cd7807368cf24826297cbad5dca1a44972ccfd770647db52a8c7589eb4599ac8 AS workspace
+ARG IMAGE_VERSION
+ARG SOURCE_VERSION=v0.14.3
+WORKDIR /ui
+ADD --checksum=sha256:7c1e6c4295e036f2e130a3c5cc683b5808c30f0cf93693a569b5f13921c22d01 \
+    https://codeload.github.com/open-webui/open-webui/tar.gz/refs/tags/${SOURCE_VERSION} /tmp/source.tar.gz
+RUN test "${SOURCE_VERSION}-slim" = "${IMAGE_VERSION}" \
+    && apk add --no-cache git patch \
+    && tar -xzf /tmp/source.tar.gz --strip-components=1 \
+    && rm /tmp/source.tar.gz
+RUN --mount=type=cache,target=/root/.npm \
+    ONNXRUNTIME_NODE_INSTALL_CUDA=skip CYPRESS_INSTALL_BINARY=0 npm ci --force --no-fund --no-audit
+COPY --from=upstream /app/build/pyodide/ static/pyodide/
+COPY workspace.patch /tmp/workspace.patch
+COPY src/KnowledgePage.svelte src/VectorStores.svelte src/lib/components/workspace/
+COPY src/vector_stores.ts src/lib/apis/
+RUN patch --batch --forward --fuzz=0 -p1 < /tmp/workspace.patch \
+    && npm run crypto:verify \
+    && node --max-old-space-size=12288 node_modules/vite/bin/vite.js build \
+    && find build -type f -name '*.map' -delete
+
+FROM upstream
+RUN rm -rf /app/build
+COPY --from=workspace /ui/build /app/build
+COPY src/vector_stores.py /app/backend/open_webui/routers/
 
 RUN --mount=type=bind,source=patches,target=/tmp/open-webui-patches \
     set -eux; \

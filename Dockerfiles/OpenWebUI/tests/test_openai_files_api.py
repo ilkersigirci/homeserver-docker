@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import httpx
 from open_webui.models.users import UserModel
 from open_webui.retrieval.loaders.main import Loader
-from open_webui.routers import openai, retrieval
+from open_webui.routers import openai, retrieval, vector_stores
 from open_webui.utils import middleware, openai_files
 from open_webui.utils import tools as builtin_tools
 from starlette.requests import Request
@@ -349,7 +349,7 @@ class SendImageIdsTest(FileIdsCase):
         inline.assert_not_awaited()
 
     def test_responses_connections_receive_images_sent_by_id(self) -> None:
-        image = {"type": "input_image", "file_id": "file-1", "detail": "high"}
+        image = {"type": "input_image", "file_id": "file-1", "detail": "high", "cache_control": {"type": "ephemeral"}}
         messages = [{"role": "user", "content": [{"type": "text", "text": "Compare them."}, image]}]
         payload = openai.convert_to_responses_payload({"model": "langflow/flow", "messages": messages})
 
@@ -366,6 +366,9 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
         session_id: str | None,
         file: SimpleNamespace | None = None,
         user_content: str | list = "Summarize",
+        *,
+        collection_id: str | None = None,
+        model_meta: dict | None = None,
     ) -> dict:
         """Process one chat request; record what retrieval, the builtin tools, and the model receive."""
         file = file or SimpleNamespace(
@@ -377,7 +380,8 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
             data={"content": "DOC TEXT"},
         )
         item = {"type": "file", "id": file.id, "name": file.filename}
-        model = {"id": model_id, "owned_by": "openai", "info": {"meta": {"capabilities": {"file_upload": True}}}}
+        meta = model_meta or {"capabilities": {"file_upload": True}}
+        model = {"id": model_id, "owned_by": "openai", "info": {"meta": meta}}
         state = SimpleNamespace(MODELS={model_id: model}, RERANKING_FUNCTION=None, EMBEDDING_FUNCTION=None)
         request = SimpleNamespace(app=SimpleNamespace(state=state), state=SimpleNamespace(), cookies={}, headers={})
         form_data = {
@@ -386,6 +390,8 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
             "messages": [{"role": "user", "content": user_content, "files": [item]}],
             "files": [item],
         }
+        if collection_id:
+            form_data["files"].append({"type": "collection", "id": collection_id})
         metadata = {
             "chat_id": "",
             "message_id": "m1",
@@ -434,7 +440,36 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
         seen["parts"] = [part for part in parts if part.get("type") == "file"]
         seen["images"] = [part for part in parts if part.get("type") in ("image_url", "input_image")]
         seen["files"] = [file["id"] for file in metadata.get("files") or []]
+        seen["vector_store_ids"] = metadata.get("vector_store_ids")
         return seen
+
+    async def test_vector_stores_are_searched_once_by_webui_or_delegated_to_the_pipe(self) -> None:
+        passage = {
+            "source": {"id": "vs_team:file-a", "name": "guide.md"},
+            "document": ["TEAM TEXT"],
+            "metadata": [{"source": "guide.md"}],
+        }
+        for capabilities, delegated in (({}, False), (None, False), ({"vector_store_search": True}, True)):
+            with (
+                self.subTest(capabilities=capabilities),
+                patch.object(vector_stores, "ENABLED", True),
+                patch.object(vector_stores, "sources", AsyncMock(return_value=([passage], 0))) as sources,
+            ):
+                seen = await self.process(
+                    "pipe" if delegated else "openai/gpt", "legacy", None,
+                    collection_id="vs_team", model_meta={"capabilities": capabilities},
+                )
+                self.assertEqual(seen["retrieval"], ["doc"])
+                self.assertIn("DOC TEXT", seen["text"])
+                if delegated:
+                    sources.assert_not_awaited()
+                    self.assertEqual(seen["vector_store_ids"], ["vs_team"])
+                    self.assertNotIn("TEAM TEXT", seen["text"])
+                else:
+                    sources.assert_awaited_once()
+                    self.assertEqual(sources.await_args.args[2:], (["vs_team"], "Summarize"))
+                    self.assertIsNone(seen["vector_store_ids"])
+                    self.assertIn("TEAM TEXT", seen["text"])
 
     async def test_preloaded_file_text_leaves_out_documents_sent_by_id(self) -> None:
         sent = await self.process("langflow/flow", "legacy", None)

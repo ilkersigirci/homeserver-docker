@@ -194,6 +194,44 @@ operation as a user key, a service-account key, and a key with neither, while
 the caller sends forged headers. The user and service-account keys have
 non-ASCII aliases. The backend must receive only the fields present on the key.
 
+### Vector Stores
+
+[`vector-stores.patch`](patches/permanent/vector-stores.patch) mounts
+[`files_vector_stores.py`](src/files_vector_stores.py) before the provider
+routes. Store, attachment, batch and search operations at `/v1/vector_stores`
+and `/vector_stores` use the configured OpenAI `files_settings` backend.
+The proxy rebuilds identity headers and forwards the query, body and
+response, including the Files service's `/options` discovery extension.
+Missing backend credentials or URL return 503.
+
+[Manage Vector Stores](patches/permanent/vector-stores-ui.patch) uses the
+dashboard's OpenAI client to list the caller's stores alongside LiteLLM
+registry entries. Rows marked **API** come from Files. Click an ID for
+details and search. **Test Vector Store** lists only these stores because
+the search route always goes to Files.
+
+Create and change Files stores through the OpenAI API or Open WebUI.
+LiteLLM's **Create Vector Store** and **Add Vector Store** use its own
+provider workflows. Registry actions and key grants apply to those
+connections only.
+
+Copy a store ID (`vs_…`) into the **Logs** ID search for the selected time
+range. The proxy records each forwarded operation as `vector_stores.*`
+with the caller, HTTP status, duration and store ID when available. List
+requests have no store ID. The gateway assigns zero cost to these requests.
+Embedding calls are accounted for separately.
+
+With full prompt storage enabled, successful operations show sanitized
+JSON in **Request & Response**. Searches also show the query, scores and
+retrieved passages in **Vector Store Requests**. The top-level response ID
+identifies the log entry. The Files response, including its own ID, is under
+`body`. Errors and file content downloads keep only operation metadata.
+
+LiteLLM's key and team storage restrictions and message redaction apply to
+both views. Anyone allowed to read these log details can see saved passages
+even after store access is revoked. Disable prompt storage for tenants
+whose document text must stay out of logs.
+
 ## Caller identity
 
 By default LiteLLM forwards the client's `user` and `safety_identifier`.

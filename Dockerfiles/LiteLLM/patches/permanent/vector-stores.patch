@@ -1,0 +1,71 @@
+Route the OpenAI vector store paths to the same files_settings service as
+/files. Register before the lazy native provider routers, including the batch
+routes in the OpenAI API route group for both JWT and key authentication.
+The backend scopes every operation with AuthZEN.
+
+Include store tags in the native Logs ID search within the same date and access filters.
+
+Checks: tests/verify_vector_stores.py, tests/integration/test_vector_stores.py
+
+diff --git a/litellm/proxy/proxy_server.py b/litellm/proxy/proxy_server.py
+--- a/litellm/proxy/proxy_server.py
++++ b/litellm/proxy/proxy_server.py
+@@ -23919,6 +23919,9 @@
+ include_router(app, openai_passthrough_router, RouteCategory.INFERENCE)
+ include_router(app, batches_router, RouteCategory.INFERENCE)
+ include_router(app, openai_files_router, RouteCategory.INFERENCE)
++from files_vector_stores import router as files_vector_stores_router
++
++include_router(app, files_vector_stores_router, RouteCategory.INFERENCE)
+ reserve_lazy_slot(app, "llm_passthrough")
+ include_router(app, pass_through_router, RouteCategory.DATAPLANE_LOCAL)
+ include_router(app, health_router, RouteCategory.HEALTH_PROBE)
+diff --git a/litellm/proxy/_types.py b/litellm/proxy/_types.py
+--- a/litellm/proxy/_types.py
++++ b/litellm/proxy/_types.py
+@@ -393,6 +393,14 @@
+         "/v1/vector_stores/{vector_store_id}/files/{file_id}",
+         "/vector_stores/{vector_store_id}/files/{file_id}/content",
+         "/v1/vector_stores/{vector_store_id}/files/{file_id}/content",
++        "/vector_stores/{vector_store_id}/file_batches",
++        "/v1/vector_stores/{vector_store_id}/file_batches",
++        "/vector_stores/{vector_store_id}/file_batches/{batch_id}",
++        "/v1/vector_stores/{vector_store_id}/file_batches/{batch_id}",
++        "/vector_stores/{vector_store_id}/file_batches/{batch_id}/cancel",
++        "/v1/vector_stores/{vector_store_id}/file_batches/{batch_id}/cancel",
++        "/vector_stores/{vector_store_id}/file_batches/{batch_id}/files",
++        "/v1/vector_stores/{vector_store_id}/file_batches/{batch_id}/files",
+         "/vector_store/list",
+         "/v1/vector_store/list",
+         # search
+diff --git a/litellm/proxy/spend_tracking/spend_management_endpoints.py b/litellm/proxy/spend_tracking/spend_management_endpoints.py
+--- a/litellm/proxy/spend_tracking/spend_management_endpoints.py
++++ b/litellm/proxy/spend_tracking/spend_management_endpoints.py
+@@ -2543,12 +2543,17 @@
+     raw: Final = f"${next_param_index}"
+     window_start: Final = f"${next_param_index + 1}"
+     window_end: Final = f"${next_param_index + 2}"
++    store: Final = (
++        f" OR request_tags @> jsonb_build_array('vector_stores'::text, {raw}::text)"
++        if search.startswith("vs_")
++        else ""
++    )
+     sql: Final = (
+         f"(request_id = {raw} OR ("
+         f"\"startTime\" >= ({window_start}::timestamptz AT TIME ZONE 'UTC') "
+         f"AND \"startTime\" <= ({window_end}::timestamptz AT TIME ZONE 'UTC') "
+         f'AND (litellm_call_id = {raw} OR api_key = {raw} OR team_id = {raw} OR "user" = {raw} OR end_user = {raw} '
+-        f"OR session_id = {raw} OR model_id = {raw})))"
++        f"OR session_id = {raw} OR model_id = {raw}{store})))"
+     )
+     return _SpendLogSearchCondition(sql=sql, params=(search, start_date, end_date))
+
+@@ -2672,7 +2677,7 @@
+         default=None,
+         description=(
+             "Match a log whose request_id, litellm_call_id, api_key (hash), team_id, user, end_user, "
+-            "session_id, or model_id equals this value. request_id matches across all time; the other columns "
++            "session_id, model_id or vector store ID equals this value. request_id matches across all time; the other columns "
+             "match inside start_date/end_date, which stay required"
+         ),
+     ),

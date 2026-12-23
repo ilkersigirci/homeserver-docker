@@ -206,15 +206,15 @@ diff --git a/litellm/proxy/management_helpers/audit_logs.py b/litellm/proxy/mana
 diff --git a/litellm/proxy/management_endpoints/internal_user_endpoints.py b/litellm/proxy/management_endpoints/internal_user_endpoints.py
 --- a/litellm/proxy/management_endpoints/internal_user_endpoints.py
 +++ b/litellm/proxy/management_endpoints/internal_user_endpoints.py
-@@ -88,7 +88,6 @@ from litellm.proxy.management_endpoints.key_management_endpoints import (  # noq
-     prepare_metadata_fields,
+@@ -90,7 +90,6 @@
      raise_on_key_config_model_list_change,
+     raise_on_lens_switch_change,
      raise_on_logging_credential_change,
 -    require_model_max_budget_license,
+     resolve_key_allowed_ips,
      validated_customer_key_metadata,
  )
- from litellm.proxy.management_helpers.audit_logs import with_audit_actor
-@@ -1567,7 +1566,6 @@ def _update_internal_user_params(
+@@ -1587,7 +1586,6 @@
                      _USER_MODEL_BUDGET_ADAPTER.validate_python({} if v is None else v)
                  except ValidationError as exc:
                      raise HTTPException(status_code=400, detail=str(exc)) from exc
