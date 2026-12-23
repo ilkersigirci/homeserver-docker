@@ -1,0 +1,32 @@
+--- a/src/index.tsx
++++ b/src/index.tsx
+@@ -3,4 +3,5 @@
+ import "@fontsource/inter/600.css";
+ import "@fontsource/roboto/index.css";
++import { loader } from "@monaco-editor/react";
+ import React from "react";
+ import { createRoot } from "react-dom/client";
+@@ -8,5 +9,7 @@
+ import App from "./App";
+ import "./index.css";
++
++loader.config({ paths: { vs: "/monaco/vs" } });
+-
++
+ const container = document.getElementById("root");
+ if (container) {
+--- a/src/App.css
++++ b/src/App.css
+@@ -1,4 +1,2 @@
+-@import url("https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300&display=swap");
+-
+ body {
+   overflow: hidden;
+--- a/src/components/EmbeddedPlayground.tsx
++++ b/src/components/EmbeddedPlayground.tsx
+@@ -45,5 +45,4 @@
+ import { DatastoreRelationshipEditor } from "./DatastoreRelationshipEditor";
+ import { EditorDisplay } from "./EditorDisplay";
+-import "./fonts.css";
+ import { Button } from "./ui/button";
+ import {

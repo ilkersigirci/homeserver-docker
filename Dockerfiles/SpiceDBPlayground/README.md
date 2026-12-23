@@ -1,57 +1,39 @@
 # SpiceDB Playground
 
-Builds the pinned official
-[SpiceDB Playground](https://github.com/authzed/playground) so that it works
-without internet. The page runs its own WebAssembly build of SpiceDB.
-It never connects to the deployment's datastore. The official page still
-requests external assets when opened. Each script under [`patches/`](patches/)
-removes one such dependency and checks when upstream makes it unnecessary.
+The [upstream Playground](https://github.com/authzed/playground) runs in the
+browser. This image serves Monaco locally and removes the Google Fonts request.
+It builds the editor and the `zed` terminal against the same SpiceDB release.
+Upstream ships separate WebAssembly binaries that can lag behind the server.
 
-- [`monaco-from-image.sh`](patches/monaco-from-image.sh): the code editor,
-  served by the image
-- [`no-google-fonts.sh`](patches/no-google-fonts.sh): no fonts from Google
+## Organization example
 
-## Offline use
+Optionally mount one **public, synthetic** validation file read-only at
+`/usr/share/nginx/html/static/organization.yaml`. Anyone who can open the
+page can download it. Include the schema inline. The browser cannot resolve
+a local `schemaFile` reference.
 
-Use the playground for examples. Its embedded SpiceDB can differ from the
-deployed release. Verify policy changes with the authz-center tests against
-the deployment image.
-
-**Share** needs a separate backend that this static image does not provide.
-Use **Download** and **Load From File** locally. If an empty Expected Relations
-tab exports `validation: null`, change that field to `validation: {}` before
-loading the YAML. The importer expects a mapping.
-
-## Removal
-
-Each patch is its own removal check: it stops the build when the page no
-longer names the host it replaces, because upstream then no longer needs it.
-Delete that patch and its entry above. The Dockerfile applies every script
-under `patches/`; build steps that belong to one patch are named in its
-header. When no patch is left, remove this image: run the official one, and
-delete this context, its workflow and its Renovate rules.
-
-The build does not open the page in a browser, so it does not notice a release
-that asks another host for something new. After an update, open the page once
-with the browser's network panel: it may ask only its own host. Add a patch
-for anything else, with the request it ends as its removal check.
-
-The page also names hosts for a chat widget, analytics and error reports. This
-release asks none of them when it opens, which that look confirms.
+On first use, **Organization** opens in an empty workspace. Saved edits
+survive a reload. Choose **Organization** from the document menu to reload
+the mounted example. Without a file, the built-in examples still work.
+Use **Download** and **Load From File** to exchange experiments offline.
+There is no sharing backend or connection to a running SpiceDB instance.
 
 ## Updating
 
-`IMAGE_VERSION` selects the official tag and the published tag.
-
-1. Renovate updates the tag and digest in `Dockerfile`.
-2. When the build stops in `monaco-from-image.sh`, the page names another
-    Monaco release: set `MONACO_VERSION` to it, and the checksum to the SHA-256
-    of that release's npm archive.
-3. Build from the repository root:
+1. Match `SPICEDB_VERSION` to the server. Renovate tracks it, the Playground
+    release (`IMAGE_VERSION`) and the CLI (`ZED_VERSION`). For changed source
+    archives, verify the release and update the Dockerfile checksums. On a
+    Playground update, check the commit of its `examples` submodule too.
+2. Build from the repository root. Source patches must apply without fuzz.
+    Drop each patch when upstream supplies that capability.
 
     ```sh
     docker build --progress=plain -t homeserver-spicedb-playground:check Dockerfiles/SpiceDBPlayground
     ```
 
-4. Open the page as [Removal](#removal) describes.
-5. Run `uvx prek run --files <changed-files>`.
+3. In a fresh browser profile, verify that only the Playground host receives
+    requests. Run the assertions, try a check in the terminal, then edit the
+    schema and reload. Verify the edit survives and the menu restores the
+    example. Check a second instance without the mount for a blank workspace.
+4. Run `uvx prek run --files <changed-files>`. CI tags by `IMAGE_VERSION`.
+    Pin the new published digest even when only WebAssembly or patches changed.

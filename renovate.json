@@ -68,6 +68,15 @@
       ],
       "registryUrlTemplate": "http://download.proxmox.com/debian/pbs-client?suite=trixie&components=test&binaryArch=arm64",
       "versioningTemplate": "deb"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfiles/SpiceDBPlayground/Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=github-releases depName=(?<depName>authzed/\\S+)\\s+ARG (?:IMAGE|SPICEDB|ZED)_VERSION=(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -88,7 +97,8 @@
         "Dockerfiles/Jupyter/**",
         "Dockerfiles/LiteLLM/**",
         "Dockerfiles/Marimo/**",
-        "Dockerfiles/ProxmoxBackupClient/**"
+        "Dockerfiles/ProxmoxBackupClient/**",
+        "Dockerfiles/SpiceDBPlayground/**"
       ],
       "enabled": false
     },
@@ -257,26 +267,19 @@
       ]
     },
     {
-      "description": "Ignore non-final images in the SpiceDB Playground Dockerfile",
-      "matchManagers": ["dockerfile"],
+      "description": "Track the Playground frontend and its two WebAssembly dependencies",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["github-releases"],
       "matchFileNames": ["Dockerfiles/SpiceDBPlayground/Dockerfile"],
-      "matchDepTypes": ["stage", "syntax"],
-      "enabled": false
-    },
-    {
-      "description": "Track SpiceDB Playground releases only",
-      "matchDatasources": ["docker"],
       "matchPackageNames": [
-        "ghcr.io/ilkersigirci/homeserver-spicedb-playground",
-        "ghcr.io/authzed/spicedb-playground"
+        "authzed/playground",
+        "authzed/spicedb",
+        "authzed/zed"
       ],
-      "sourceUrl": "https://github.com/authzed/playground",
-      "changelogUrl": "https://github.com/authzed/playground/releases",
-      "digest": {
-        "enabled": false
-      },
+      "enabled": true,
+      "groupName": "SpiceDB Playground",
       "prBodyNotes": [
-        "Use Dockerfiles/SpiceDBPlayground/README.md#updating. The build stops when a patch is no longer needed."
+        "Follow Dockerfiles/SpiceDBPlayground/README.md#updating for release checksums, matching the server and offline validation."
       ]
     },
     {

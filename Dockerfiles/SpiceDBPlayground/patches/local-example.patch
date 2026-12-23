@@ -1,0 +1,41 @@
+--- a/src/components/FullPlayground.tsx
++++ b/src/components/FullPlayground.tsx
+@@ -17,5 +17,5 @@
+   X,
+ } from "lucide-react";
+-import { useEffect, useRef, useState, useMemo, type ComponentProps, type ReactNode } from "react";
++import { useEffect, useRef, useState, useEffectEvent, type ComponentProps, type ReactNode } from "react";
+ import sjcl from "sjcl";
+ import { toast } from "sonner";
+@@ -889,5 +889,30 @@
+   onExampleChange: (example: Example) => void;
+ }) {
+-  const examples = useMemo(() => LoadExamples(), []);
++  const [examples, setExamples] = useState(LoadExamples);
++  const showExample = useEffectEvent((example: Example) => {
++    setExamples((items) => [example, ...items]);
++    // The user may have started editing while the file was downloading.
++    if (!datastore.isPopulated()) onExampleChange(example);
++  });
++
++  useEffect(() => {
++    const controller = new AbortController();
++    const { signal } = controller;
++    async function loadLocalExample() {
++      const response = await fetch("/static/organization.yaml", { signal, cache: "no-store" });
++      if (response.status === 404) return;
++      if (!response.ok) throw new Error(response.statusText);
++      const data = parseValidationYAML(await response.text());
++      if ("message" in data) throw new Error(data.message);
++      if (!signal.aborted) {
++        showExample({ id: "organization", title: "Organization", subtitle: "", data });
++      }
++    }
++    void loadLocalExample().catch((error) => {
++      if (!signal.aborted) toast.error("Could not load the organization example", { description: error.message });
++    });
++    return () => controller.abort();
++  }, []);
++
+   const identity = useDocumentIdentity(datastore, (id) => {
+     const example = examples.find((e) => e.id === id);
