@@ -1,29 +1,24 @@
 # Open WebUI
 
-The image builds the UI from the source release matching the pinned official
-Open WebUI slim runtime. Its patches let an
-Open WebUI that signs users in with OIDC send each user's own OAuth token where
-upstream allows only a shared key, let a Pipe describe the models it lists, let
-a connection leave out models or send them to the Responses API by pattern,
-set image connections from the environment, let chat documents and images go
-through an OpenAI-compatible Files API, and carry a deployment's name where
-upstream hardcodes Open WebUI's.
+The [frontend](frontend/) builds from the source release matching the pinned
+official slim runtime. The [backend](backend/) serves the resulting UI.
+Both ship in one image. See the [contributor guide](AGENTS.md) to work on
+either side independently.
 
 ## Image contents
 
-Each patch's header records the upstream gap, any upstream reports, what the
-patch changes, and its removal check.
+Check the patch headers for upstream reports and removal criteria.
 
-- [`pipes-user-context.patch`](patches/pipes-user-context.patch): a manifold
+- [`pipes-user-context.patch`](backend/patches/pipes-user-context.patch): a manifold
   Pipe's `pipes()` receives the user's OAuth token when it declares
   `__oauth_token__`, as `pipe()` does, so a Pipe can list each user's models
   with that user's credential.
-- [`pipes-model-info.patch`](patches/pipes-model-info.patch): each `pipes()`
+- [`pipes-model-info.patch`](backend/patches/pipes-model-info.patch): each `pipes()`
   entry may carry an `info` dict, which becomes the listed model's info, as a
   stored model record would provide it: description, capabilities, default
   tools, Filters, and Chat Variables form. A stored record still replaces it.
   Upstream declined this ([open-webui#23047](https://github.com/open-webui/open-webui/issues/23047)).
-- [`openai-exclude-model-ids.patch`](patches/openai-exclude-model-ids.patch):
+- [`openai-exclude-model-ids.patch`](backend/patches/openai-exclude-model-ids.patch):
   an OpenAI connection's `exclude_model_ids` in `OPENAI_API_CONFIGS` holds a
   list of glob patterns, such as `["acme/*"]`, matched against the provider's
   model IDs. Each time Open WebUI lists models, the matching ones are left out
@@ -32,7 +27,7 @@ patch changes, and its removal check.
   without stored model records or a `model_ids` allowlist. Any other value
   hides no model. Upstream tracks pattern support in the Model IDs filter as
   an open idea ([open-webui#23711](https://github.com/open-webui/open-webui/discussions/23711)).
-- [`openai-responses-model-ids.patch`](patches/openai-responses-model-ids.patch):
+- [`openai-responses-model-ids.patch`](backend/patches/openai-responses-model-ids.patch):
   an OpenAI connection's `responses_model_ids` in `OPENAI_API_CONFIGS` holds a
   list of glob patterns, such as `["langflow/*"]`, matched like
   `exclude_model_ids`; a workspace model matches by its base model. Matching
@@ -46,14 +41,14 @@ patch changes, and its removal check.
   ([open-webui#22905](https://github.com/open-webui/open-webui/issues/22905));
   once that filter accepts patterns (open-webui#23711), such a second
   connection replaces this patch.
-- [`speech-system-oauth.patch`](patches/speech-system-oauth.patch):
+- [`speech-system-oauth.patch`](backend/patches/speech-system-oauth.patch):
   speech-to-text, text-to-speech (the `openai` and `openai-realtime` engines),
   and realtime voice calls authenticate like the OpenAI connection with the
   same base URL. When that connection's `auth_type` is `system_oauth`, they
   send the user's OAuth token instead of their configured key; otherwise they
   keep the key. Only the auth type is shared; the connection's custom headers
   still apply to chat only.
-- [`image-connections-env.patch`](patches/image-connections-env.patch):
+- [`image-connections-env.patch`](backend/patches/image-connections-env.patch):
   `IMAGE_CONNECTIONS` holds a JSON array of the image connections that image
   generation and editing run on, in the shape the Admin Settings **Images &
   Videos** page saves through `POST /api/v1/images/config/update`. Unless
@@ -65,7 +60,7 @@ patch changes, and its removal check.
   startup rather than falling back to the legacy defaults, which send
   `OPENAI_API_KEY`. A connection without `access_grants` is admin-only, as
   upstream treats it.
-- [`openai-files-api.patch`](patches/openai-files-api.patch): chat documents
+- [`openai-files-api.patch`](backend/patches/openai-files-api.patch): chat documents
   and images use an OpenAI-compatible Files API, such as one behind LiteLLM's
   `files_settings`. Models that read files by ID receive both by ID, and
   files-api can extract the text of the document types it parses; see
@@ -73,21 +68,22 @@ patch changes, and its removal check.
   Upstream closed both native file input PRs unmerged
   ([open-webui#27627](https://github.com/open-webui/open-webui/pull/27627),
   [open-webui#27998](https://github.com/open-webui/open-webui/pull/27998)).
-- [`workspace.patch`](workspace.patch) and [`vector-stores.patch`](patches/vector-stores.patch)
+- [`workspace.patch`](frontend/patches/workspace.patch) and
+  [`vector-stores.patch`](backend/patches/vector-stores.patch)
   connect [Knowledge](#vector-stores) and the chat pickers to the same gateway.
-  Remove these patches and the corresponding files in `src/` when upstream
-  supports per-user OAuth management, attachment and retrieval against the
-  OpenAI Vector Stores API.
-- [`webui-name-suffix-env.patch`](patches/webui-name-suffix-env.patch):
+  Both Files and Vector Stores use [the same client](backend/src/open_webui/utils/openai_files.py).
+  Keep it while either feature needs it. Remove the Vector Stores patches
+  when upstream supports per-user OAuth management, attachment and retrieval
+  against the OpenAI Vector Stores API.
+- [`webui-name-suffix-env.patch`](backend/patches/webui-name-suffix-env.patch):
   `ENABLE_WEBUI_NAME_SUFFIX=false` keeps `WEBUI_NAME` without upstream's
   " (Open WebUI)" suffix; see [Branding](#branding).
-- [`mfa-issuer-webui-name.patch`](patches/mfa-issuer-webui-name.patch):
+- [`mfa-issuer-webui-name.patch`](backend/patches/mfa-issuer-webui-name.patch):
   authenticator apps list a user's two-factor account under `WEBUI_NAME`
   instead of "Open WebUI".
 
 A user without an OAuth session gets no token, never a fallback to a shared
-key. [`tests/`](tests/) checks every patch against the patched modules on
-every build.
+key.
 
 The connection dialog in Admin Settings does not show `exclude_model_ids` or
 `responses_model_ids`, and saving that connection there drops both. With
@@ -250,9 +246,6 @@ every upgrade:
 5. A patch here: one upstream gap per patch, opt-in when the behavior is
     deployment-specific, with a test and a removal check.
 
-Patching the frontend would mean rebuilding it in this image and rebasing the
-Svelte changes at every release.
-
 ## Closed networks
 
 Upstream settings cover an isolated deployment:
@@ -281,10 +274,8 @@ Test sign-in, the workspace and the chat picker after rebasing. Open a
 delete confirmation and follow an in-app link to a different store.
 Check that the dialog closes without a request to delete either store.
 
-The build applies every patch under `patches/` with zero fuzz and runs
-`tests/`, so an upstream change near a patch stops the build for review.
-
-At each Open WebUI upgrade, check each patch's removal condition first. Rebase
-a patch that no longer applies by editing the upstream files from the new image
-and regenerating the diff. Remove a patch, its test, and its entry above once
-an official release provides the behavior.
+Check each patch's removal condition first. Once upstream provides the
+behavior, remove the patch, its tests, its entry above and any unused modules.
+Check the [source paths](AGENTS.md#editing) against the new release before
+building. Docker would overwrite any upstream file at the same path.
+[Rebase and test](AGENTS.md) the remaining patches.

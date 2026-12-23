@@ -28,33 +28,6 @@ diff --git a/open_webui/main.py b/open_webui/main.py
                  {'websocket_heartbeat_interval': WEBSOCKET_HEARTBEAT_INTERVAL}
                  if WEBSOCKET_HEARTBEAT_INTERVAL is not None
                  else {}
-diff --git a/open_webui/utils/openai_files.py b/open_webui/utils/openai_files.py
---- a/open_webui/utils/openai_files.py
-+++ b/open_webui/utils/openai_files.py
-@@ -71,16 +71,21 @@
-     model_ids = (model.get('id'), (model.get('info') or {}).get('base_model_id'))
-     return any(OPENAI_FILES_API_MODELS_REGEX.match(model_id) for model_id in model_ids if model_id)
-
-
--async def get_client(request, user) -> AsyncOpenAI:
-+async def get_client(request, user, *, oauth_only=False) -> AsyncOpenAI:
-     """A Files API client that authenticates like the OpenAI connection with the same base URL."""
-     # Defined by speech-system-oauth.patch.
-     from open_webui.routers.openai import get_connection_api_key
-
-     headers = include_user_info_headers({}, user, request=request) if ENABLE_FORWARD_USER_INFO_HEADERS else {}
-+    key = await get_connection_api_key(request, user, OPENAI_FILES_API_BASE_URL, '' if oauth_only else OPENAI_FILES_API_KEY)
-+    if oauth_only and not key:
-+        from fastapi import HTTPException
-+
-+        raise HTTPException(401, 'Sign in to use knowledge through the configured OpenAI connection.')
-     return AsyncOpenAI(
--        api_key=await get_connection_api_key(request, user, OPENAI_FILES_API_BASE_URL, OPENAI_FILES_API_KEY),
-+        api_key=key,
-         base_url=OPENAI_FILES_API_BASE_URL,
-         default_headers=headers,
-         default_query=OPENAI_FILES_API_PARAMS,
-         # The SDK's connect timeout, so an unreachable Files API fails fast on each retry.
 diff --git a/open_webui/utils/middleware.py b/open_webui/utils/middleware.py
 --- a/open_webui/utils/middleware.py
 +++ b/open_webui/utils/middleware.py
