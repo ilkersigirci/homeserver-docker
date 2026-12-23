@@ -1,6 +1,6 @@
 services:
   open-webui:
-    image: ghcr.io/ilkersigirci/homeserver-open-webui:v0.14.0-slim@sha256:8069541feddde0604f995b49492a64bb78f56baadd1d70329f5fce043a1139c9
+    image: ghcr.io/ilkersigirci/homeserver-open-webui:v0.14.3-slim@sha256:a4bb756f22992784a5c8eb726778dea7b07815d6ad369cf17fcd1615df660214
     container_name: open-webui
     restart: $RESTART_POLICY_PROGRAMMING
     profiles:

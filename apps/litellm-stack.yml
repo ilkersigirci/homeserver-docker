@@ -27,8 +27,8 @@ x-litellm-service: &litellm-service
       hard: 8192
 
 x-litellm-env: &litellm-env
-  FILES_API_BASE_URL: ${FILES_API_BASE_URL:?Set the owned Files API URL including /v1}
-  FILES_GATEWAY_TOKEN: ${FILES_GATEWAY_TOKEN:?Set the shared Files API gateway secret}
+  FILES_API_BASE_URL: $FILES_API_BASE_URL
+  FILES_GATEWAY_TOKEN: $FILES_GATEWAY_TOKEN
   LITELLM_MASTER_KEY: $LITELLM_MASTER_KEY
   LITELLM_SALT_KEY: $LITELLM_SALT_KEY
   SSL_VERIFY: ${LITELLM_SSL_VERIFY:-true}
@@ -145,7 +145,7 @@ services:
   # Applies migrations and builds the request-log indexes, then exits.
   litellm-migrate:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.114.1@sha256:13893bc06df0996072e869d72c55dc39a5289604a8ed313bb2bfaa073f2548f5
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.115.0@sha256:389e3bc05d5b7988a8f52f60608f9f0ec747f50e1f92eeb96296fc4c3e95041e
     container_name: litellm-migrate
     restart: "no"
     command:
@@ -164,7 +164,7 @@ services:
   # LLM API (data plane): inference, models, files, responses, realtime.
   litellm-gateway:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.114.1@sha256:13893bc06df0996072e869d72c55dc39a5289604a8ed313bb2bfaa073f2548f5
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.115.0@sha256:389e3bc05d5b7988a8f52f60608f9f0ec747f50e1f92eeb96296fc4c3e95041e
     command:
       - gateway
     # container_name: litellm-gateway # NOTE: Omit container_name so Compose can run multiple gateway replicas.
@@ -229,7 +229,7 @@ services:
   # models, spend, SSO, SCIM, and MCP.
   litellm-backend:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.114.1@sha256:13893bc06df0996072e869d72c55dc39a5289604a8ed313bb2bfaa073f2548f5
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.115.0@sha256:389e3bc05d5b7988a8f52f60608f9f0ec747f50e1f92eeb96296fc4c3e95041e
     command:
       - backend
     # container_name: litellm-backend # NOTE: Omit container_name so Compose can run multiple backend replicas.
@@ -297,7 +297,7 @@ services:
   # Admin UI: the dashboard's static export served by nginx.
   litellm-ui:
     <<: *litellm-service
-    image: ghcr.io/ilkersigirci/homeserver-litellm:1.114.1@sha256:13893bc06df0996072e869d72c55dc39a5289604a8ed313bb2bfaa073f2548f5
+    image: ghcr.io/ilkersigirci/homeserver-litellm:1.115.0@sha256:389e3bc05d5b7988a8f52f60608f9f0ec747f50e1f92eeb96296fc4c3e95041e
     command:
       - ui
     networks:
