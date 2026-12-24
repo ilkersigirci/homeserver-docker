@@ -1,14 +1,5 @@
 http:
   routers:
-    t3code-rtr:
-      rule: "Host(`t3code.{{env "DOMAINNAME"}}`)"
-      entryPoints:
-        - websecure
-      middlewares:
-        - t3code-rate-limit
-        - middlewares-secure-headers-relaxed
-      service: t3code-svc
-
     marimo-local-rtr:
       rule: "Host(`marimo-local.{{env "DOMAINNAME"}}`)"
       entryPoints:
@@ -91,12 +82,6 @@ http:
       service: unavailable-svc
 
   middlewares:
-    # T3 loads ~160 assets at startup; the shared 100-request burst causes 429s.
-    t3code-rate-limit:
-      rateLimit:
-        average: 200
-        burst: 500
-
     langflow-oidc:
       plugin:
         traefik-oidc-auth:
@@ -121,11 +106,6 @@ http:
               Value: "{{`Bearer {{ .idToken }}`}}"
 
   services:
-    t3code-svc:
-      loadBalancer:
-        servers:
-          - url: "http://{{env "LOCAL_STATIC_IP"}}:3773"
-
     marimo-local-svc:
       loadBalancer:
         servers:
