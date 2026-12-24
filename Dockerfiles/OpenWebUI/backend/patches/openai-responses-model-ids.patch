@@ -20,12 +20,14 @@ Removal check: an Open WebUI release whose Model IDs filter accepts patterns
 (https://github.com/open-webui/open-webui/discussions/23711), so a second
 connection with api_type "responses" can list the matching models while the
 first leaves them out, or one that selects the API type per model.
+
+diff --git a/open_webui/routers/openai.py b/open_webui/routers/openai.py
 --- a/open_webui/routers/openai.py
 +++ b/open_webui/routers/openai.py
-@@ -1525,7 +1525,18 @@
-
+@@ -1618,7 +1618,18 @@ async def generate_chat_completion(
+ 
      headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
-
+ 
 -    is_responses = api_config.get('api_type') == 'responses'
 +    from fnmatch import fnmatchcase
 +
@@ -39,6 +41,6 @@ first leaves them out, or one that selects the API type per model.
 +            for pattern in responses_model_ids
 +        )
 +    )
-
+ 
      # Explicit continuation keeps llama.cpp from echoing the prefill in streamed replies.
      if (

@@ -18,12 +18,14 @@ config can neither hide a connection's whole list nor break model listing.
 
 Removal check: an Open WebUI release whose Model IDs filter accepts exclude
 patterns (discussion #23711); move these patterns there.
+
+diff --git a/open_webui/routers/openai.py b/open_webui/routers/openai.py
 --- a/open_webui/routers/openai.py
 +++ b/open_webui/routers/openai.py
-@@ -650,6 +650,26 @@
+@@ -704,6 +704,26 @@ async def get_all_models_responses(request: Request, user: UserModel) -> list:
                  # Catch non-list responses
                  model_list = []
-
+ 
 +            exclude_model_ids = api_config.get('exclude_model_ids')
 +            # Only a list of strings matches; a string would match by its characters.
 +            if isinstance(exclude_model_ids, list) and exclude_model_ids:

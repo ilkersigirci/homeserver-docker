@@ -12,9 +12,10 @@ still apply to chat only.
 Removal check: an Open WebUI release with an auth type for the OpenAI speech
 settings.
 
+diff --git a/open_webui/routers/audio/__init__.py b/open_webui/routers/audio/__init__.py
 --- a/open_webui/routers/audio/__init__.py
 +++ b/open_webui/routers/audio/__init__.py
-@@ -440,8 +440,10 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
+@@ -452,8 +452,10 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
      if not payload.get('voice'):
          payload['voice'] = await Config.get('audio.tts.voice')
      payload = {**payload, **(await Config.get('audio.tts.openai.params') or {})}
@@ -23,11 +24,11 @@ settings.
 +
      api_base_url = await Config.get('audio.tts.openai.api_base_url')
 +    api_key = await get_connection_api_key(request, user, api_base_url, await Config.get('audio.tts.openai.api_key'))
-
+ 
      headers = {
          'Content-Type': 'application/json',
-@@ -483,7 +485,11 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
-
+@@ -495,7 +497,11 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
+ 
  async def _tts_openai_realtime(request, payload, file_path, file_body_path, user):
      """Generate speech via the OpenAI Realtime API."""
 -    api_key = await Config.get('audio.tts.openai.api_key')
@@ -39,7 +40,7 @@ settings.
      if not isinstance(api_key, str) or not api_key.strip():
          raise HTTPException(400, 'Configure an OpenAI Realtime API key.')
      url = urlsplit(payload['api_base_url'])
-@@ -899,8 +905,12 @@ async def _transcribe_openai(request, file_path, filename, languages, file_dir,
+@@ -916,8 +922,12 @@ async def _transcribe_openai(request, file_path, filename, languages, file_dir,
      r = None
      try:
          session = await get_session()
@@ -51,11 +52,12 @@ settings.
 +            request, user, api_base_url, await Config.get('audio.stt.openai.api_key')
 +        )
          request_format = (await Config.get('audio.stt.openai.api_request_format') or 'multipart').lower()
-
+ 
          headers = {'Authorization': f'Bearer {api_key}'}
+diff --git a/open_webui/routers/audio/realtime.py b/open_webui/routers/audio/realtime.py
 --- a/open_webui/routers/audio/realtime.py
 +++ b/open_webui/routers/audio/realtime.py
-@@ -447,6 +447,15 @@ async def realtime_call(ws: WebSocket):
+@@ -451,6 +451,15 @@ async def realtime_call(ws: WebSocket):
              raise ValueError('Configure the Realtime model, voice, and transcription model')
          async with asyncio.timeout(30):
              async with asyncio.timeout(15):
@@ -71,12 +73,13 @@ settings.
                  ws_url, headers = await _get_realtime_connection(config)
                  if ENABLE_FORWARD_USER_INFO_HEADERS:
                      headers = include_user_info_headers(headers, user)
+diff --git a/open_webui/routers/openai.py b/open_webui/routers/openai.py
 --- a/open_webui/routers/openai.py
 +++ b/open_webui/routers/openai.py
-@@ -255,6 +255,22 @@ async def get_openai_connection(idx: int) -> tuple[str, str, dict]:
+@@ -258,6 +258,22 @@ async def get_openai_connection(idx: int) -> tuple[str, str, dict]:
      return url, key, api_config
-
-
+ 
+ 
 +async def get_connection_api_key(request, user, base_url: str, api_key: str) -> str:
 +    """Authenticate like the OpenAI connection with this base URL: its system_oauth sends the user's token."""
 +    # Not get_openai_connection(idx): Open WebUI pads api_keys to the URLs only when it lists models.

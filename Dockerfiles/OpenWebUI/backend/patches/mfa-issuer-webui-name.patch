@@ -9,6 +9,7 @@ label and keep working, since the issuer is not part of the code.
 Removal check: an Open WebUI release that names the TOTP issuer after
 WEBUI_NAME.
 
+diff --git a/open_webui/utils/mfa.py b/open_webui/utils/mfa.py
 --- a/open_webui/utils/mfa.py
 +++ b/open_webui/utils/mfa.py
 @@ -18,7 +18,7 @@ from cryptography.fernet import Fernet, InvalidToken
@@ -21,8 +22,8 @@ WEBUI_NAME.
  from open_webui.models.auths import Auth, AuthModel, Auths, MfaChallenge, MfaData, MfaLimit, MfaResetTicket
  from open_webui.models.config import Config
 @@ -257,7 +257,7 @@ async def load_challenge(token: str, kinds: set[str], *, attempt: bool = False):
-
-
+ 
+ 
  def setup_details(secret: str, email: str) -> dict:
 -    uri = pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name='Open WebUI')
 +    uri = pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=WEBUI_NAME)

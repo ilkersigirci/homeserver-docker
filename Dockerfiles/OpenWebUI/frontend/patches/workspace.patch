@@ -1,72 +1,13 @@
-Show the gateway catalog in Workspace and in the chat pickers when enabled.
+The UI for the server's vector-stores.patch, whose header states the upstream
+gap. Show the gateway catalog in Workspace and in the chat pickers when
+enabled.
 
-diff --git a/src/routes/(app)/workspace/knowledge/+page.svelte b/src/routes/(app)/workspace/knowledge/+page.svelte
---- a/src/routes/(app)/workspace/knowledge/+page.svelte
-+++ b/src/routes/(app)/workspace/knowledge/+page.svelte
-@@ -1,5 +1,5 @@
- <script>
--	import Knowledge from '$lib/components/workspace/Knowledge.svelte';
-+	import Knowledge from '$lib/components/workspace/KnowledgePage.svelte';
- </script>
+Removal check: the removal of the server's vector-stores.patch.
 
- <Knowledge />
-diff --git a/src/lib/components/chat/Tabs/Page.svelte b/src/lib/components/chat/Tabs/Page.svelte
---- a/src/lib/components/chat/Tabs/Page.svelte
-+++ b/src/lib/components/chat/Tabs/Page.svelte
-@@ -77,9 +77,9 @@
- 		'/workspace': () => import('$lib/components/workspace/WorkspaceRedirect.svelte'),
- 		'/workspace/models': () => import('$lib/components/workspace/Models.svelte'),
- 		'/workspace/models/create': () => import('$lib/components/workspace/Models/CreateModel.svelte'),
- 		'/workspace/models/edit': () => import('$lib/components/workspace/Models/EditModel.svelte'),
--		'/workspace/knowledge': () => import('$lib/components/workspace/Knowledge.svelte'),
-+		'/workspace/knowledge': () => import('$lib/components/workspace/KnowledgePage.svelte'),
- 		'/workspace/knowledge/create': () => import('$lib/components/workspace/Knowledge.svelte'),
- 		'/workspace/knowledge/:id': () =>
- 			import('$lib/components/workspace/Knowledge/KnowledgeBase.svelte'),
- 		'/workspace/prompts': () => import('$lib/components/workspace/Prompts.svelte'),
-@@ -133,8 +133,9 @@
- 				($user?.role === 'admin' || ($user?.permissions?.features?.channels ?? true)))) &&
- 		(parts[1] !== 'playground' || $user?.role === 'admin') &&
- 		(parts[1] !== 'workspace' ||
- 			!parts[2] ||
-+			($config?.features?.enable_openai_vector_stores && route === '/workspace/knowledge' && !$url.searchParams.has('local')) ||
- 			(($user?.role === 'admin' || $user?.permissions?.workspace?.[parts[2]]) &&
- 				(parts[2] !== 'tools' || $config?.features?.enable_tools)));
- </script>
-
-diff --git a/src/lib/stores/index.ts b/src/lib/stores/index.ts
---- a/src/lib/stores/index.ts
-+++ b/src/lib/stores/index.ts
-@@ -499,8 +499,9 @@
- 		auth: boolean;
- 		auth_trusted_header: boolean;
- 		enable_api_keys: boolean;
- 		enable_signup: boolean;
-+		enable_openai_vector_stores?: boolean;
- 		enable_login_form: boolean;
- 		enable_web_search?: boolean;
- 		enable_web_search_confirmation?: boolean;
- 		web_search_confirmation_content?: string;
-diff --git a/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte b/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
---- a/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
-+++ b/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
-@@ -7,9 +7,10 @@
- 	import { tick, getContext, onMount, onDestroy } from 'svelte';
-
- 	import { folders, user } from '$lib/stores';
- 	import { getFolders } from '$lib/apis/folders';
--	import { searchKnowledgeBases, searchKnowledgeFiles } from '$lib/apis/knowledge';
-+	import { searchChatKnowledge as searchKnowledgeBases } from '$lib/apis/vector_stores';
-+	import { searchKnowledgeFiles } from '$lib/apis/knowledge';
- 	import { removeLastWordFromString, isValidHttpUrl, isYoutubeUrl, decodeString } from '$lib/utils';
-
- 	import Tooltip from '$lib/components/common/Tooltip.svelte';
- 	import DocumentPage from '$lib/components/icons/DocumentPage.svelte';
 diff --git a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte b/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
 --- a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
 +++ b/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
-@@ -6,9 +6,10 @@
-
+@@ -8,7 +8,8 @@
  	import { folders, settings, machines, user } from '$lib/stores';
  	import { WEBUI_API_BASE_URL } from '$lib/constants';
  	import { getFolders } from '$lib/apis/folders';
@@ -76,58 +17,81 @@ diff --git a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte b/s
  	import { searchFiles, filesystemFile } from '$lib/apis/machines';
  	import { decodeString, isValidHttpUrl, isYoutubeUrl } from '$lib/utils';
  	import {
- 		resolveLocalizedModelDescription,
+diff --git a/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte b/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
+--- a/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
++++ b/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
+@@ -9,7 +9,8 @@
+ 
+ 	import { folders, user } from '$lib/stores';
+ 	import { getFolders } from '$lib/apis/folders';
+-	import { searchKnowledgeBases, searchKnowledgeFiles } from '$lib/apis/knowledge';
++	import { searchChatKnowledge as searchKnowledgeBases } from '$lib/apis/vector_stores';
++	import { searchKnowledgeFiles } from '$lib/apis/knowledge';
+ 	import { removeLastWordFromString, isValidHttpUrl, isYoutubeUrl, decodeString } from '$lib/utils';
+ 
+ 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 diff --git a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte b/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte
 --- a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte
 +++ b/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte
-@@ -2,9 +2,10 @@
- 	import { getAccessToken } from '$lib/stores/session';
+@@ -3,7 +3,8 @@
  	import { onDestroy, onMount, tick, getContext } from 'svelte';
-
+ 
  	import { decodeString } from '$lib/utils';
 -	import { searchKnowledgeBases, searchKnowledgeFilesById } from '$lib/apis/knowledge';
 +	import { searchChatKnowledge as searchKnowledgeBases } from '$lib/apis/vector_stores';
 +	import { searchKnowledgeFilesById } from '$lib/apis/knowledge';
-
+ 
  	import Tooltip from '$lib/components/common/Tooltip.svelte';
  	import Database from '$lib/components/icons/Database.svelte';
- 	import DocumentPage from '$lib/components/icons/DocumentPage.svelte';
-@@ -150,9 +151,9 @@
- 		});
+@@ -153,7 +154,7 @@
  		if (activeRequestId !== requestId) return res;
-
+ 
  		if (res) {
 -			total = res.total;
 +			total = res.total + (page > 1 ? items.filter((item) => item.vector_store).length : 0);
  			const pageItems = res.items;
-
+ 
  			if (items) {
- 				const existingIds = new Set(items.map((item) => item.id));
-@@ -242,8 +243,9 @@
- 								</Tooltip>
+@@ -247,6 +248,7 @@
  							</div>
  						</button>
-
+ 
 +						{#if !item.vector_store}
  						<Tooltip content={$i18n.t('Show Files')} placement="top">
  							<button
  								aria-label={$i18n.t('Show Files')}
- 								type="button"
-@@ -262,8 +264,9 @@
- 									<ChevronRight className="size-3" />
+@@ -267,6 +269,7 @@
  								{/if}
  							</button>
  						</Tooltip>
 +						{/if}
  					</div>
-
+ 
  					{#if selectedItem && selectedItem.id === item.id}
- 						<div class="ps-3 mb-1 flex flex-col gap-0.5">
+diff --git a/src/lib/components/chat/Tabs/Page.svelte b/src/lib/components/chat/Tabs/Page.svelte
+--- a/src/lib/components/chat/Tabs/Page.svelte
++++ b/src/lib/components/chat/Tabs/Page.svelte
+@@ -95,7 +95,7 @@
+ 		'/workspace/models': () => import('$lib/components/workspace/Models.svelte'),
+ 		'/workspace/models/create': () => import('$lib/components/workspace/Models/CreateModel.svelte'),
+ 		'/workspace/models/edit': () => import('$lib/components/workspace/Models/EditModel.svelte'),
+-		'/workspace/knowledge': () => import('$lib/components/workspace/Knowledge.svelte'),
++		'/workspace/knowledge': () => import('$lib/components/workspace/KnowledgePage.svelte'),
+ 		'/workspace/knowledge/create': () => import('$lib/components/workspace/Knowledge.svelte'),
+ 		'/workspace/knowledge/:id': () =>
+ 			import('$lib/components/workspace/Knowledge/KnowledgeBase.svelte'),
+@@ -162,6 +162,7 @@
+ 		(parts[1] !== 'playground' || $user?.role === 'admin') &&
+ 		(parts[1] !== 'workspace' ||
+ 			!parts[2] ||
++			($config?.features?.enable_openai_vector_stores && route === '/workspace/knowledge' && !$url.searchParams.has('local')) ||
+ 			(($user?.role === 'admin' || $user?.permissions?.workspace?.[parts[2]]) &&
+ 				(parts[2] !== 'tools' || $config?.features?.enable_tools)));
+ </script>
 diff --git a/src/lib/components/layout/Sidebar.svelte b/src/lib/components/layout/Sidebar.svelte
 --- a/src/lib/components/layout/Sidebar.svelte
 +++ b/src/lib/components/layout/Sidebar.svelte
-@@ -465,9 +465,9 @@
- 			case 'workspace':
+@@ -475,7 +475,7 @@
  				return (
  					$user?.role === 'admin' ||
  					$user?.permissions?.workspace?.models ||
@@ -136,40 +100,22 @@ diff --git a/src/lib/components/layout/Sidebar.svelte b/src/lib/components/layou
  					$user?.permissions?.workspace?.prompts ||
  					$user?.permissions?.workspace?.tools ||
  					$user?.permissions?.workspace?.skills
- 				);
 diff --git a/src/lib/components/layout/Sidebar/UserMenu.svelte b/src/lib/components/layout/Sidebar/UserMenu.svelte
 --- a/src/lib/components/layout/Sidebar/UserMenu.svelte
 +++ b/src/lib/components/layout/Sidebar/UserMenu.svelte
-@@ -262,9 +262,9 @@
- 			{#if profile}
+@@ -287,7 +287,7 @@
  				<hr class="border-base-50/30 dark:border-base-800/30 my-0.5 mx-1 p-0" />
  			{/if}
-
+ 
 -			{#if $user?.role === 'admin' || $user?.permissions?.workspace?.models || $user?.permissions?.workspace?.knowledge || $user?.permissions?.workspace?.prompts || $user?.permissions?.workspace?.tools || $user?.permissions?.workspace?.skills}
 +			{#if $user?.role === 'admin' || $user?.permissions?.workspace?.models || $config?.features?.enable_openai_vector_stores || $user?.permissions?.workspace?.knowledge || $user?.permissions?.workspace?.prompts || $user?.permissions?.workspace?.tools || $user?.permissions?.workspace?.skills}
  				<div
  					class="user-menu-row flex items-center w-full rounded-xl hover:bg-base-50/60 dark:hover:bg-base-800/60 transition-colors"
  				>
- 					<a
-diff --git a/src/lib/components/workspace/WorkspaceRedirect.svelte b/src/lib/components/workspace/WorkspaceRedirect.svelte
---- a/src/lib/components/workspace/WorkspaceRedirect.svelte
-+++ b/src/lib/components/workspace/WorkspaceRedirect.svelte
-@@ -8,9 +8,9 @@
- 	onMount(() => {
- 		if ($user?.role !== 'admin') {
- 			if ($user?.permissions?.workspace?.models) {
- 				goto('/workspace/models', { replaceState: true });
--			} else if ($user?.permissions?.workspace?.knowledge) {
-+			} else if ($config?.features?.enable_openai_vector_stores || $user?.permissions?.workspace?.knowledge) {
- 				goto('/workspace/knowledge', { replaceState: true });
- 			} else if ($user?.permissions?.workspace?.prompts) {
- 				goto('/workspace/prompts', { replaceState: true });
- 			} else if ($config?.features?.enable_tools && $user?.permissions?.workspace?.tools) {
 diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/workspace/Workspace.svelte
 --- a/src/lib/components/workspace/Workspace.svelte
 +++ b/src/lib/components/workspace/Workspace.svelte
-@@ -61,9 +61,9 @@
- 		const [modelRes, knowledgeRes, promptRes, skillRes, toolRes] = await Promise.all([
+@@ -63,7 +63,7 @@
  			canViewModels
  				? getModelItems(getAccessToken(), null, null, null, null, null, 1).catch(() => null)
  				: null,
@@ -178,10 +124,8 @@ diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/
  				? searchKnowledgeBases(getAccessToken(), null, null, 1, null).catch(() => null)
  				: null,
  			canViewPrompts
- 				? getPromptItems(getAccessToken(), null, null, null, null, null, 1).catch(() => null)
-@@ -73,9 +73,9 @@
- 		]);
-
+@@ -75,7 +75,7 @@
+ 
  		workspaceCounts.set({
  			models: getCount(modelRes),
 -			knowledge: getCount(knowledgeRes),
@@ -189,9 +133,7 @@ diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/
  			prompts: getCount(promptRes),
  			skills: getCount(skillRes),
  			tools: getCount(toolRes)
- 		});
-@@ -86,9 +86,10 @@
- 			if ($pageUrl.pathname.includes('/models') && !$user?.permissions?.workspace?.models) {
+@@ -88,7 +88,8 @@
  				goto('/', { replaceState: true });
  			} else if (
  				$pageUrl.pathname.includes('/knowledge') &&
@@ -201,19 +143,16 @@ diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/
  			) {
  				goto('/', { replaceState: true });
  			} else if (
- 				$pageUrl.pathname.includes('/prompts') &&
-@@ -177,9 +178,9 @@
- 									</span>
+@@ -179,7 +180,7 @@
  								</a>
  							{/if}
-
+ 
 -							{#if $user?.role === 'admin' || $user?.permissions?.workspace?.knowledge}
 +							{#if $config?.features?.enable_openai_vector_stores || $user?.role === 'admin' || $user?.permissions?.workspace?.knowledge}
  								<a
  									draggable="false"
  									data-sveltekit-keepfocus
- 									aria-current={activeWorkspaceSection === 'knowledge' ? 'page' : null}
-@@ -193,7 +194,7 @@
+@@ -194,7 +195,7 @@
  									<span
  										class="text-sm {($settings?.highContrastMode ?? false) ? '' : 'opacity-60'}"
  									>
@@ -222,3 +161,36 @@ diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/
  									</span>
  								</a>
  							{/if}
+diff --git a/src/lib/components/workspace/WorkspaceRedirect.svelte b/src/lib/components/workspace/WorkspaceRedirect.svelte
+--- a/src/lib/components/workspace/WorkspaceRedirect.svelte
++++ b/src/lib/components/workspace/WorkspaceRedirect.svelte
+@@ -9,7 +9,7 @@
+ 		if ($user?.role !== 'admin') {
+ 			if ($user?.permissions?.workspace?.models) {
+ 				goto('/workspace/models', { replaceState: true });
+-			} else if ($user?.permissions?.workspace?.knowledge) {
++			} else if ($config?.features?.enable_openai_vector_stores || $user?.permissions?.workspace?.knowledge) {
+ 				goto('/workspace/knowledge', { replaceState: true });
+ 			} else if ($user?.permissions?.workspace?.prompts) {
+ 				goto('/workspace/prompts', { replaceState: true });
+diff --git a/src/lib/stores/index.ts b/src/lib/stores/index.ts
+--- a/src/lib/stores/index.ts
++++ b/src/lib/stores/index.ts
+@@ -630,6 +630,7 @@ type Config = {
+ 		auth_trusted_header: boolean;
+ 		enable_api_keys: boolean;
+ 		enable_signup: boolean;
++		enable_openai_vector_stores?: boolean;
+ 		enable_login_form: boolean;
+ 		enable_web_search?: boolean;
+ 		enable_web_search_confirmation?: boolean;
+diff --git a/src/routes/(app)/workspace/knowledge/+page.svelte b/src/routes/(app)/workspace/knowledge/+page.svelte
+--- a/src/routes/(app)/workspace/knowledge/+page.svelte
++++ b/src/routes/(app)/workspace/knowledge/+page.svelte
+@@ -1,5 +1,5 @@
+ <script>
+-	import Knowledge from '$lib/components/workspace/Knowledge.svelte';
++	import Knowledge from '$lib/components/workspace/KnowledgePage.svelte';
+ </script>
+ 
+ <Knowledge />

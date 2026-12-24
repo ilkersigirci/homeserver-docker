@@ -1,11 +1,16 @@
-Upstream requests icons from Google for web search results and citations
-even with OFFLINE_MODE=true. These requests can disclose page URLs.
+Upstream gap: Open WebUI requests icons from Google for web search results
+and citations even with OFFLINE_MODE=true. These requests can disclose page
+URLs.
 https://github.com/open-webui/open-webui/issues/28229
 https://github.com/open-webui/open-webui/discussions/18443
 
-Remove when upstream can show the deployment's icon offline without external
-favicon requests, including on public shares, and keep site icons for
-signed-in users online.
+Show the deployment's own /favicon.png instead when OFFLINE_MODE=true or the
+viewer is signed out, since /api/config does not tell a signed-out viewer the
+mode.
+
+Removal check: an Open WebUI release that can show the deployment's icon
+offline without external favicon requests, including on public shares, and
+keeps site icons for signed-in users online.
 
 diff --git a/src/lib/components/chat/Messages/Citations.svelte b/src/lib/components/chat/Messages/Citations.svelte
 --- a/src/lib/components/chat/Messages/Citations.svelte
@@ -34,7 +39,7 @@ diff --git a/src/lib/components/chat/Messages/ResponseMessage/WebSearchResults.s
  <script lang="ts">
  	import { safeLinkUrl } from '$lib/utils';
 +	import { siteIconUrl } from '$lib/utils/siteIcon';
-
+ 
  	import ChevronDown from '$lib/components/icons/ChevronDown.svelte';
  	import ChevronUp from '$lib/components/icons/ChevronUp.svelte';
 @@ -71,7 +72,7 @@
@@ -57,5 +62,5 @@ diff --git a/src/lib/components/chat/Messages/ResponseMessage/WebSearchResults.s
 -							/>
 +							<img src={$siteIconUrl(url)} alt="{url} favicon" class="size-3.5" />
  						</div>
-
+ 
  						<div class="w-full text-sm line-clamp-1">

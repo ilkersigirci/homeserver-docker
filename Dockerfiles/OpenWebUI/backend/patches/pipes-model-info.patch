@@ -8,9 +8,11 @@ a stored model record provides. A stored record for the same model still
 replaces it.
 
 Removal check: an Open WebUI release that keeps model info from pipes().
+
+diff --git a/open_webui/functions.py b/open_webui/functions.py
 --- a/open_webui/functions.py
 +++ b/open_webui/functions.py
-@@ -121,6 +121,7 @@
+@@ -120,6 +120,7 @@ async def get_function_models(request):
                              'owned_by': 'openai',
                              'pipe': pipe_flag,
                              'has_user_valves': has_user_valves,

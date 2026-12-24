@@ -14,24 +14,26 @@ connections that persistent config stores win.
 Removal check: an Open WebUI release that sets image connections from the
 environment.
 
+diff --git a/open_webui/config.py b/open_webui/config.py
 --- a/open_webui/config.py
 +++ b/open_webui/config.py
-@@ -1557,6 +1557,9 @@ except JSONCodec.JSONDecodeError:
-
+@@ -1592,6 +1592,9 @@ except JSONCodec.JSONDecodeError:
+ 
  IMAGES_EDIT_COMFYUI_WORKFLOW_NODES = images_edit_comfyui_workflow_nodes
-
+ 
 +# A JSON array of image connections, as the IMAGE_CONNECTIONS field of POST /api/v1/images/config/update takes them.
 +IMAGE_CONNECTIONS = os.getenv('IMAGE_CONNECTIONS', '')
 +
  # Videos
-
+ 
  ENABLE_VIDEO_GENERATION = os.getenv('ENABLE_VIDEO_GENERATION', '').lower() == 'true'
+diff --git a/open_webui/utils/images/connections.py b/open_webui/utils/images/connections.py
 --- a/open_webui/utils/images/connections.py
 +++ b/open_webui/utils/images/connections.py
 @@ -513,6 +513,21 @@ async def migrate_legacy_image_config() -> list[dict]:
      if connections is not None:
          return connections
-
+ 
 +    from open_webui.config import IMAGE_CONNECTIONS
 +
 +    if IMAGE_CONNECTIONS:
