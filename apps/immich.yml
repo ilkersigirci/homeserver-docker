@@ -126,7 +126,7 @@ services:
   ##############################################
   # https://github.com/Salvoxia/immich-folder-album-creator
   immich-folder-album-creator:
-    image: salvoxia/immich-folder-album-creator:2.1.0@sha256:94516f1ad47d1b66b0bf2b996742fa12d13d5c03b67b4aa7abacb9ff195d7c0b
+    image: salvoxia/immich-folder-album-creator:3.0.0@sha256:f8b34fb61a773ed6d8e5c64dcdcfeaed7bad4f0efa2eaa993a83c65705186800
     container_name: immich-folder-album-creator
     restart: $RESTART_POLICY_MEDIA
     depends_on:
