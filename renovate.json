@@ -403,6 +403,27 @@
       "sourceUrl": "https://github.com/rustmailer/bichon"
     },
     {
+      "description": "Use GitHub releases for Dufs Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["sigoden/dufs"],
+      "sourceUrl": "https://github.com/sigoden/dufs"
+    },
+    {
+      "description": "Use GitHub releases for EdenText Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/stffnb/edentext"],
+      "sourceUrl": "https://github.com/stffnb/edentext"
+    },
+    {
+      "description": "Use GitHub releases for Euro-Office Document Server Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/euro-office/documentserver"],
+      "sourceUrl": "https://github.com/Euro-Office/DocumentServer"
+    },
+    {
       "description": "Use GitHub releases for ExcaliDash Docker image changelogs",
       "matchManagers": ["docker-compose"],
       "matchDatasources": ["docker"],
@@ -421,6 +442,13 @@
       "versionCompatibility": "^(?<version>\\d+\\.\\d+\\.\\d+)(?<compatibility>-stable)$",
       "versioning": "semver",
       "sourceUrl": "https://github.com/gtsteffaniak/filebrowser"
+    },
+    {
+      "description": "Use GitHub releases for Frigate Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/blakeblackshear/frigate"],
+      "sourceUrl": "https://github.com/blakeblackshear/frigate"
     },
     {
       "description": "Use GitHub releases for Glance Docker image changelogs",
@@ -493,6 +521,13 @@
       "enabled": false
     },
     {
+      "description": "Use GitHub releases for Immich Folder Album Creator Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["salvoxia/immich-folder-album-creator"],
+      "sourceUrl": "https://github.com/Salvoxia/immich-folder-album-creator"
+    },
+    {
       "description": "Use GitHub releases for Jellyfin Docker image changelogs",
       "matchManagers": ["docker-compose"],
       "matchDatasources": ["docker"],
@@ -552,11 +587,25 @@
       "enabled": false
     },
     {
+      "description": "Use GitHub releases for MeTube Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/alexta69/metube"],
+      "sourceUrl": "https://github.com/alexta69/metube"
+    },
+    {
       "description": "Use GitHub releases for Presenton Docker image changelogs",
       "matchManagers": ["docker-compose"],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/presenton/presenton"],
       "sourceUrl": "https://github.com/presenton/presenton"
+    },
+    {
+      "description": "Use GitHub releases for Quartz Docker image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/jackyzha0/quartz"],
+      "sourceUrl": "https://github.com/jackyzha0/quartz"
     },
     {
       "description": "Use GitHub releases for RabbitMQ Docker image changelogs",
