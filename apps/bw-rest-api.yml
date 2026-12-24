@@ -1,6 +1,6 @@
 services:
   bw-rest-api:
-    image: ghcr.io/kimdre/bitwarden-rest-api-server:2026.11.1@sha256:bb0a6940489bfa7b4d77ec5d464f30eb5fa5c6818811f2849747077382594743
+    image: ghcr.io/kimdre/bitwarden-rest-api-server:2026.11.1@sha256:d3b96922e68b18043dd8837ec3c64ef93e506db736103ac033dc195727bce655
     container_name: bw-rest-api
     restart: $RESTART_POLICY_CORE
     init: true
