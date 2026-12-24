@@ -62,6 +62,6 @@ and run the storage check on the Proxmox host before retrying `pct start 102`.
     before starting Immich. If it differs, stop and check the selected cluster.
 3. Let the NAS API finish migrations and index rebuilds before starting
     the matching worker and machine learning service on Titan. The first
-    model and album client downloads need internet access.
+    model download needs internet access.
 4. Check sign-in, smart search, the next scheduled album run and a new
     database backup on each upgraded instance.

@@ -132,17 +132,6 @@ services:
     depends_on:
       immich-server:
         condition: service_healthy
-    # The bundled immichpy still expects search fields removed in v4.
-    pre_start:
-      - entrypoint: ["pip", "download", "--no-index", "--no-deps", "--no-cache-dir", "--dest", "/client"]
-        command:
-          - https://files.pythonhosted.org/packages/2e/03/90e58e24bee3c11e27664477ab67fd4c2d2a2a88d6a5311204f38c7cfbf8/immichpy-11.0.0-py3-none-any.whl#sha256=99917dc60c3dfa2f53744e30fd1ec1dc0fa3840cf3c57b17ee23e02019dc8020
-        environment:
-          API_KEY: ""
-        volumes:
-          - $REPO_PATH/appdata/immich-folder-album-creator:/client
-    volumes:
-      - $REPO_PATH/appdata/immich-folder-album-creator:/client:ro
     profiles:
       - media
       - immich
@@ -163,7 +152,6 @@ services:
         soft: 4096
         hard: 8192
     environment:
-      PYTHONPATH: /client/immichpy-11.0.0-py3-none-any.whl
       API_URL: http://immich-server:2283/api
       API_KEY: $IMMICH_API_KEY
       ROOT_PATH: /mnt/media/Photos/Pictures
