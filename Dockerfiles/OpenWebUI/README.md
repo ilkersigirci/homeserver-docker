@@ -75,6 +75,9 @@ Check the patch headers for upstream reports and removal criteria.
   Keep it while either feature needs it. Remove the Vector Stores patches
   when upstream supports per-user OAuth management, attachment and retrieval
   against the OpenAI Vector Stores API.
+- [`offline-site-icons.patch`](frontend/patches/offline-site-icons.patch) uses
+  [the local `/favicon.png`](#branding) for web search results and citations
+  when `OFFLINE_MODE=true` or the viewer is signed out.
 - [`webui-name-suffix-env.patch`](backend/patches/webui-name-suffix-env.patch):
   `ENABLE_WEBUI_NAME_SUFFIX=false` keeps `WEBUI_NAME` without upstream's
   " (Open WebUI)" suffix; see [Branding](#branding).
@@ -255,7 +258,8 @@ Upstream settings cover an isolated deployment:
   embedding requests then trust it. The bundle replaces the default trust
   store, so include any public CAs still needed.
 - `OFFLINE_MODE=true` stops model downloads, update checks, plugin package
-  installs, and catalog lookups.
+  installs and catalog lookups. [The UI patch](#image-contents) also stops
+  requests to Google for site icons.
 - `ENABLE_PROFILE_IMAGE_URL_FORWARDING=false` stops redirects to external
   profile images, such as Gravatar's.
 - `TITLE_GENERATION_PROMPT_TEMPLATE` and `QUERY_GENERATION_PROMPT_TEMPLATE`
@@ -269,10 +273,10 @@ Upstream settings cover an isolated deployment:
 
 `IMAGE_VERSION` selects the official tag and the published tag. Match
 `SOURCE_VERSION` to the tag without `-slim` and update the checksum of the
-GitHub source tarball. The workspace build uses the release's Pyodide assets.
-Test sign-in, the workspace and the chat picker after rebasing. Open a
-delete confirmation and follow an in-app link to a different store.
-Check that the dialog closes without a request to delete either store.
+GitHub source tarball. Test sign-in, saving a Function, the workspace and the
+chat picker after rebasing. Open a delete confirmation and follow an in-app
+link to a different store. Check that the dialog closes without a request to
+delete either store.
 
 Check each patch's removal condition first. Once upstream provides the
 behavior, remove the patch, its tests, its entry above and any unused modules.

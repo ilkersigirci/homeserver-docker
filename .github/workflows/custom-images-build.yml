@@ -22,6 +22,10 @@ on:
         default: ""
         required: false
         type: string
+      build-args:
+        default: ""
+        required: false
+        type: string
       publish:
         required: true
         type: boolean
@@ -68,6 +72,7 @@ jobs:
       output: image
       platforms: ${{ inputs.platforms }}
       target: ${{ inputs.target }}
+      build-args: ${{ inputs.build-args }}
       push: ${{ inputs.publish }}
       meta-images: ghcr.io/${{ github.repository_owner }}/${{ inputs.repository }}
       meta-tags: type=raw,value=${{ needs.prepare.outputs.version }}

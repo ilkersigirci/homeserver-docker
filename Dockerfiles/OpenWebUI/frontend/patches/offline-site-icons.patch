@@ -1,0 +1,61 @@
+Upstream requests icons from Google for web search results and citations
+even with OFFLINE_MODE=true. These requests can disclose page URLs.
+https://github.com/open-webui/open-webui/issues/28229
+https://github.com/open-webui/open-webui/discussions/18443
+
+Remove when upstream can show the deployment's icon offline without external
+favicon requests, including on public shares, and keep site icons for
+signed-in users online.
+
+diff --git a/src/lib/components/chat/Messages/Citations.svelte b/src/lib/components/chat/Messages/Citations.svelte
+--- a/src/lib/components/chat/Messages/Citations.svelte
++++ b/src/lib/components/chat/Messages/Citations.svelte
+@@ -2,6 +2,7 @@
+ 	import { getContext } from 'svelte';
+ 	import { embed, showTabs, showEmbeds } from '$lib/stores';
+ 	import { isValidHttpUrl } from '$lib/utils';
++	import { siteIconUrl } from '$lib/utils/siteIcon';
+ 	import {
+ 		getCitations,
+ 		getCitedPassages,
+@@ -203,7 +204,7 @@
+ 				<div class="flex -space-x-1 items-center">
+ 					{#each urlCitations.slice(0, 3) as citation, idx}
+ 						<img
+-							src="https://www.google.com/s2/favicons?sz=32&domain={citation.source.name}"
++							src={$siteIconUrl(citation.source.name)}
+ 							alt="favicon"
+ 							class="size-4 rounded-full shrink-0 border border-base-0 dark:border-base-850 bg-base-0 dark:bg-base-900"
+ 							on:error={(e) => {
+diff --git a/src/lib/components/chat/Messages/ResponseMessage/WebSearchResults.svelte b/src/lib/components/chat/Messages/ResponseMessage/WebSearchResults.svelte
+--- a/src/lib/components/chat/Messages/ResponseMessage/WebSearchResults.svelte
++++ b/src/lib/components/chat/Messages/ResponseMessage/WebSearchResults.svelte
+@@ -1,5 +1,6 @@
+ <script lang="ts">
+ 	import { safeLinkUrl } from '$lib/utils';
++	import { siteIconUrl } from '$lib/utils/siteIcon';
+
+ 	import ChevronDown from '$lib/components/icons/ChevronDown.svelte';
+ 	import ChevronUp from '$lib/components/icons/ChevronUp.svelte';
+@@ -71,7 +72,7 @@
+ 					<div class=" flex justify-center items-center gap-3">
+ 						<div class="w-fit">
+ 							<img
+-								src="https://www.google.com/s2/favicons?sz=32&domain={item.link}"
++								src={$siteIconUrl(item.link)}
+ 								alt="{item?.title ?? item.link} favicon"
+ 								class="size-3.5"
+ 							/>
+@@ -109,11 +110,7 @@
+ 				>
+ 					<div class=" flex justify-center items-center gap-3">
+ 						<div class="w-fit">
+-							<img
+-								src="https://www.google.com/s2/favicons?sz=32&domain={url}"
+-								alt="{url} favicon"
+-								class="size-3.5"
+-							/>
++							<img src={$siteIconUrl(url)} alt="{url} favicon" class="size-3.5" />
+ 						</div>
+
+ 						<div class="w-full text-sm line-clamp-1">
