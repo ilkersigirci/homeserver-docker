@@ -45,7 +45,7 @@ services:
       homepage.description: "Published SilverBullet notes"
 
   quartz-build:
-    image: ghcr.io/jackyzha0/quartz:5.5.0@sha256:b4f9d1d427070b2fc789eb05b24341449b9499cecb84e8cc9d4d7c3fd5b1b079
+    image: ghcr.io/jackyzha0/quartz:5.6.0@sha256:1b4cf7992eae6065b3cb3305ff29eaf676ffaf45deafe21eab6a97996f9ba801
     profiles: [quartz-publish]
     restart: "no"
     command: [sh, /publish.sh]
