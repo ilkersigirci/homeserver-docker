@@ -69,8 +69,6 @@ env_vars_mapping:
   REOLINK_USER:
     item: "reolink.camera"
     field: "username"
-  SYNCTHING_API_KEY:
-    item: "syncthing.home"
   SYNCTHING_NOTES_FOLDER_ID:
     item: "syncthing.home"
   QUARTZ_REBUILD_WEBHOOK_SECRET:

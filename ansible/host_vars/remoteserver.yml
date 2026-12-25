@@ -63,8 +63,6 @@ env_vars_mapping:
     item: "cloud.oracle.ilker4fun"
   RYBBIT_BETTER_AUTH_SECRET:
     item: "Homeserver.remoteserver"
-  SYNCTHING_API_KEY:
-    item: "syncthing.remoteserver"
   TMDB_API_READ_ACCESS_TOKEN:
     item: "tmdb.themoviedb"
   TRAEFIK_ACCESSLOG_STATUS_CODES:

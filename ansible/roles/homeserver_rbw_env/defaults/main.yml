@@ -60,6 +60,8 @@ homeserver_rbw_env_default_mapping:
     item: "Homeserver.COMMON"
   S3_URL:
     item: "Homeserver.COMMON"
+  SYNCTHING_API_KEY:
+    item: "Homeserver.COMMON"
   TINYAUTH_CLIENT_ID:
     item: "pocketid.ilker"
   TINYAUTH_CLIENT_SECRET:

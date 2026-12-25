@@ -34,6 +34,7 @@ services:
     environment:
       PUID: $PUID
       PGID: $PGID
+      STGUIAPIKEY: $SYNCTHING_API_KEY
       TZ: $TZ
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--max-time", "3", "-o", "/dev/null", "http://127.0.0.1:8384/rest/noauth/health"]
