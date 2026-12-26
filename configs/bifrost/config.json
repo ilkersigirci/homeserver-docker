@@ -64,6 +64,12 @@
   },
   "providers": {
     "anthropic": {
+      "prompt_cache": {
+        "cache_control_injection_points": [
+          { "location": "message", "index": 0 },
+          { "location": "message", "index": -1 }
+        ]
+      },
       "keys": [
         {
           "name": "claude-work",
