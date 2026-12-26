@@ -20,9 +20,9 @@ homeserver_rbw_env_default_mapping:
     field: "username"
   CLOUDFLARE_IPS:
     item: "Homeserver.COMMON"
-  DIR_NAS_JET_SERVICES:
+  DIR_NAS_JET:
     item: "Homeserver.COMMON"
-  DIR_NAS_TANK_SERVICES:
+  DIR_NAS_TANK:
     item: "Homeserver.COMMON"
   GOTIFY_GATUS_NOTIFICATION_TOKEN:
     item: "gotify.remoteserver"

@@ -60,12 +60,12 @@ services:
       - 7071 # Web UI
     volumes:
       - type: bind
-        source: $DIR_NAS_JET_SERVICES/nas/versitygw/data
+        source: $DIR_NAS_JET/services/nas/versitygw/data
         target: /data
         bind:
           create_host_path: false
       - type: bind
-        source: $DIR_NAS_JET_SERVICES/nas/versitygw/versioning
+        source: $DIR_NAS_JET/services/nas/versitygw/versioning
         target: /versioning
         bind:
           create_host_path: false

@@ -43,7 +43,7 @@ services:
           create_host_path: false
       # NOTE: Incomplete files goes to SSD
       - type: bind
-        source: $DIR_NAS_JET_SERVICES/nas/sabnzbd/incomplete
+        source: $DIR_NAS_JET/services/nas/sabnzbd/incomplete
         target: /config/Downloads/incomplete
         bind:
           create_host_path: false

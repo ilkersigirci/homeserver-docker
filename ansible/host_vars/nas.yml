@@ -10,9 +10,9 @@ env_vars_mapping:
     item: "Homeserver.nas"
   DIR_MEDIA:
     item: "Homeserver.nas"
-  DIR_NAS_JET_SERVICES:
+  DIR_NAS_JET:
     item: "Homeserver.nas"
-  DIR_NAS_TANK_SERVICES:
+  DIR_NAS_TANK:
     item: "Homeserver.nas"
   DIR_NOTES:
     item: "Homeserver.nas"

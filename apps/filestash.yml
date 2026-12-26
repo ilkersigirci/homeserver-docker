@@ -105,6 +105,18 @@ services:
     volumes:
       # - $REPO_PATH/configs/filestash/filestash.bin:/app/filestash # NOTE: Enterprise binary v0.6.20260105. should be executable (chmod +x)
       - $REPO_PATH/data/filestash:/app/data/state
+      # Browsed with the `local` storage backend. Set its `path` to /mnt/ in the
+      # admin console attribute mapping. Child datasets are included.
+      - type: bind
+        source: $DIR_NAS_TANK
+        target: /mnt/tank
+        bind:
+          create_host_path: false
+      - type: bind
+        source: $DIR_NAS_JET
+        target: /mnt/jet
+        bind:
+          create_host_path: false
     environment:
       APPLICATION_URL: drive.$DOMAINNAME
       ADMIN_CONSOLE: $FILESTASH_ADMIN_PASSWORD_BCRYPT
