@@ -184,7 +184,7 @@ A model backend working for a user calls these routes with its own
 administrator key. It takes the user ID from
 [caller identity](README.md#caller-identity) and sends it in the
 `on_behalf_of` query parameter, which the proxy
-[forwards](README.md#file-extensions). Open WebUI's cross-owner re-indexing
+[forwards](README.md#files-api). Open WebUI's cross-owner re-indexing
 also needs an administrator key.
 
 Keep the gateway token private. Its holder can claim any owner. Keep
@@ -213,7 +213,7 @@ and [`config.yaml`](../../configs/litellm/config.yaml). The
 [integration tests](README.md#integration-tests) send tokens of a real issuer
 through the running proxy.
 
-[`verify_files_ownership.py`](tests/verify_files_ownership.py) checks on every
+[`verify_files_extra_fields.py`](tests/verify_files_extra_fields.py) checks on every
 build that each file operation gives the files backend exactly the
 authenticated key's user_id, team_id, and metadata, and nothing the caller sent
 ([file ownership](README.md#file-ownership)).

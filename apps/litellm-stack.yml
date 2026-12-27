@@ -186,8 +186,11 @@ services:
     mem_limit: "2G"
     volumes:
       - $REPO_PATH/configs/litellm/config.yaml:/app/litellm-config/config.yaml:ro
+      # Give each read-only gateway replica its own disk for multipart uploads.
+      - /var/tmp
     environment:
       <<: *litellm-env
+      TMPDIR: /var/tmp
       OTEL_SERVICE_NAME: litellm-gateway
     healthcheck:
       test:

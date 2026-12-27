@@ -14,6 +14,7 @@ def test_vector_store_catalog_is_the_files_backend(proxy, caller, upstream):
             ("POST", "/vs_1/search"),
             ("POST", "/vs_1/files"),
             ("GET", "/vs_1/files/file-test/content"),
+            ("POST", "/vs_1/files/file-test/retry"),
             ("POST", "/vs_1/file_batches"),
             ("GET", "/vs_1/file_batches/vsfb_a"),
             ("GET", "/vs_1/file_batches/vsfb_a/files"),
@@ -95,6 +96,35 @@ def test_store_requests_in_dashboard_logs(proxy, admin, caller, spend_logs):
     assert search["vector_store_search_response"]["data"][0]["score"] == 0.95
 
 
+def test_chat_searches_share_a_dashboard_session_without_forwarding_it(proxy, admin, caller, upstream, spend_logs):
+    user = caller()
+    chat = f"chat-{user.user_id}"
+    grouped = set()
+    for header, store, status in (
+        ("X-LiteLLM-Session-ID", "vs_quiet", 200),
+        ("X-Langflow-Session-Id", "vs_quiet", 200),
+        ("X-LiteLLM-Session-ID", "vs_missing", 404),
+        (None, "vs_quiet", 200),
+    ):
+        upstream.reset()
+        headers = {**user.token, header: chat} if header else user.token
+        path = f"vector_stores/{store}/search"
+        response = proxy.post("/v1/" + path, headers=headers, json={"query": "question"})
+        assert response.status_code == status
+        forwarded = upstream.request(path)["headers"]
+        assert "x-litellm-session-id" not in forwarded and "x-langflow-session-id" not in forwarded
+        [row] = spend_logs(response)
+        if header:
+            assert row["session_id"] == chat
+            grouped.add(row["request_id"])
+        else:
+            assert row["session_id"] != chat
+
+    session = proxy.get("/spend/logs/session/ui", headers=admin, params={"session_id": chat}).raise_for_status().json()
+    assert session["total"] == len(grouped) == 3
+    assert {row["request_id"] for row in session["data"]} == grouped
+
+
 def assert_search_is_private(proxy, spend_logs, headers):
     response = proxy.post(
         "/v1/vector_stores/vs_quiet/search", headers=headers, json={"query": ["private question", "more"]}
@@ -126,7 +156,75 @@ def test_file_content_is_always_private(proxy, caller, spend_logs):
     response = proxy.get("/v1/vector_stores/vs_quiet/files/file-test/content", headers=caller().key)
     assert response.status_code == 200 and "private document" in response.text
     [row] = spend_logs(response)
+    assert "format:original" not in row["request_tags"]
+    assert not row["response"] and not row["proxy_server_request"]
     assert "private" not in str(row)
+
+
+def test_original_format_on_search_preserves_logging(proxy, caller, spend_logs):
+    response = proxy.post(
+        "/v1/vector_stores/vs_quiet/search?format=original", headers=caller().key, json={"query": "private question"}
+    )
+    assert response.status_code == 200
+    [row] = spend_logs(response)
+    assert row["model"] == "vector_stores.search" and "format:original" not in row["request_tags"]
+    assert row["response"]["body"] == response.json()
+
+
+def test_original_uses_store_identity_and_metadata_only_logs(proxy, caller, upstream, spend_logs):
+    user = caller()
+    path = "vector_stores/vs_quiet/files/file-test/content"
+    for prefix, headers in (("/v1/", {**user.key, "Accept-Encoding": "identity"}), ("/", user.token)):
+        upstream.reset()
+        response = proxy.get(
+            prefix + path, params={"format": "original"}, headers={**headers, "x-litellm-user_api_key_user_id": "other"}
+        )
+        assert response.status_code == 200
+        assert response.content == b"private original\x00\xff" * 65536
+        assert response.headers["content-type"] == "application/octet-stream"
+        assert response.headers["cache-control"] == "private, no-store"
+        if "Accept-Encoding" in headers:
+            assert int(response.headers["content-length"]) == len(response.content)
+        seen = upstream.request(path)
+        assert seen["query"] == {"format": "original"}
+        assert seen["headers"]["accept-encoding"] == "identity"
+        assert seen["headers"]["authorization"] == "Bearer files-backend-key"
+        assert seen["headers"]["x-litellm-user_api_key_user_id"] == user.user_id
+        [row] = spend_logs(response)
+        assert row["model"] == "vector_stores.files.content"
+        assert row["user"] == user.user_id and row["status"] == "success"
+        assert {"vs_quiet", "http:200", "format:original"} <= set(row["request_tags"])
+        assert not row["response"] and not row["proxy_server_request"]
+        assert "private" not in str(row)
+
+
+@pytest.mark.parametrize(("output", "chunk"), [("original", b"original"), ("preview", b"pdf data")])
+def test_forward_byte_ranges_for_originals_and_pdf_previews(proxy, caller, upstream, output, chunk):
+    path = "vector_stores/vs_quiet/files/file-test/content"
+    headers = {**caller().token, "Range": "bytes=8-15", "Accept-Encoding": "identity"}
+    response = proxy.get("/v1/" + path + "?format=" + output, headers=headers)
+    assert response.status_code == 206
+    assert response.content == chunk
+    assert response.headers["content-length"] == "8"
+    assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-range"] == "bytes 8-15/1179648"
+    upstream.reset()
+    response = proxy.get("/v1/" + path, headers=headers)
+    assert response.status_code == 200
+    assert "range" not in upstream.request(path)["headers"]
+
+
+@pytest.mark.parametrize("store, status", [("vs_legacy", 200), ("vs_missing", 404), ("vs_pending", 409)])
+def test_original_preserves_json_from_older_backends_and_errors(proxy, caller, store, status):
+    response = proxy.get(f"/v1/vector_stores/{store}/files/file-test/content?format=original", headers=caller().key)
+    assert response.status_code == status
+    assert response.headers["content-type"] == "application/json"
+    if status == 200:
+        assert response.json()["data"] == [{"type": "text", "text": "private indexed text"}]
+    else:
+        assert response.json()["error"]["message"] == "private backend message"
+    if status == 409:
+        assert response.headers["x-should-retry"] == "false"
 
 
 @pytest.mark.parametrize("proxy", [{"STORE_PROMPTS_IN_SPEND_LOGS": "false"}], indirect=True, scope="session")

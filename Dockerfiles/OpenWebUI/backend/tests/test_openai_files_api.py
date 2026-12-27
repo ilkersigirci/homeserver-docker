@@ -2,9 +2,11 @@
 
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import os
 import re
+import ssl
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,9 +29,16 @@ MARKDOWN = "# Rapor\n\nÇıkarılan metin."
 CHAT_FILE_TOOLS = {"list_chat_files", "query_chat_files", "grep_chat_files"}
 
 
-class FakeFilesApi:
-    """files-api behind httpx.MockTransport: numbers each upload, answers status checks
-    with `statuses` in turn (the last one repeating), and serves `content`."""
+def load_files_module():
+    """Read the settings on a fresh import without changing the module used by other tests."""
+    spec = importlib.util.spec_from_file_location("openai_files_check", openai_files.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class FakeFilesApi(httpx.AsyncBaseTransport):
+    """Number each upload, answer status checks with `statuses` in turn, and serve `content`."""
 
     def __init__(
         self,
@@ -42,9 +51,11 @@ class FakeFilesApi:
         self.content = content or markdown(MARKDOWN)
         self.requests: list[httpx.Request] = []
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if request.method == "POST":
+            # MockTransport would buffer the request before we could check the size of each piece.
+            request.extensions["pieces"] = [piece async for piece in request.stream]
             if self.upload_status != 200:
                 return httpx.Response(self.upload_status, json={"error": {"message": "Unauthorized"}})
             return httpx.Response(200, json=file_object(f"file-{len(self.uploads)}", status="uploaded"))
@@ -75,7 +86,7 @@ async def parse_upload(upload: httpx.Request):
     """The upload's multipart form, parsed as a FastAPI Files API parses it."""
 
     async def receive() -> dict:
-        return {"type": "http.request", "body": upload.content, "more_body": False}
+        return {"type": "http.request", "body": b"".join(upload.extensions["pieces"]), "more_body": False}
 
     headers = [(b"content-type", upload.headers["content-type"].encode())]
     return await Request({"type": "http", "method": "POST", "headers": headers}, receive).form()
@@ -89,7 +100,7 @@ def files_api(api: FakeFilesApi, *patches, token: object = TOKEN, pattern: str =
 
     def http_client(**kwargs) -> httpx.AsyncClient:
         clients.append(kwargs)
-        return httpx.AsyncClient(transport=httpx.MockTransport(api))
+        return httpx.AsyncClient(transport=api)
 
     with contextlib.ExitStack() as stack:
         for manager in (
@@ -113,7 +124,7 @@ def files_api(api: FakeFilesApi, *patches, token: object = TOKEN, pattern: str =
 
 
 def stored_file(workdir: Path, id: str, name: str, content_type: str, **meta) -> SimpleNamespace:
-    path = workdir / name
+    path = workdir / f"{id}_{name}"
     path.write_bytes(f"{name} bytes".encode())
     return SimpleNamespace(
         id=id, user_id=USER.id, path=str(path), filename=name, meta={"content_type": content_type, **meta}, data={}
@@ -198,17 +209,24 @@ class SendFileIdsTest(FileIdsCase):
         self.assertEqual(upload.extensions["timeout"], {"connect": 5.0, "read": 300, "write": 300, "pool": 300})
         save_id.assert_awaited_once_with("new", {"openai_file_id": "file-1"})
 
-    async def test_the_files_api_receives_the_file_and_its_name(self) -> None:
+    async def test_the_files_api_receives_the_file_in_pieces_and_its_name(self) -> None:
+        content = os.urandom(4 * 1024 * 1024)
+        Path(self.records["new"].path).write_bytes(content)
         api = FakeFilesApi()
         await self.send({"id": "langflow/flow"}, api, AsyncMock())
 
-        form = await parse_upload(api.uploads[0])
+        [upload] = api.uploads
+        # Sent as one piece, a file is held in memory, and twice more while a TLS connection encrypts it.
+        sizes = [len(piece) for piece in upload.extensions["pieces"]]
+        self.assertLess(max(sizes), 1024 * 1024)
+        self.assertEqual(upload.headers["Content-Length"], str(sum(sizes)))
+        form = await parse_upload(upload)
         self.addAsyncCleanup(form.close)
         self.assertEqual(form["purpose"], "user_data")
         # httpx escapes quotes as HTML forms do; files-api and OpenAI decode them.
         self.assertEqual(form["file"].filename, "Rapor %22son%22 şubat 2026.docx")
         self.assertEqual(form["file"].content_type, "application/msword")
-        self.assertEqual(await form["file"].read(), 'Rapor "son" şubat 2026.docx bytes'.encode())
+        self.assertEqual(hashlib.sha256(await form["file"].read()).digest(), hashlib.sha256(content).digest())
 
     async def test_a_failed_upload_keeps_that_document_on_open_webui_handling(self) -> None:
         # Without an OAuth session, the upload carries no token, never the key, and is refused.
@@ -239,15 +257,21 @@ class SendFileIdsTest(FileIdsCase):
                 self.assertEqual(metadata["files"], self.files)
                 self.assertEqual(api.requests, [])
 
+    def test_tls_uses_webui_policy_and_loads_system_roots_once(self) -> None:
+        with patch("open_webui.env.AIOHTTP_CLIENT_SESSION_SSL", True):
+            context = load_files_module().FILES_SSL
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+        for setting in (False, context):
+            with self.subTest(setting=setting), patch("open_webui.env.AIOHTTP_CLIENT_SESSION_SSL", setting):
+                self.assertIs(load_files_module().FILES_SSL, setting)
+
     def test_an_invalid_pattern_or_a_missing_base_url_turns_file_ids_off(self) -> None:
         for base_url, pattern in ((GATEWAY, "^langflow/("), ("", "^langflow/")):
             with self.subTest(base_url=base_url, pattern=pattern):
-                # A fresh copy of the module reads the settings, as Open WebUI's first import does.
-                spec = importlib.util.spec_from_file_location("openai_files_check", openai_files.__file__)
-                module = importlib.util.module_from_spec(spec)
                 env = {"OPENAI_FILES_API_BASE_URL": base_url, "OPENAI_FILES_API_MODELS_REGEX_PATTERN": pattern}
                 with patch.dict(os.environ, env), self.assertLogs("openai_files_check", level="ERROR"):
-                    spec.loader.exec_module(module)
+                    module = load_files_module()
 
                 self.assertFalse(module.is_file_id_model({"id": "langflow/flow"}))
 
@@ -338,16 +362,6 @@ class SendImageIdsTest(FileIdsCase):
         self.assertEqual(metadata["files"], self.files)
         self.assertEqual(api.requests, [])
 
-    async def test_open_webui_does_not_inline_images_sent_by_id(self) -> None:
-        part = {"type": "input_image", "file_id": "file-1", "detail": "high"}
-        form_data = {"messages": [{"role": "user", "content": [part]}]}
-        inline = AsyncMock(return_value="data:image/png;base64,iVBORw0KGgo=")
-        with patch.object(middleware, "get_image_base64_from_url", inline):
-            await middleware.convert_url_images_to_base64(form_data, user=USER)
-
-        self.assertEqual(form_data["messages"][0]["content"], [part])
-        inline.assert_not_awaited()
-
     def test_responses_connections_receive_images_sent_by_id(self) -> None:
         image = {"type": "input_image", "file_id": "file-1", "detail": "high", "cache_control": {"type": "ephemeral"}}
         messages = [{"role": "user", "content": [{"type": "text", "text": "Compare them."}, image]}]
@@ -367,6 +381,7 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
         file: SimpleNamespace | None = None,
         user_content: str | list = "Summarize",
         *,
+        chat_id: str = "",
         collection_id: str | None = None,
         model_meta: dict | None = None,
     ) -> dict:
@@ -393,7 +408,7 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
         if collection_id:
             form_data["files"].append({"type": "collection", "id": collection_id})
         metadata = {
-            "chat_id": "",
+            "chat_id": chat_id,
             "message_id": "m1",
             "session_id": session_id,
             "files": form_data["files"],
@@ -457,7 +472,7 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
             ):
                 seen = await self.process(
                     "pipe" if delegated else "openai/gpt", "legacy", None,
-                    collection_id="vs_team", model_meta={"capabilities": capabilities},
+                    chat_id="chat-one", collection_id="vs_team", model_meta={"capabilities": capabilities},
                 )
                 self.assertEqual(seen["retrieval"], ["doc"])
                 self.assertIn("DOC TEXT", seen["text"])
@@ -467,7 +482,7 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("TEAM TEXT", seen["text"])
                 else:
                     sources.assert_awaited_once()
-                    self.assertEqual(sources.await_args.args[2:], (["vs_team"], "Summarize"))
+                    self.assertEqual(sources.await_args.args[2:], (["vs_team"], "Summarize", "chat-one"))
                     self.assertIsNone(seen["vector_store_ids"])
                     self.assertIn("TEAM TEXT", seen["text"])
 
@@ -503,6 +518,7 @@ class ChatPayloadTest(unittest.IsolatedAsyncioTestCase):
         inline = AsyncMock(return_value="data:image/png;base64,iVBORw0KGgo=")
         with patch.object(middleware, "get_image_base64_from_url", inline):
             sent = await self.process("langflow/flow", "legacy", None, image, copy.deepcopy(content))
+            inline.assert_not_awaited()
             upstream = await self.process("openai/gpt", "legacy", None, image, copy.deepcopy(content))
 
         self.assertEqual(sent["images"], [{"type": "input_image", "file_id": "file-photo", "detail": "auto"}])
@@ -550,7 +566,7 @@ class ExtractThroughFilesApiTest(unittest.IsolatedAsyncioTestCase):
             markdown_read = {"format": "markdown"} if request.url.path.endswith("/content") else {}
             self.assertEqual(dict(request.url.params), {"provider": "files", **markdown_read})
             self.assertEqual(request.headers["Authorization"], "Bearer user-token")
-        self.assertEqual(clients, [{"verify": openai_files.AIOHTTP_CLIENT_SESSION_SSL}])
+        self.assertEqual(clients, [{"verify": openai_files.FILES_SSL}])
 
     async def extract(self, api: FakeFilesApi, *patches, name: str = "report.pdf") -> list:
         """Load a stored file as processing an upload does."""

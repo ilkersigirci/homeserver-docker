@@ -1,0 +1,529 @@
+The native viewer assumes local file IDs. Let callers supply original bytes,
+indexed text and download URLs independently. Use PDF.js range loading for
+PDFs and Office previews. Keep uploaded HTML isolated even if chat previews
+allow forms, downloads or same-origin access.
+
+Removal check: the upstream read-only viewer supports external file sources,
+seekable previews, separate indexed text and isolated HTML.
+
+diff --git a/src/lib/components/chat/FileNav/FilePreview.svelte b/src/lib/components/chat/FileNav/FilePreview.svelte
+--- a/src/lib/components/chat/FileNav/FilePreview.svelte
++++ b/src/lib/components/chat/FileNav/FilePreview.svelte
+@@ -8,6 +8,7 @@
+ 	import MarkdownDocument from './MarkdownDocument.svelte';
+ 	import { settings, config } from '$lib/stores';
+ 	import { injectCsp } from '$lib/utils/csp';
++	import { knowledgeHtml } from '$lib/utils/knowledgeHtml';
+ 	import { parseCsv, sanitizeSvg } from '$lib/utils';
+ 	import Spinner from '../../common/Spinner.svelte';
+ 	import PdfPagesPreview from '../../common/PdfPagesPreview.svelte';
+@@ -85,6 +86,7 @@
+ 	export let overlay = false;
+ 	export let readOnly = false;
+ 	export let allowScripts: boolean | undefined = undefined;
++	export let isolatedHtml = false;
+ 
+ 	export let onSave: ((content: string) => Promise<void>) | null = null;
+ 	export let searchTarget: {
+@@ -364,14 +366,17 @@
+ 				<div class="absolute top-0 start-0 end-0 bottom-0 z-10"></div>
+ 			{/if}
+ 			<iframe
+-				srcdoc={injectCsp(fileContent, $config?.ui?.iframe_csp ?? '')}
++				referrerpolicy={isolatedHtml ? 'no-referrer' : undefined}
++				srcdoc={isolatedHtml
++					? knowledgeHtml(fileContent, $config?.ui?.iframe_csp ?? '')
++					: injectCsp(fileContent, $config?.ui?.iframe_csp ?? '')}
+ 				sandbox="{(allowScripts ?? $settings?.iframeSandboxAllowScripts ?? true)
+ 					? 'allow-scripts'
+-					: ''}{($settings?.iframeSandboxAllowDownloads ?? true)
++					: ''}{!isolatedHtml && ($settings?.iframeSandboxAllowDownloads ?? true)
+ 					? ' allow-downloads'
+-					: ''}{($settings?.iframeSandboxAllowForms ?? true)
++					: ''}{!isolatedHtml && ($settings?.iframeSandboxAllowForms ?? true)
+ 					? ' allow-forms'
+-					: ''}{($settings?.iframeSandboxAllowSameOrigin ?? false) ? ' allow-same-origin' : ''}"
++					: ''}{!isolatedHtml && ($settings?.iframeSandboxAllowSameOrigin ?? false) ? ' allow-same-origin' : ''}"
+ 				class="w-full h-full border-none bg-base-0"
+ 				title={$i18n.t('HTML Preview')}
+ 			/>
+diff --git a/src/lib/components/common/PDFViewer.svelte b/src/lib/components/common/PDFViewer.svelte
+--- a/src/lib/components/common/PDFViewer.svelte
++++ b/src/lib/components/common/PDFViewer.svelte
+@@ -26,6 +26,9 @@
+ 	export let className = 'w-full h-[70vh]';
+ 	export let targetPage: number | null = null;
+ 	export let singlePage = false;
++	export let rangeRequests = false;
++	export let httpHeaders: Record<string, string> | undefined = undefined;
++	export let onLoadError: ((status?: number) => void) | null = null;
+ 	export let itemLabel = 'Page';
+ 	export let onPageChange: ((page: number) => void) | null = null;
+ 	export let onComments: ((result: CommentResult) => void) | null = null;
+@@ -278,6 +281,7 @@
+ 	let loading = true;
+ 	let error = '';
+ 	let pdfDoc: PdfDocument | null = null;
++	let loadingTask: import('pdfjs-dist').PDFDocumentLoadingTask | null = null;
+ 	let pzInstance: PanZoom | null = null;
+ 	let zoomLevel = 1;
+ 	let rerenderTimer: ReturnType<typeof setTimeout> | null = null;
+@@ -702,7 +706,7 @@
+ 		cancelTextLayers();
+ 		pageObserver?.disconnect();
+ 		nearbyWrappers.clear();
+-		pdfDoc?.destroy();
++		void loadingTask?.destroy();
+ 		pdfDoc = null;
+ 		textRuns = null;
+ 		mappedDoc = null;
+@@ -713,17 +717,23 @@
+ 			const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+ 			pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+ 
+-			let pdfData: ArrayBuffer | Uint8Array;
++			let options: import('pdfjs-dist/types/src/display/api').DocumentInitParameters;
+ 			if (data) {
+-				pdfData = copyPdfData(data);
++				options = { data: copyPdfData(data) };
++			} else if (rangeRequests) {
++				// Let PDF.js negotiate ranges, with its normal full-file fallback.
++				options = { url: url!, httpHeaders, disableStream: true, disableAutoFetch: true, rangeChunkSize: 1024 * 1024 };
+ 			} else {
+ 				// Fetch with credentials so auth cookies are sent
+ 				const res = await fetch(url!, { credentials: 'include' });
+ 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+-				pdfData = await res.arrayBuffer();
++				options = { data: await res.arrayBuffer() };
+ 			}
+-			pdfDoc = await pdfjs.getDocument({ data: pdfData, wasmUrl: '/wasm/' }).promise;
+ 			if (token !== loadToken) return;
++			loadingTask = pdfjs.getDocument({ ...options, wasmUrl: '/wasm/' });
++			const loaded = await loadingTask.promise;
++			if (token !== loadToken) return;
++			pdfDoc = loaded;
+ 			pageCount = pdfDoc.numPages;
+ 			if (onComments) {
+ 				const doc = pdfDoc;
+@@ -752,8 +762,9 @@
+ 			}
+ 		} catch (e) {
+ 			if (token === loadToken) {
++				if (onLoadError) return onLoadError((e as { status?: number })?.status);
+ 				console.error('PDF render error:', e);
+-				error = 'Failed to load PDF.';
++				error = $i18n.t('Failed to load PDF.');
+ 				onCommentsError?.();
+ 			}
+ 		} finally {
+@@ -815,10 +826,8 @@
+ 		if (rerenderTimer) clearTimeout(rerenderTimer);
+ 		pzInstance?.dispose();
+ 		cancelTextLayers();
+-		if (pdfDoc) {
+-			pdfDoc.destroy();
+-			pdfDoc = null;
+-		}
++		void loadingTask?.destroy();
++		pdfDoc = null;
+ 	});
+ </script>
+ 
+@@ -839,7 +848,7 @@
+ 		class={singlePage ? 'overflow-hidden h-full overscroll-contain' : 'overflow-y-auto h-full'}
+ 		bind:this={outerContainer}
+ 		role="application"
+-		aria-label={`${itemLabel} viewer`}
++		aria-label={itemLabel === 'Slide' ? $i18n.t('Slide viewer') : $i18n.t('Page viewer')}
+ 		tabindex="0"
+ 		on:scroll={handleScroll}
+ 		on:wheel|nonpassive={handleWheel}
+@@ -865,7 +874,7 @@
+ 					class="shrink-0 min-w-7 h-7 inline-flex items-center justify-center p-1.5 rounded-md hover:bg-base-100 dark:hover:bg-base-800 transition text-base-500 dark:text-base-400 disabled:opacity-30"
+ 					disabled={selectedPage === 1}
+ 					on:click={() => selectPage(selectedPage - 1)}
+-					aria-label={`Previous ${itemLabel.toLowerCase()}`}
++					aria-label={itemLabel === 'Slide' ? $i18n.t('Previous slide') : $i18n.t('Previous page')}
+ 				>
+ 					<svg
+ 						xmlns="http://www.w3.org/2000/svg"
+@@ -889,7 +898,7 @@
+ 					class="shrink-0 min-w-7 h-7 inline-flex items-center justify-center p-1.5 rounded-md hover:bg-base-100 dark:hover:bg-base-800 transition text-base-500 dark:text-base-400 disabled:opacity-30"
+ 					disabled={selectedPage === pageCount}
+ 					on:click={() => selectPage(selectedPage + 1)}
+-					aria-label={`Next ${itemLabel.toLowerCase()}`}
++					aria-label={itemLabel === 'Slide' ? $i18n.t('Next slide') : $i18n.t('Next page')}
+ 				>
+ 					<svg
+ 						xmlns="http://www.w3.org/2000/svg"
+diff --git a/src/lib/components/workspace/Knowledge/KnowledgeBase/FileViewer.svelte b/src/lib/components/workspace/Knowledge/KnowledgeBase/FileViewer.svelte
+--- a/src/lib/components/workspace/Knowledge/KnowledgeBase/FileViewer.svelte
++++ b/src/lib/components/workspace/Knowledge/KnowledgeBase/FileViewer.svelte
+@@ -10,12 +10,15 @@
+ 		getFileIndexedText,
+ 		updateFileDataContentById
+ 	} from '$lib/apis/files';
++	import type { fileSource } from '$lib/apis/vector_stores';
+ 	import FilePreview from '$lib/components/chat/FileNav/FilePreview.svelte';
++	import PDFViewer from '$lib/components/common/PDFViewer.svelte';
+ 	import FileCodeEditor from '$lib/components/chat/FileNav/FileCodeEditor.svelte';
+ 	import Dropdown from '$lib/components/common/Dropdown.svelte';
+ 	import DropdownMenu from '$lib/components/common/DropdownMenu.svelte';
+ 	import Spinner from '$lib/components/common/Spinner.svelte';
+ 	import ChevronLeft from '$lib/components/icons/ChevronLeft.svelte';
++	import Document from '$lib/components/icons/Document.svelte';
+ 	import EllipsisHorizontal from '$lib/components/icons/EllipsisHorizontal.svelte';
+ 	import { fileName, type KnowledgeFile, type ViewerState, newViewerState } from './types';
+ 
+@@ -26,6 +29,12 @@
+ 	export let onClose = () => {};
+ 	export let onSaved = async () => {};
+ 	export let saving = false;
++	export let source: ReturnType<typeof fileSource> | null = null;
++	let truncated = false;
++	let indexedTruncated = false;
++	let printLayout = false;
++	let interactive = false;
++	$: pdf = source?.spreadsheet && !printLayout ? null : source?.pdf;
+ 	const i18n = getContext<any>('i18n');
+ 	let previewData: Record<string, any> = {};
+ 	let loading = false;
+@@ -44,10 +53,13 @@
+ 	let indexedEditor: FileCodeEditor;
+ 	let mounted = false;
+ 	$: name = fileName(file);
++	$: canRun = !!source && originalLoaded && /\.html?$/i.test(previewName) && ($settings?.iframeSandboxAllowScripts ?? true);
+ 	$: noOriginal = file.has_original === false || !!state.originalUnavailable;
++	$: waiting = source && file.status === 'processing';
+ 	$: if (
+ 		mounted &&
+ 		state.mode === 'indexed' &&
++		!waiting &&
+ 		state.indexed === null &&
+ 		!indexedLoading &&
+ 		!indexedError
+@@ -57,12 +69,21 @@
+ 		mounted &&
+ 		state.mode === 'preview' &&
+ 		!noOriginal &&
++		!(waiting && source?.spreadsheet && !pdf) &&
+ 		!originalLoaded &&
+ 		!loading &&
+ 		!previewError
+ 	)
+ 		loadOriginal();
+ 	$: if (noOriginal) state.mode = 'indexed';
++	$: if (source && state.mode === 'indexed' && loading) {
++		controller?.abort();
++		loading = false;
++	}
++	$: if (source && state.mode === 'preview' && indexedLoading) {
++		indexedController?.abort();
++		indexedLoading = false;
++	}
+ 
+ 	const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+ 	const loadIndexed = async () => {
+@@ -72,7 +93,9 @@
+ 		indexedLoading = true;
+ 		indexedError = '';
+ 		try {
+-			const content = await getFileIndexedText(getAccessToken(), file.id!, signal);
++			const sample = await source?.preview(signal);
++			const content = sample ? sample.text : await getFileIndexedText(getAccessToken(), file.id!, signal);
++			if (!signal.aborted) indexedTruncated = !!sample?.truncated;
+ 			if (!signal.aborted)
+ 				state = {
+ 					...state,
+@@ -88,45 +111,58 @@
+ 			if (!signal.aborted) indexedLoading = false;
+ 		}
+ 	};
+-	const loadOriginal = async () => {
++	const loadOriginal = async (retry = false) => {
+ 		controller?.abort();
+ 		controller = new AbortController();
+ 		const signal = controller.signal;
+ 		const key = ++request;
+ 		loading = true;
++		originalLoaded = false;
+ 		previewError = '';
+ 		previewData = {};
++		truncated = false;
+ 		sourceToggle = false;
+ 		if (objectUrl) URL.revokeObjectURL(objectUrl);
+ 		objectUrl = '';
+ 		try {
+-			const blob = await getFileBlobById(getAccessToken(), file.id!, { signal });
++			// Remote originals are always octet-stream. Choose the renderer by
++			// filename before fetching anything, and let the browser seek in media.
++			const local = source ? null : await getFileBlobById(getAccessToken(), file.id!, { signal });
+ 			if (signal.aborted || key !== request) return;
+-			const mime = (file.meta?.content_type || blob.type).split(';')[0].toLowerCase();
+-			const ext = name.split('.').pop()?.toLowerCase() || '';
+-			const codeFile = isCodeFile(name);
++			const binary = async () => {
++				const blob = local ?? (await source!.blob({ signal }));
++				signal.throwIfAborted();
++				return blob;
++			};
++			const buffer = async () => (await binary()).arrayBuffer();
++			const mime = (file.meta?.content_type || local?.type || '').split(';')[0].toLowerCase();
++			previewName = source?.previewName ?? name;
++			const ext = previewName.split('.').pop()?.toLowerCase() || '';
++			const codeFile = isCodeFile(previewName);
+ 			let data: Record<string, any>;
+-			previewName = name;
+-			if (mime === 'application/pdf' || ext === 'pdf')
+-				data = { filePdfData: await blob.arrayBuffer() };
++			if (pdf && source) {
++				await source.preparePdf(signal, retry);
++				data = { pdf };
++			} else if (mime === 'application/pdf' || ext === 'pdf')
++				data = { filePdfData: await buffer() };
+ 			else if (ext === 'svg' || mime === 'image/svg+xml') {
+ 				previewName = `${name}.svg`;
+ 				data = { fileContent: await getFileIndexedText(getAccessToken(), file.id!, signal) };
+ 				sourceToggle = true;
+ 			} else if (mime.startsWith('image/') || /^(png|jpe?g|gif|webp|avif|bmp|ico)$/.test(ext)) {
+-				objectUrl = URL.createObjectURL(blob);
++				objectUrl = URL.createObjectURL(await binary());
+ 				data = { fileImageUrl: objectUrl };
+ 			} else if (mime.startsWith('audio/') || /^(mp3|wav|ogg|m4a|flac)$/.test(ext)) {
+-				objectUrl = URL.createObjectURL(blob);
+-				data = { fileAudioUrl: objectUrl };
++				if (!source?.url) objectUrl = URL.createObjectURL(await binary());
++				data = { fileAudioUrl: source?.url ?? objectUrl };
+ 			} else if ((!codeFile && mime.startsWith('video/')) || /^(mp4|webm|mov)$/.test(ext)) {
+-				objectUrl = URL.createObjectURL(blob);
+-				data = { fileVideoUrl: objectUrl };
++				if (!source?.url) objectUrl = URL.createObjectURL(await binary());
++				data = { fileVideoUrl: source?.url ?? objectUrl };
+ 			} else if (ext === 'docx' || mime.includes('wordprocessingml'))
+-				data = { fileDocxData: await blob.arrayBuffer() };
++				data = { fileDocxData: await buffer() };
+ 			else if (ext === 'xlsx' || mime.includes('spreadsheetml')) {
+ 				const { readExcelWorkbook } = await import('$lib/utils/excelToTable');
+-				const bytes = await blob.arrayBuffer();
++				const bytes = await buffer();
+ 				if (signal.aborted || key !== request) return;
+ 				const workbook = await readExcelWorkbook(bytes);
+ 				if (!workbook.SheetNames.length) throw new Error($i18n.t('This workbook has no sheets.'));
+@@ -134,7 +170,7 @@
+ 				data = { excelWorkbook: workbook };
+ 			} else if (ext === 'pptx' || mime.includes('presentationml')) {
+ 				const { pptxToImages } = await import('$lib/utils/pptxToHtml');
+-				const result = await pptxToImages(await blob.arrayBuffer());
++				const result = await pptxToImages(await buffer());
+ 				data = { fileOfficeSlides: result.images };
+ 			} else if (
+ 				mime.startsWith('text/') ||
+@@ -144,7 +180,15 @@
+ 				) ||
+ 				mime.includes('json')
+ 			) {
+-				data = { fileContent: await getFileIndexedText(getAccessToken(), file.id!, signal) };
++				if (source) {
++					const preview = await source.previewText(signal);
++					if (signal.aborted || key !== request) return;
++					data = { fileContent: preview.text };
++					previewName = preview.name;
++					truncated = preview.truncated;
++				} else {
++					data = { fileContent: await getFileIndexedText(getAccessToken(), file.id!, signal) };
++				}
+ 				if (mime === 'text/csv' && ext !== 'csv') previewName = `${name}.csv`;
+ 				if (mime === 'text/html' && !/^html?$/.test(ext)) previewName = `${name}.html`;
+ 				if (mime.includes('json') && !/^(json|jsonc|jsonl|json5|ipynb)$/.test(ext))
+@@ -152,31 +196,53 @@
+ 				sourceToggle = /\.(md|markdown|mdx|csv|tsv|json|jsonc|jsonl|json5|html?|svg|ipynb)$/i.test(
+ 					previewName
+ 				);
+-			} else throw new Error($i18n.t('Preview is not available for this file type.'));
++			} else data = { unsupported: true };
+ 			if (signal.aborted || key !== request) return;
+ 			previewData = data;
+ 			originalLoaded = true;
+ 		} catch (error) {
+ 			if (!signal.aborted && key === request) {
+-				if (error instanceof FileContentError && error.status === 404)
++				if (error instanceof FileContentError && error.status === 404 && !source?.office)
+ 					state = { ...state, originalUnavailable: true, mode: 'indexed' };
++				else if (error instanceof DOMException && error.name === 'TimeoutError')
++					previewError = $i18n.t('The preview took too long. Try again or download the original.');
+ 				else previewError = message(error);
+ 			}
+ 		} finally {
+ 			if (!signal.aborted && key === request) loading = false;
+ 		}
+ 	};
+-	const download = async () => {
++	const toggleLayout = () => {
++		controller?.abort();
++		loading = originalLoaded = false;
++		previewError = '';
++		previewData = {};
++		printLayout = !printLayout;
++	};
++	const pdfError = (status?: number) => {
++		if (status === 404 && !source?.office)
++			state = { ...state, originalUnavailable: true, mode: 'indexed' };
++		else previewError = $i18n.t('Unable to show the preview. Try again, open Indexed text or download the original.');
++	};
++	const download = async (text = noOriginal) => {
+ 		try {
+-			const blob = await getFileBlobById(
+-				getAccessToken(),
+-				file.id!,
+-				noOriginal ? { filename: name } : { attachment: true }
+-			);
+-			const url = URL.createObjectURL(blob);
+ 			const link = document.createElement('a');
++			link.download = text && !name.endsWith('.txt') ? `${name}.txt` : name;
++			const remote = text ? source?.textUrl : source?.url;
++			if (remote) {
++				link.href = remote;
++				link.click();
++				return;
++			}
++			const blob = source
++				? await source.blob({ indexedOnly: text })
++				: await getFileBlobById(
++						getAccessToken(),
++						file.id!,
++						noOriginal ? { filename: name } : { attachment: true }
++					);
++			const url = URL.createObjectURL(blob);
+ 			link.href = url;
+-			link.download = noOriginal && !name.endsWith('.txt') ? `${name}.txt` : name;
+ 			link.click();
+ 			setTimeout(() => URL.revokeObjectURL(url), 1000);
+ 		} catch (error) {
+@@ -219,7 +285,7 @@
+ 				on:click={onClose}><ChevronLeft className="size-3.5" />{$i18n.t('Back')}</button
+ 			>{/if}
+ 		<span class="min-w-0 flex-1 truncate text-base-500" title={name}>{name}</span>
+-		{#if !noOriginal && (originalLoaded || previewError)}<button
++		{#if !noOriginal && (source || originalLoaded || previewError)}<button
+ 				type="button"
+ 				class="shrink-0 px-1 py-0.5 {state.mode === 'preview' ? '' : 'text-base-400'}"
+ 				aria-pressed={state.mode === 'preview'}
+@@ -268,10 +334,13 @@
+ 			>
+ 			<div slot="content">
+ 				<DropdownMenu
+-					><button type="button" on:click={download}>{$i18n.t('Download')}</button
+-					>{#if state.mode === 'preview' && !noOriginal}<button
++					><button type="button" on:click={() => download()}>{$i18n.t('Download')}</button>
++					{#if source && !noOriginal && file.status === 'completed'}
++						<button type="button" on:click={() => download(true)}>{$i18n.t('Download indexed text')}</button>
++					{/if}
++					{#if state.mode === 'preview' && !noOriginal && !previewData.unsupported}<button
+ 							type="button"
+-							on:click={loadOriginal}>{$i18n.t('Reload preview')}</button
++							on:click={() => loadOriginal()}>{$i18n.t('Reload preview')}</button
+ 						>{/if}
+ 					{#if state.mode === 'preview' && sourceToggle}<button
+ 							type="button"
+@@ -283,25 +352,90 @@
+ 		>
+ 	</div>
+ 	{#if state.mode === 'preview'}
+-		{#if previewError}<div class="p-4 text-xs text-base-500">
++		{#if source?.spreadsheet}
++			<button type="button" class="self-start px-3 py-1 text-xs text-base-500 hover:underline"
++				on:click={toggleLayout}
++				>{printLayout ? $i18n.t('Show first sheet') : $i18n.t('Show print layout')}</button
++			>
++		{/if}
++		{#if previewData.unsupported}
++			<div class="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center text-sm">
++				<Document className="size-8 text-base-400" />
++				<p role="status">{$i18n.t('Preview is not available for this file type.')}</p>
++				<div class="flex flex-wrap items-center justify-center gap-2">
++					<button type="button" class="rounded-xl bg-base-900 px-3 py-1.5 text-base-0 dark:bg-base-0 dark:text-base-900"
++						on:click={() => download()}>{$i18n.t('Download')}</button>
++					{#if file.status === 'completed' && !indexedError}
++						<button type="button" class="rounded-xl border border-base-200 px-3 py-1.5 dark:border-base-700"
++							on:click={() => (state.mode = 'indexed')}>{$i18n.t('View indexed text')}</button>
++					{/if}
++				</div>
++			</div>
++		{:else if previewError}<div class="p-4 text-xs text-base-500">
+ 				<p role="alert">{previewError}</p>
+-				<button class="mt-2" type="button" on:click={loadOriginal}>{$i18n.t('Retry')}</button>
++				<button class="mt-2" type="button" on:click={() => loadOriginal(true)}>{$i18n.t('Retry')}</button>
++			</div>
++		{:else if previewData.pdf}
++			<div class="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
++				<PDFViewer
++					{...previewData.pdf}
++					singlePage
++					rangeRequests
++					itemLabel={/\.(pptx?|odp)$/i.test(name) ? 'Slide' : 'Page'}
++					onLoadError={pdfError}
++					className="w-full h-full"
++				/>
+ 			</div>
+-		{:else}<FilePreview
+-				selectedFile={previewName}
+-				fileLoading={loading || !originalLoaded}
+-				{...previewData}
+-				readOnly
+-				allowScripts={false}
+-				bind:showRaw
+-				bind:selectedExcelSheet
+-			/>{/if}
++		{:else if pdf && source?.office}
++			<div class="flex flex-1 items-center justify-center gap-2 text-xs text-base-500" role="status">
++				<Spinner className="size-4" /> {$i18n.t('Preparing preview…')}
++			</div>
++		{:else if waiting && source?.spreadsheet}
++			<p class="px-3 py-2 text-xs text-base-500" role="status">{$i18n.t('Preparing spreadsheet preview…')}</p>
++		{:else}
++			{#if truncated}
++				<p class="px-3 py-2 text-xs text-base-500" role="status">
++					{source?.spreadsheet
++						? $i18n.t('Showing part of the first sheet. Download the workbook for all rows and sheets.')
++						: $i18n.t('Showing the beginning of this file. Download it to read the full text.')}
++				</p>
++			{/if}
++			{#if canRun && !showRaw}
++				<div class="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-base-500">
++					<span>{interactive ? $i18n.t('Interactive HTML') : $i18n.t('Static HTML')}</span>
++					<button
++						type="button"
++						class="rounded-lg px-2 py-1 text-base-800 hover:bg-base-100 dark:text-base-200 dark:hover:bg-base-800"
++						title={$i18n.t('Run scripts only in documents you trust')}
++						on:click={() => (interactive = !interactive)}
++					>{interactive ? $i18n.t('Disable scripts') : $i18n.t('Enable interactivity')}</button>
++				</div>
++			{/if}
++			{#key interactive && canRun}
++				<FilePreview
++					selectedFile={previewName}
++					fileLoading={loading || !originalLoaded}
++					{...previewData}
++					readOnly
++					isolatedHtml={!!source}
++					allowScripts={canRun && interactive}
++					bind:showRaw
++					bind:selectedExcelSheet
++				/>
++			{/key}{/if}
++	{:else if waiting}
++		<p class="px-3 py-2 text-xs text-base-500" role="status">{$i18n.t('Indexing…')}</p>
+ 	{:else if indexedLoading}<div class="p-4"><Spinner className="size-4" /></div>
+ 	{:else if indexedError}<div class="p-4 text-xs">
+ 			<p role="alert">{indexedError}</p>
+ 			<button type="button" on:click={loadIndexed}>{$i18n.t('Retry')}</button>
+ 		</div>
+ 	{:else if state.indexed !== null}
++		{#if indexedTruncated}
++			<p class="px-3 py-2 text-xs text-base-500" role="status">
++				{$i18n.t('Showing the beginning of the indexed text. Download the full text from File actions.')}
++			</p>
++		{/if}
+ 		<div class="min-h-0 flex-1">
+ 			<FileCodeEditor
+ 				bind:this={indexedEditor}

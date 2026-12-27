@@ -1,0 +1,38 @@
+Range previews of scans can read the entire file before showing page one.
+PDF.js prefetches every top-level child and walks the tree to validate
+the last page even with disableAutoFetch. For a page list with one child
+per reported page, defer those reads and check a direct final leaf in
+place. Keep normal traversal for intermediate pages and nested tails.
+
+https://github.com/mozilla/pdf.js/blob/v5.5.207/src/core/catalog.js
+https://github.com/mozilla/pdf.js/blob/v5.5.207/src/core/document.js
+
+Remove when the unpatched worker passes the range preview regression test.
+
+diff --git a/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs b/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs
+--- a/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs
++++ b/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs
+@@ -47877,10 +47877,22 @@
+         }
+         throw new FormatError("Page dictionary kids object is not an array.");
+       }
++      const root = currentNode === this.toplevelPagesDict;
++      const lazy = root && this.pdfManager.streamManager?.disableAutoFetch && count === kids.length;
++      // checkLastPage runs before the viewer can display the first page.
++      // A final leaf is the last page regardless of how earlier siblings nest.
++      if (lazy && pageIndex === count - 1 && kids[pageIndex] instanceof Ref) {
++        const leaf = await xref.fetchAsync(kids[pageIndex]);
++        if (leaf instanceof Dict && isName(leaf.getRaw("Type"), "Page") && !leaf.has("Kids")) {
++          currentPageIndex = pageIndex;
++          nodesToVisit.push(kids[pageIndex]);
++          continue;
++        }
++      }
+       for (let last = kids.length - 1; last >= 0; last--) {
+         const lastKid = kids[last];
+         nodesToVisit.push(lastKid);
+-        if (currentNode === this.toplevelPagesDict && lastKid instanceof Ref && !pageDictCache.has(lastKid)) {
++        if (root && !lazy && lastKid instanceof Ref && !pageDictCache.has(lastKid)) {
+           pageDictCache.put(lastKid, xref.fetchAsync(lastKid));
+         }
+       }

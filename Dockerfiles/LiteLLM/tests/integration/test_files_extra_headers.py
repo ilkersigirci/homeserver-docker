@@ -1,4 +1,4 @@
-"""files-extra-headers.patch: every file operation tells the files backend who is calling."""
+"""Every file operation tells the files backend who is calling."""
 
 
 def test_every_file_operation_carries_the_callers_identity(caller, file_requests):

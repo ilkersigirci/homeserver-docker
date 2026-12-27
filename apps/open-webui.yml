@@ -33,6 +33,7 @@ services:
     # Docs: https://docs.openwebui.com/reference/env-configuration
     environment:
       ENABLE_PERSISTENT_CONFIG: false
+      TMPDIR: /app/backend/data # NOTE: Native chat uploads can exceed the memory-backed /tmp. Knowledge uploads stream through.
       ############# WEBUI #############
       WEBUI_NAME: IlkerflixChat
       WEBUI_SECRET_KEY: $OPENWEBUI_WEBUI_SECRET_KEY
@@ -44,6 +45,11 @@ services:
       ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS: false
       ENABLE_DIRECT_CONNECTIONS: false
       BYPASS_MODEL_ACCESS_CONTROL: true
+      ############# SSL #############
+      AIOHTTP_CLIENT_SESSION_SSL: true
+      AIOHTTP_CLIENT_SESSION_TOOL_SERVER_SSL: true
+      ENABLE_WEB_LOADER_SSL_VERIFICATION: true
+      REQUESTS_VERIFY: true
       ############# OIDC #############
       ENABLE_SIGNUP: false
       ENABLE_LOGIN_FORM: false
@@ -79,7 +85,9 @@ services:
       ENABLE_OPENAI_API: true
       OPENAI_API_BASE_URL: $AIGATEWAY_BASE_URL
       OPENAI_API_KEY: "" # NOTE: Fill it when not using system_oauth
-      OPENAI_API_CONFIGS: '{"0":{"auth_type":"system_oauth","responses_model_ids":["langflow/*"],"headers":{"X-Langflow-Session-Id":"{{CHAT_ID}}"}}}' # NOTE: langflow/* models use the Responses API, which Langflow serves natively, while other models keep Chat Completions; X-Langflow-Session-Id keeps one Langflow session per chat, and the gateway's own settings forward it to flows (Dockerfiles/LangflowBackend/README.md).
+      # LiteLLM needs its explicit header for temporary chat IDs containing colons.
+      # Langflow uses its own header for conversation history on the Responses API.
+      OPENAI_API_CONFIGS: '{"0":{"auth_type":"system_oauth","responses_model_ids":["langflow/*"],"headers":{"X-LiteLLM-Session-ID":"{{CHAT_ID}}","X-Langflow-Session-Id":"{{CHAT_ID}}"}}}'
       ENABLE_BASE_MODELS_CACHE: false
       ############# IMAGE GENERATION AND EDIT #############
       ENABLE_IMAGE_GENERATION: true
@@ -117,9 +125,8 @@ services:
       ## INTERPRETER ##
       ENABLE_CODE_INTERPRETER: true
       CODE_INTERPRETER_ENGINE: pyodide
-      ############# CHAT ONLY #############
-      # Open WebUI only chats: knowledge, memory, and document search belong to
-      # external services. Attachments reach models whole, never as retrieved chunks.
+      ############# LOCAL RETRIEVAL #############
+      VECTOR_DB: disabled # NOTE: The embedding bypass alone still opens a local vector client on file deletion.
       BYPASS_EMBEDDING_AND_RETRIEVAL: true
       ENABLE_RETRIEVAL_QUERY_GENERATION: false # The bypass ignores retrieval queries.
       # Native tool calling otherwise offers every model the knowledge base tools.
@@ -128,9 +135,6 @@ services:
       ENABLE_NOTES: false
       ENABLE_CALENDAR: false
       ENABLE_AUTOMATIONS: false
-      CONTENT_EXTRACTION_ENGINE: mistral_ocr # docling mineru
-      MISTRAL_OCR_API_KEY: $MISTRAL_API_KEY
-      MISTRAL_API_KEY: $MISTRAL_API_KEY
       ############# USER PERMISSIONS #############
       USER_PERMISSIONS_CHAT_CONTROLS: true
       USER_PERMISSIONS_SETTINGS_INTERFACE: true
@@ -139,7 +143,8 @@ services:
       # NOTE: Temporary script-src data: exception. Open WebUI 0.12.0 inlines its realtime-call AudioWorklet as a data: URL because the file is under Vite's 4 KiB assetsInlineLimit. Remove it once Firefox stops logging the Report-Only violation below during a voice call.
       # NOTE: media-src blob: data: lets Read aloud play generated speech (blob:) and the silent clip that unlocks audio playback (data:).
       # NOTE: img-src blob: lets the knowledge file viewer show image previews, which it loads as blob: URLs.
-      CONTENT_SECURITY_POLICY: "default-src 'self'; script-src 'self' 'unsafe-inline' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob: data:; object-src 'none'; child-src 'self'; frame-src 'self' https://*.$BASE_DOMAINNAME; worker-src 'self'; frame-ancestors 'self' https://*.$BASE_DOMAINNAME; form-action 'self'; base-uri 'self'; manifest-src 'self';"
+      # Open WebUI reads pasted images from data URLs before uploading them.
+      CONTENT_SECURITY_POLICY: "default-src 'self'; script-src 'self' 'unsafe-inline' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; connect-src 'self' data:; media-src 'self' blob: data:; object-src 'none'; child-src 'self'; frame-src 'self' https://*.$BASE_DOMAINNAME; worker-src 'self'; frame-ancestors 'self' https://*.$BASE_DOMAINNAME; form-action 'self'; base-uri 'self'; manifest-src 'self';"
       # NOTE: Enforced script-src without data:. Browsers only log violations to the console because no report collector exists; Chromium does not report worklet loads.
       CONTENT_SECURITY_POLICY_REPORT_ONLY: "script-src 'self' 'unsafe-inline'"
       ############# OTEL #############
@@ -157,11 +162,21 @@ services:
       # HF_HUB_OFFLINE: 1
       ############# CUSTOM IMAGE SPECIFIC #############
       ENABLE_WEBUI_NAME_SUFFIX: false
-      ### OPENAI FILES API ###
-      # Saving Admin > Documents overwrites the engine; check GET /api/v1/retrieval/config afterwards.
-      # CONTENT_EXTRACTION_ENGINE: openai_files
-      # OPENAI_FILES_API_BASE_URL: https://aigateway.$DOMAINNAME/v1
-      # OPENAI_FILES_API_TIMEOUT: 300 # Default
+      ### OPENAI FILES AND VECTOR STORES ###
+      # Match the chat connection so both APIs use the signed-in user's OAuth token.
+      OPENAI_FILES_API_BASE_URL: $AIGATEWAY_BASE_URL
+      ENABLE_OPENAI_VECTOR_STORES: true
+      FILE_MAX_SIZE: 512 # Reject oversized uploads in the browser before sending any bytes.
+      # Saving Admin > Documents overwrites the engine. Check GET /api/v1/retrieval/config afterwards.
+      CONTENT_EXTRACTION_ENGINE: openai_files
+      # Only Langflow flows read documents and stored images by ID through the Responses API.
+      OPENAI_FILES_API_MODELS_REGEX_PATTERN: '^langflow/'
+      OPENAI_FILES_API_FILE_EXTENSIONS: >-
+        md,txt,json,xml,xlsx,xls,
+        pdf,docx,pptx,doc,ppt,rtf,csv,eml,html,odp,
+        png,jpeg,jpg,jp2,webp,gif,bmp,tiff,
+        mp3,wav,m4a,aac,flac,ogg,opus,wma,amr,mka,aiff,aif,
+        mp4,mkv,mov,avi,webm,mpeg,mpg,3gp,m4v,wmv,flv
     healthcheck:
       test: ["CMD", "curl", "--silent", "--fail", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 2m

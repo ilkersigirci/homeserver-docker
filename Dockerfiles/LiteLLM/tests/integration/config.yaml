@@ -91,5 +91,5 @@ callback_settings:
 
 files_settings:
   - custom_llm_provider: openai
-    api_base: http://127.0.0.1:9000/files-backend/v1
+    api_base: os.environ/FILES_API_BASE_URL
     api_key: files-backend-key

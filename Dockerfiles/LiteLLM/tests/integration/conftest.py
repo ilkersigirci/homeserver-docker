@@ -148,6 +148,7 @@ def proxy(upstream_server: Upstream, request: pytest.FixtureRequest) -> Iterator
     environment = {
         **{k: v for k, v in os.environ.items() if not k.startswith("OTEL_")},
         **ENVIRONMENT,
+        "FILES_API_BASE_URL": "http://127.0.0.1:9000/files-backend/v1",
         **getattr(request, "param", {}),
     }
     with (

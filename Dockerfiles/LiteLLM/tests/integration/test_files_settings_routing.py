@@ -1,4 +1,4 @@
-"""files-settings-routing.patch: every file operation goes to the files_settings backend."""
+"""Every file operation goes to the files_settings backend."""
 
 
 def test_every_file_operation_reaches_the_files_settings_backend(caller, file_requests):

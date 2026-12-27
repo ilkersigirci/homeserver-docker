@@ -1,8 +1,10 @@
-The UI for the server's vector-stores.patch, whose header states the upstream
-gap. Show the gateway catalog in Workspace and in the chat pickers when
-enabled.
+Open WebUI's knowledge browser and chat pickers assume a local catalog.
+When the gateway catalog is enabled, use the per-user service provided by
+vector-stores.patch. Allow the file list to supply attachment status and
+actions without offering local file operations.
 
-Removal check: the removal of the server's vector-stores.patch.
+Removal check: upstream's workspace and pickers can manage and attach the
+gateway catalog with the signed-in user's permissions.
 
 diff --git a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte b/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
 --- a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
@@ -84,7 +86,7 @@ diff --git a/src/lib/components/chat/Tabs/Page.svelte b/src/lib/components/chat/
  		(parts[1] !== 'playground' || $user?.role === 'admin') &&
  		(parts[1] !== 'workspace' ||
  			!parts[2] ||
-+			($config?.features?.enable_openai_vector_stores && route === '/workspace/knowledge' && !$url.searchParams.has('local')) ||
++			($config?.features?.enable_openai_vector_stores && route === '/workspace/knowledge') ||
  			(($user?.role === 'admin' || $user?.permissions?.workspace?.[parts[2]]) &&
  				(parts[2] !== 'tools' || $config?.features?.enable_tools)));
  </script>
@@ -112,38 +114,72 @@ diff --git a/src/lib/components/layout/Sidebar/UserMenu.svelte b/src/lib/compone
  				<div
  					class="user-menu-row flex items-center w-full rounded-xl hover:bg-base-50/60 dark:hover:bg-base-800/60 transition-colors"
  				>
+diff --git a/src/lib/components/workspace/Knowledge/KnowledgeBase/EntryRow.svelte b/src/lib/components/workspace/Knowledge/KnowledgeBase/EntryRow.svelte
+--- a/src/lib/components/workspace/Knowledge/KnowledgeBase/EntryRow.svelte
++++ b/src/lib/components/workspace/Knowledge/KnowledgeBase/EntryRow.svelte
+@@ -108,6 +108,7 @@
+ 		class="flex h-full min-w-0 flex-1 items-center gap-1.5 pe-1 text-start text-xs"
+ 		title={(status === 'failed' && file.data?.error) || details || name}
+ 		aria-expanded={directory ? expanded : undefined}
++		aria-current={active ? 'true' : undefined}
+ 		on:keydown={(event) => {
+ 			if (renaming || !directory) return;
+ 			if ((event.key === 'ArrowRight' && !expanded) || (event.key === 'ArrowLeft' && expanded)) {
+@@ -159,7 +160,8 @@
+ 						>{file.directory_path}</span
+ 					>{/if}</span
+ 			>{/if}
+-		{#if !directory && !renaming}<span class="shrink-0 text-[0.6875rem] text-base-400"
++		{#if !directory && !renaming && !$$slots.actions}<span
++				class="shrink-0 text-[0.6875rem] text-base-400"
+ 				>{pending
+ 					? status === 'uploading'
+ 						? $i18n.t('Uploading')
+@@ -171,7 +173,9 @@
+ 							: ''}</span
+ 			>{/if}
+ 	</button>
+-	{#if item.id && !pending}<Dropdown closeOnSelect align="end"
++	{#if $$slots.actions}<slot name="actions" />{:else if item.id && !pending}<Dropdown
++			closeOnSelect
++			align="end"
+ 			><button
+ 				type="button"
+ 				aria-label={$i18n.t('More')}
 diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/workspace/Workspace.svelte
 --- a/src/lib/components/workspace/Workspace.svelte
 +++ b/src/lib/components/workspace/Workspace.svelte
-@@ -63,7 +63,7 @@
- 			canViewModels
- 				? getModelItems(getAccessToken(), null, null, null, null, null, 1).catch(() => null)
- 				: null,
--			canViewKnowledge
-+			canViewKnowledge && (!$config?.features?.enable_openai_vector_stores || $pageUrl.searchParams.has('local'))
- 				? searchKnowledgeBases(getAccessToken(), null, null, 1, null).catch(() => null)
- 				: null,
- 			canViewPrompts
-@@ -75,7 +75,7 @@
+@@ -53,6 +53,9 @@
+ 	const loadWorkspaceCounts = async () => {
+ 		const canViewModels = $user?.role === 'admin' || $user?.permissions?.workspace?.models;
+-		const canViewKnowledge = $user?.role === 'admin' || $user?.permissions?.workspace?.knowledge;
++		const canViewKnowledge =
++			$config?.features?.enable_local_knowledge !== false &&
++			($user?.role === 'admin' || $user?.permissions?.workspace?.knowledge) &&
++			(!$config?.features?.enable_openai_vector_stores || $pageUrl.searchParams.has('local'));
+ 		const canViewPrompts = $user?.role === 'admin' || $user?.permissions?.workspace?.prompts;
+ 		const canViewSkills = $user?.role === 'admin' || $user?.permissions?.workspace?.skills;
+ 		const canViewTools =
+@@ -75,7 +78,7 @@
  
  		workspaceCounts.set({
  			models: getCount(modelRes),
 -			knowledge: getCount(knowledgeRes),
-+			knowledge: $config?.features?.enable_openai_vector_stores && !$pageUrl.searchParams.has('local') ? $workspaceCounts.knowledge : getCount(knowledgeRes),
++			knowledge: canViewKnowledge ? getCount(knowledgeRes) : $workspaceCounts.knowledge,
  			prompts: getCount(promptRes),
  			skills: getCount(skillRes),
  			tools: getCount(toolRes)
-@@ -88,7 +88,8 @@
+@@ -88,7 +91,8 @@
  				goto('/', { replaceState: true });
  			} else if (
  				$pageUrl.pathname.includes('/knowledge') &&
 -				!$user?.permissions?.workspace?.knowledge
 +				!$user?.permissions?.workspace?.knowledge &&
-+				!($config?.features?.enable_openai_vector_stores && $pageUrl.pathname === '/workspace/knowledge' && !$pageUrl.searchParams.has('local'))
++				!($config?.features?.enable_openai_vector_stores && $pageUrl.pathname === '/workspace/knowledge')
  			) {
  				goto('/', { replaceState: true });
  			} else if (
-@@ -179,7 +180,7 @@
+@@ -179,7 +183,7 @@
  								</a>
  							{/if}
  
@@ -152,7 +188,7 @@ diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/
  								<a
  									draggable="false"
  									data-sveltekit-keepfocus
-@@ -194,7 +195,7 @@
+@@ -194,7 +198,7 @@
  									<span
  										class="text-sm {($settings?.highContrastMode ?? false) ? '' : 'opacity-60'}"
  									>
@@ -176,11 +212,12 @@ diff --git a/src/lib/components/workspace/WorkspaceRedirect.svelte b/src/lib/com
 diff --git a/src/lib/stores/index.ts b/src/lib/stores/index.ts
 --- a/src/lib/stores/index.ts
 +++ b/src/lib/stores/index.ts
-@@ -630,6 +630,7 @@ type Config = {
+@@ -630,6 +630,8 @@
  		auth_trusted_header: boolean;
  		enable_api_keys: boolean;
  		enable_signup: boolean;
 +		enable_openai_vector_stores?: boolean;
++		enable_local_knowledge?: boolean;
  		enable_login_form: boolean;
  		enable_web_search?: boolean;
  		enable_web_search_confirmation?: boolean;

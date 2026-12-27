@@ -6,12 +6,13 @@
 
   const { url } = getPageContext();
   $: id = $url.searchParams.get('store') || '';
-  $: local = $user?.role === 'admin' || $user?.permissions?.workspace?.knowledge;
+  $: local = $config?.features?.enable_local_knowledge !== false &&
+    ($user?.role === 'admin' || !!$user?.permissions?.workspace?.knowledge);
 </script>
 
 {#if $config?.features?.enable_openai_vector_stores && !(local && $url.searchParams.has('local'))}
   {#key id}
-    <VectorStores {id} />
+    <VectorStores {id} {local} />
   {/key}
 {:else if local}
   <Knowledge />

@@ -1,23 +1,22 @@
-"""Verify files-api's own fields pass through the files endpoints, both ways.
-
-A caller's OpenAI SDK calls the proxy routes, which call the files_settings
-backend through the provider's OpenAI SDK. Only auth and the backend are fakes.
-"""
+"""An OpenAI SDK caller, the installed routes and a mock Files service."""
 
 import asyncio
+import json
 from typing import Any
 from unittest.mock import patch
 
 import httpx
+import httpx2
 from fastapi import FastAPI
-from openai import AsyncOpenAI, AuthenticationError
+from openai import AsyncOpenAI
 from starlette.requests import Request
 
-from litellm.files.main import openai_files_instance
-from litellm.proxy._types import ProxyException, UserAPIKeyAuth
+from litellm.proxy import proxy_server  # noqa: F401
+from litellm.proxy._types import UserAPIKeyAuth
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.openai_files_endpoints import files_endpoints
-from litellm.proxy.proxy_server import openai_exception_handler
+
+import files_vector_stores as gateway
 
 BACKEND = {
     "custom_llm_provider": "openai",
@@ -37,11 +36,11 @@ FILE = {
     "metadata": METADATA,  # not an OpenAI file field
 }
 
-sent: list[httpx.Request] = []
+sent: list[httpx2.Request] = []
 form: dict[str, list[str]] = {}
 
 
-async def backend(request: httpx.Request) -> httpx.Response:
+async def backend(request: httpx2.Request) -> httpx2.Response:
     sent.append(request)
     if request.method == "POST":
         body = await request.aread()
@@ -54,60 +53,42 @@ async def backend(request: httpx.Request) -> httpx.Response:
             form.clear()
             form.update({key: fields.getlist(key) for key in fields if key != "file"})
     if request.url.path.endswith("/content"):
-        return httpx.Response(200, content=UPLOAD if "raw" in request.url.params else PARSED)
+        return httpx2.Response(200, stream=httpx2.ByteStream(UPLOAD if "raw" in request.url.params else PARSED))
     if request.method == "DELETE":
-        return httpx.Response(200, json={"id": FILE["id"], "object": "file", "deleted": True})
+        return httpx2.Response(200, json={"id": FILE["id"], "object": "file", "deleted": True})
     if request.method == "GET" and request.url.path.endswith("/files"):
-        return httpx.Response(200, json={"object": "list", "data": [FILE], "has_more": False})
-    return httpx.Response(200, json=FILE)
+        return httpx2.Response(200, json={"object": "list", "data": [FILE], "has_more": False})
+    return httpx2.Response(200, json=FILE)
 
 
 async def check(client: AsyncOpenAI) -> None:
-    # A client's api_base never redirects the backend call: the upload is refused.
-    sent_before = len(sent)
-    try:
-        await client.files.create(
-            file=("document.txt", UPLOAD), purpose="user_data", extra_body={"api_base": "http://elsewhere.check/v1"}
-        )
-    except AuthenticationError:
-        pass
-    else:
-        raise AssertionError("an upload naming api_base was accepted")
-    assert len(sent) == sent_before, sent[sent_before:]
-
     # Upload: extra_body reaches the backend as form fields in the SDK's encoding.
     uploaded = await client.files.create(
         file=("document.txt", UPLOAD),
         purpose="user_data",
-        expires_after={"anchor": "created_at", "seconds": 3600},
         extra_body={
             "language": "tr",
             "metadata": METADATA,
             # A field named like a LiteLLM call kwarg is still backend data.
             "organization": "org-elsewhere",
-            # The proxy's own fields stay in the proxy.
-            "custom_llm_provider": "openai",
-            "litellm_metadata": {"tags": ["proxy-only"]},
         },
         extra_query={"parse_method": "ocr"},
     )
     assert form == {
         "purpose": ["user_data"],
-        "expires_after[anchor]": ["created_at"],
-        "expires_after[seconds]": ["7200"],  # the team's enforced expiry still wins
         "language": ["tr"],
         "metadata[source]": ["archive"],
         "metadata[tags][]": ["a", "b"],
         "organization": ["org-elsewhere"],
     }, form
     assert "openai-organization" not in sent[-1].headers, sent[-1].headers
-    assert sent[-1].url.params == httpx.QueryParams({"parse_method": "ocr"})
+    assert sent[-1].url.params == httpx2.QueryParams({"parse_method": "ocr"})
     assert uploaded.model_dump()["metadata"] == METADATA
 
     # Reads and delete: extra_query reaches the backend as query parameters.
     file_id = FILE["id"]
-    query = {"language": "tr", "metadata": {"tags": ["a", "b"]}, "provider": "openai"}
-    forwarded = httpx.QueryParams(
+    query = {"language": "tr", "metadata": {"tags": ["a", "b"]}}
+    forwarded = httpx2.QueryParams(
         [("language", "tr"), ("metadata[tags][]", "a"), ("metadata[tags][]", "b")]
     )
 
@@ -120,7 +101,7 @@ async def check(client: AsyncOpenAI) -> None:
 
     raw = await client.files.content(file_id, extra_query={"raw": "true"})
     assert raw.content == UPLOAD
-    assert sent[-1].url.params == httpx.QueryParams({"raw": "true"})
+    assert sent[-1].url.params == httpx2.QueryParams({"raw": "true"})
 
     listed = await client.files.list(
         purpose="user_data", limit=5, after="file-0", extra_query=query
@@ -171,59 +152,89 @@ async def check_delegation(proxy: httpx.AsyncClient) -> None:
             assert response.status_code == 400, (method, path, invalid, response.text)
             assert len(sent) == before, (method, path, invalid)
 
-        if method == "POST":
-            response = await proxy.post(
-                url,
-                files=upload["files"],
-                data={"purpose": "user_data", "on_behalf_of": "alice"},
-            )
-            assert response.status_code == 400, response.text
-            assert len(sent) == before
+PREFIX = "x-litellm-user_api_key_"
+# What a caller sends to pose as someone else. None of it may reach the backend.
+SPOOF = {
+    "x-litellm-user_api_key_user_id": "victim",
+    "X-LiteLLM-User_Api_Key_Team_Id": "victim-team",
+    "x-litellm-user_api_key_auth_metadata": '{"service_account_id": "victim"}',
+    "x-litellm-user_api_key_user_email": "victim@example.test",
+    "X-Files-Access-Mode": "admin",
+    "X-Client-Trace": "client-trace",
+}
+# Each key, and exactly the user information the backend must receive for it: its
+# user_id, team_id and metadata, nothing else. The keys also carry details that are not
+# sent: an email, and non-ASCII aliases httpx refuses in a header.
+CALLERS: tuple[tuple[UserAPIKeyAuth, dict[str, Any]], ...] = (
+    (
+        UserAPIKeyAuth(
+            api_key="sk-user",
+            user_id="real-user",
+            user_email="user@example.test",
+            key_alias="İlker dizüstü",
+            team_id="user-team",
+            team_alias="Ar-Ge Şube",
+        ),
+        {"user_id": "real-user", "team_id": "user-team", "auth_metadata": {}},
+    ),
+    (
+        UserAPIKeyAuth(
+            api_key="sk-service",
+            key_alias="Arşiv servisi",
+            team_id="real-team",
+            metadata={"service_account_id": "real-service"},
+        ),
+        {"team_id": "real-team", "auth_metadata": {"service_account_id": "real-service"}},
+    ),
+    # A key with no user or team: the spoofed values must not fill the gaps.
+    (UserAPIKeyAuth(api_key="sk-bare"), {"auth_metadata": {}}),
+)
+# Headers an administrator configures for the backend. The ordinary one is sent;
+# the user-information one is not, since only the authenticated key may supply it.
+CONFIGURED = {"x-config-trace": "configured", f"{PREFIX}team_id": "victim-team"}
+
+
+def user_information(request: httpx2.Request) -> dict[str, Any]:
+    found: dict[str, Any] = {
+        name.removeprefix(PREFIX): value for name, value in request.headers.items() if name.startswith(PREFIX)
+    }
+    if "auth_metadata" in found:
+        found["auth_metadata"] = json.loads(found["auth_metadata"])
+    return found
 
 
 async def main() -> None:
+    entry = {**BACKEND, "extra_headers": dict(CONFIGURED)}
+    files_endpoints.set_files_config([entry])
     app = FastAPI()
-    app.include_router(files_endpoints.router)
-    app.add_exception_handler(ProxyException, openai_exception_handler)
-    auth = UserAPIKeyAuth(
-        api_key="sk-proxy-check",
-        team_metadata={
-            "enforced_file_expires_after": {"anchor": "created_at", "seconds": 7200}
-        },
-    )
-    app.dependency_overrides[user_api_key_auth] = lambda: auth
-    files_endpoints.set_files_config([dict(BACKEND)])
-    try:
-        async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(backend)) as backend_http,
-            httpx.AsyncClient(transport=httpx.ASGITransport(app)) as proxy_http,
-            AsyncOpenAI(
-                api_key=BACKEND["api_key"],
-                base_url=BACKEND["api_base"],
-                http_client=backend_http,
-            ) as provider,
-            AsyncOpenAI(
-                api_key="sk-proxy-check",
-                base_url="http://proxy.check/v1",
-                http_client=proxy_http,
-            ) as client,
-        ):
-
-            def provider_client(
-                *, api_key: str, api_base: str, **_kwargs: Any
-            ) -> AsyncOpenAI:
-                assert (api_base, api_key) == (BACKEND["api_base"], BACKEND["api_key"])
-                return provider
-
-            with patch.object(
-                openai_files_instance, "get_openai_client", provider_client
-            ):
-                await check(client)
-                await check_delegation(proxy_http)
-    finally:
-        files_endpoints.files_config = None
-
-    print("files extra fields: ok")
+    gateway.register("files", gateway._FILES, ("/v1",))
+    app.include_router(gateway.router)
+    transport = httpx2.MockTransport(backend)
+    client = httpx2.AsyncClient
+    with patch.object(httpx2, "AsyncClient", side_effect=lambda **kw: client(transport=transport, **kw)):
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app), headers=SPOOF
+        ) as web:
+            for auth, expected in CALLERS:
+                app.dependency_overrides[user_api_key_auth] = lambda: auth
+                sent.clear()
+                await check(AsyncOpenAI(api_key="test", base_url="http://proxy.check/v1", http_client=web))
+                await check_delegation(web)
+                for request in sent:
+                    assert request.url.host == "files-backend.check"
+                    assert request.headers.get_list("authorization") == ["Bearer files-backend-key"]
+                    assert user_information(request) == expected
+                    assert request.headers["x-config-trace"] == "configured"
+                    assert not any(k.startswith("x-files-") or k == "x-client-trace" for k in request.headers)
+            assert entry["extra_headers"] == CONFIGURED
+            sent.clear()
+            url = "http://proxy.check/v1/files"
+            assert (await web.post(url, json={})).status_code == 415
+            app.dependency_overrides[user_api_key_auth] = lambda: UserAPIKeyAuth(
+                team_metadata={"enforced_file_expires_after": {"anchor": "created_at", "seconds": 7200}}
+            )
+            assert (await web.post(url, files={"file": ("a", b"hello")})).status_code == 400
+            assert not sent
 
 
 if __name__ == "__main__":

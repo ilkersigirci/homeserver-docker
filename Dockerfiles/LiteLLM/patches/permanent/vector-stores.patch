@@ -1,5 +1,4 @@
-Route the OpenAI vector store paths to the same files_settings service as
-/files. Register before the lazy native provider routers, including the batch
+Route Files and Vector Stores to the configured OpenAI files_settings service. Register before the lazy native provider routers, including the batch
 routes in the OpenAI API route group for both JWT and key authentication.
 The backend scopes every operation with AuthZEN.
 
@@ -13,20 +12,22 @@ diff --git a/litellm/proxy/proxy_server.py b/litellm/proxy/proxy_server.py
 @@ -23919,6 +23919,9 @@
  include_router(app, openai_passthrough_router, RouteCategory.INFERENCE)
  include_router(app, batches_router, RouteCategory.INFERENCE)
- include_router(app, openai_files_router, RouteCategory.INFERENCE)
 +from files_vector_stores import router as files_vector_stores_router
 +
 +include_router(app, files_vector_stores_router, RouteCategory.INFERENCE)
+ include_router(app, openai_files_router, RouteCategory.INFERENCE)
  reserve_lazy_slot(app, "llm_passthrough")
  include_router(app, pass_through_router, RouteCategory.DATAPLANE_LOCAL)
  include_router(app, health_router, RouteCategory.HEALTH_PROBE)
 diff --git a/litellm/proxy/_types.py b/litellm/proxy/_types.py
 --- a/litellm/proxy/_types.py
 +++ b/litellm/proxy/_types.py
-@@ -393,6 +393,14 @@
+@@ -393,6 +393,16 @@
          "/v1/vector_stores/{vector_store_id}/files/{file_id}",
          "/vector_stores/{vector_store_id}/files/{file_id}/content",
          "/v1/vector_stores/{vector_store_id}/files/{file_id}/content",
++        "/vector_stores/{vector_store_id}/files/{file_id}/retry",
++        "/v1/vector_stores/{vector_store_id}/files/{file_id}/retry",
 +        "/vector_stores/{vector_store_id}/file_batches",
 +        "/v1/vector_stores/{vector_store_id}/file_batches",
 +        "/vector_stores/{vector_store_id}/file_batches/{batch_id}",

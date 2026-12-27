@@ -8,16 +8,11 @@ Enterprise source tree.
 - [`scripts/`](scripts/) holds build tooling: `strip_enterprise.py` removes
   Enterprise source and package entries before installation.
 - [`patches/permanent/`](patches/permanent/) unlocks LiteLLM's native JWT
-  auth, SSO, and [other license-gated features](#unlocked-features), copies
-  token users' email and name onto their Internal User, and
-  passes the files backend's [own fields](#file-extensions) through the
-  Files API and tells it [who is calling](#file-ownership).
-- [`src/`](src/) ships three plugins beside the configuration: the
-  `access_token.py` claim validator that [authentication](ARCHITECTURE.md)
-  configures, the `caller_identity.py` callback that tells a model
-  deployment [which user is calling](#caller-identity), and the
-  `upstream_model_metadata.py` startup hook that keeps an API's own [model
-  metadata](#upstream-model-metadata).
+  auth, SSO, and [other license-gated features](#unlocked-features) and copies
+  token users' email and name onto their Internal User.
+- [`src/`](src/) contains the [token validator](ARCHITECTURE.md),
+  [caller identity callback](#caller-identity), [model metadata hook](#upstream-model-metadata)
+  and [Files and Vector Stores routes](#files-api).
 - [`patches/temporary/`](patches/temporary/) holds
   [temporary upstream workarounds](#temporary-upstream-workarounds).
 - [`tests/`](tests/) holds the `verify_*.py` and Admin UI
@@ -69,10 +64,6 @@ the patch changes, and its removal check.
   cancelled Responses streams the provider ends without a terminal event
 - [`otel-propagation.patch`](patches/temporary/otel-propagation.patch):
   provider trace context
-- [`files-settings-routing.patch`](patches/temporary/files-settings-routing.patch):
-  files_settings on file retrieve, content, delete, and list
-- [`files-extra-headers.patch`](patches/temporary/files-extra-headers.patch):
-  per-request headers on OpenAI file retrieve, list, and delete
 - [`image-generation-headers.patch`](patches/temporary/image-generation-headers.patch):
   request headers kept out of image generation bodies
 
@@ -119,80 +110,31 @@ docker run --rm --user 0 --entrypoint pytest \
   homeserver-litellm:integration-test-tools /litellm/tests/integration/test_<name>.py
 ```
 
-## File extensions
+## Files API
 
-[`files-extra-fields.patch`](patches/permanent/files-extra-fields.patch)
-forwards the OpenAI SDK's `extra_body` on upload and `extra_query` on every
-file endpoint to the files_settings backend, and returns the fields the backend
-adds to file objects.
+With the Files backend enabled in [the deployment](../../apps/litellm.yml)
+and [the gateway](../../configs/litellm/config.yaml), the
+[Files and Vector Stores routes](src/files_vector_stores.py) use one
+OpenAI-compatible service. Its base URL includes the API version. The
+gateway credential must match the service. Other installations keep
+LiteLLM's native Files routes.
 
-```python
-file = client.files.create(
-    file=open("document.pdf", "rb"),
-    purpose="user_data",
-    extra_body={"language": "tr", "parse_method": "ocr", "metadata": {"source": "archive"}},
-)
-file.model_extra  # e.g. {"metadata": {...}}, if the backend returns it
-markdown = client.files.content(file.id, extra_query={"format": "markdown"})
-```
-
-The backend receives the SDK's encoding: `metadata[source]=archive` for an
-object, repeated `tags[]` for an array; send `json.dumps(...)` for one JSON
-string instead. The proxy keeps its own fields (`file`, `purpose`,
-`expires_after`, `provider`, `custom_llm_provider`, `model`,
-`target_model_names`, `target_storage`, `passthrough`, `litellm_metadata`), so
-a team's enforced file expiry still applies. List's `limit`, `after`, and
-`order` reach the backend too.
-
-When delegating, send one nonempty `on_behalf_of` query parameter. Empty,
-repeated, bracketed or form values return 400. The SDK can otherwise drop or
-merge values, which could leave a request running with administrator rights.
+Send the OpenAI SDK's ordinary Files requests, including parser options
+in `extra_body` and the output format in `extra_query`. Preserve
+Content-Length on multipart uploads. The backend validates form fields.
+It does not support team-enforced expiration, so the gateway refuses
+those uploads. This deployment dedicates the Files paths to that service.
+Provider selection, managed storage and model routing belong on a
+separate native gateway.
 
 ### File ownership
 
-[`files-identity.patch`](patches/permanent/files-identity.patch) tells the
-files_settings backend who is calling, so
-[Files API](ARCHITECTURE.md#files-api-ownership) can scope each file to its
-owner. On every file operation it sends the available `user_id`, `team_id`
-and `auth_metadata` fields as `x-litellm-user_api_key_*` headers. The key's
-metadata is JSON with callback credentials removed. Fields are encoded as
-`add_user_information_to_llm_headers` does on model calls. The key's other
-details, such as aliases, email, and spend, are not sent.
-
-The headers come from the authenticated key only. A caller cannot set them or
-fill in one the key lacks. User and team ids must be ASCII, as LiteLLM's
-generated ids and PocketID subjects are; httpx refuses other characters in a
-header.
-
-Settings:
-
-- `litellm_settings.add_user_information_to_llm_headers` is not needed and
-  changes nothing on file calls. Leave it unset: on model calls that forward
-  client headers (`langflow/*`) it sends every key detail, and a non-ASCII
-  alias makes those calls fail.
-- `files_settings` chooses the backend. A provider without an entry, or a file
-  call routed by `model`, gets no headers. `extra_headers` in the entry are
-  sent too, except any `x-litellm-user_api_key_*` name.
-- `forward_client_headers_to_llm_api` has no effect on file calls. Caller `x-`
-  headers never reach the files backend, whether it is on or off.
-- `forward_traceparent_to_llm_provider` is unaffected. A `traceparent` it adds
-  is kept.
-- Leave `general_settings.user_header_mappings` unset. It lets a request header
-  replace the key's user id.
-
-For this repository's template, enable the commented `files_settings` entry
-in [`configs/litellm/config.yaml`](../../configs/litellm/config.yaml) and its
-environment settings in [`apps/litellm.yml`](../../apps/litellm.yml).
-[`apps/litellm-stack.yml`](../../apps/litellm-stack.yml) already requires them.
-The platform deployment uses its own `core-services/configs/litellm/config.yaml`.
-The backend URL includes `/v1`, and the gateway token must match Files API's.
-
-The patch needs two [temporary workarounds](#temporary-upstream-workarounds):
-`files-settings-routing.patch` and `files-extra-headers.patch`.
-[`verify_files_ownership.py`](tests/verify_files_ownership.py) runs every file
-operation as a user key, a service-account key, and a key with neither, while
-the caller sends forged headers. The user and service-account keys have
-non-ASCII aliases. The backend must receive only the fields present on the key.
+[Files API](ARCHITECTURE.md#files-api-ownership) authorizes each operation
+using the authenticated key's sanitized identity. Client headers and
+multipart fields cannot select credentials. For delegation use a single
+nonempty `on_behalf_of` query parameter. Leave
+`general_settings.user_header_mappings` unset to keep the authenticated
+user ID.
 
 ### Vector Stores
 
@@ -226,6 +168,9 @@ JSON in **Request & Response**. Searches also show the query, scores and
 retrieved passages in **Vector Store Requests**. The top-level response ID
 identifies the log entry. The Files response, including its own ID, is under
 `body`. Errors and file content downloads keep only operation metadata.
+For file content downloads the gateway logs the status
+and elapsed time when the backend sends headers. A successful status does
+not confirm a completed transfer. Originals and PDF previews support byte ranges.
 
 LiteLLM's key and team storage restrictions and message redaction apply to
 both views. Anyone allowed to read these log details can see saved passages

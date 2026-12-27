@@ -131,12 +131,15 @@ class Handler(BaseHTTPRequestHandler):
         self._serve()
 
     def _send(
-        self, status: int, payload: object = None, *, raw: bytes | None = None, kind: str = "application/json"
+        self, status: int, payload: object = None, *, raw: bytes | None = None, kind: str = "application/json",
+        headers: dict[str, str] | None = None,
     ) -> None:
         data = raw if raw is not None else json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("content-type", kind)
         self.send_header("content-length", str(len(data)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
@@ -222,8 +225,22 @@ class Handler(BaseHTTPRequestHandler):
         if rest == "vector_stores/vs_created":
             return self._send(200, {"id": "vs_created", "object": "vector_store", "name": "private title"})
         if rest == "vector_stores/vs_quiet/files/file-test/content":
+            if query.get("format") in (["original"], ["preview"]):
+                if self.headers.get("Range") == "bytes=8-15":
+                    return self._send(
+                        206, raw=b"pdf data" if query["format"] == ["preview"] else b"original", kind="application/octet-stream",
+                        headers={"Accept-Ranges": "bytes", "Content-Range": "bytes 8-15/1179648"},
+                    )
+                return self._send(
+                    200, raw=b"private original\x00\xff" * 65536, kind="application/octet-stream",
+                    headers={"Cache-Control": "private, no-store"},
+                )
             return self._send(200, {"data": [{"type": "text", "text": "private document"}]})
-        if rest == "vector_stores/vs_missing/search":
+        if rest == "vector_stores/vs_legacy/files/file-test/content":
+            return self._send(200, {"data": [{"type": "text", "text": "private indexed text"}]})
+        if rest == "vector_stores/vs_pending/files/file-test/content":
+            return self._send(409, {"error": {"message": "private backend message"}}, headers={"x-should-retry": "false"})
+        if rest in {"vector_stores/vs_missing/search", "vector_stores/vs_missing/files/file-test/content"}:
             return self._error(404, "private backend message")
         if rest in {"vector_stores/vs_created/search", "vector_stores/vs_quiet/search"}:
             hit = {"score": 0.95, "content": [{"type": "text", "text": "private passage"}]}

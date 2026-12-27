@@ -1,27 +1,57 @@
-"""Forward the OpenAI Vector Stores API to the one configured Files service."""
+"""Forward the OpenAI Files and Vector Stores APIs to the one configured Files service."""
 
 import json
 import logging
+import os
 import re
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from uuid import uuid4
 
 import httpx2
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from starlette.requests import ClientDisconnect
 
 from litellm.litellm_core_utils.litellm_logging import Logging
 from litellm.litellm_core_utils.redact_messages import MESSAGE_REDACTION_ENABLE_HEADERS, should_redact_message_logging
 from litellm.llms.custom_httpx.http_handler import get_ssl_configuration
 from litellm.proxy._types import UserAPIKeyAuth
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
-from litellm.proxy.litellm_pre_call_utils import LiteLLMProxyRequestSetup, key_and_team_logging_fields
+from litellm.proxy.common_utils.http_parsing_utils import safe_set_request_parsed_body
+from litellm.proxy.litellm_pre_call_utils import (
+    LiteLLMProxyRequestSetup,
+    get_chain_id_from_headers,
+    key_and_team_logging_fields,
+)
 from litellm.proxy.openai_files_endpoints import files_endpoints as files
 from litellm.proxy.spend_tracking.spend_tracking_utils import (
     _sanitize_request_body_for_spend_logs_payload,
     stores_full_prompts_in_spend_logs,
 )
 
-router = APIRouter(tags=["Vector Stores"])
+
+@asynccontextmanager
+async def _lifespan(app):
+    # Reuse connections for range reads and polling. Never share backend cookies between callers.
+    async with httpx2.AsyncClient(
+        trust_env=False,
+        verify=get_ssl_configuration(),
+        cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])),
+    ) as client:
+        app.state.files_http = client
+        yield
+
+
+router = APIRouter(lifespan=_lifespan)
+_UPLOAD = "files.create"
+_FILES = {
+    "": {"GET": "list", "POST": "create"},
+    "/{file_id}": {"GET": "retrieve", "DELETE": "delete"},
+    "/{file_id}/content": {"GET": "content"},
+}
+_CONTENT = "vector_stores.files.content"
 _PATHS = {
     "": {"GET": "list", "POST": "create"},
     "/options": {"GET": "options"},
@@ -30,6 +60,7 @@ _PATHS = {
     "/{vector_store_id}/files": {"GET": "files.list", "POST": "files.create"},
     "/{vector_store_id}/files/{file_id}": {"GET": "files.retrieve", "POST": "files.update", "DELETE": "files.delete"},
     "/{vector_store_id}/files/{file_id}/content": {"GET": "files.content"},
+    "/{vector_store_id}/files/{file_id}/retry": {"POST": "files.retry"},
     "/{vector_store_id}/file_batches": {"POST": "file_batches.create"},
     "/{vector_store_id}/file_batches/{batch_id}": {"GET": "file_batches.retrieve"},
     "/{vector_store_id}/file_batches/{batch_id}/cancel": {"POST": "file_batches.cancel"},
@@ -57,7 +88,7 @@ async def _request_details(request: Request) -> dict:
 
 
 async def _log(
-    request: Request, user: UserAPIKeyAuth, upstream: httpx2.Response | None, call_id: str, start: datetime
+    request: Request, user: UserAPIKeyAuth, upstream: httpx2.Response | None, call_id: str, start: datetime, original: bool
 ) -> None:
     """Emit a single pass-through event, including payloads only when full prompt storage is allowed."""
     from litellm.proxy.proxy_server import proxy_config, proxy_logging_obj
@@ -69,6 +100,7 @@ async def _log(
     event = Logging(
         model=operation, messages=[], stream=False, call_type="pass_through_endpoint",
         start_time=start, litellm_call_id=call_id, function_id="",
+        litellm_trace_id=get_chain_id_from_headers(dict(request.headers)),
         kwargs=dict(key_and_team_logging_fields(user, proxy_config)),
     )
     tenant = LiteLLMProxyRequestSetup.get_tenant_logging_metadata(user)
@@ -76,7 +108,8 @@ async def _log(
     capture = (
         upstream is not None
         and upstream.is_success
-        and operation != "vector_stores.files.content"
+        and operation.startswith("vector_stores.")
+        and operation != _CONTENT
         and stores_full_prompts_in_spend_logs(tenant)
         and not should_redact_message_logging({"standard_callback_dynamic_params": event.standard_callback_dynamic_params})
         and not any(request.headers.get(name) for name in MESSAGE_REDACTION_ENABLE_HEADERS)
@@ -85,9 +118,11 @@ async def _log(
     response = _json_object(upstream.content) if upstream is not None and (capture or created) else {}
     if created:
         store_id = response.get("id")
-    tags = ["vector_stores", f"http:{status}"]
+    tags = [operation.partition(".")[0], f"http:{status}"]
     if store_id:
         tags.append(store_id)
+    if original:
+        tags.append("format:original")
     params = LiteLLMProxyRequestSetup.add_user_api_key_auth_to_request_metadata(
         {"metadata": {"tags": tags, **tenant}, "no-log": not capture}, user, "metadata"
     )
@@ -115,43 +150,107 @@ async def _log(
     else:
         await proxy_logging_obj.post_call_failure_hook(
             request_data={**event.model_call_details, "litellm_logging_obj": event, "metadata": params["metadata"]},
-            original_exception=HTTPException(status, "Vector store request failed."),
+            original_exception=HTTPException(status, "Files backend request failed."),
             user_api_key_dict=user,
             dispatched_call_type=event.call_type,
         )
 
 
-async def forward(request: Request, user: UserAPIKeyAuth = Depends(user_api_key_auth)) -> Response:
+async def _lifetime():
+    # A disconnect can precede iteration. Close the response to return its connection to the pool.
+    async with AsyncExitStack() as stack:
+        yield stack
+
+
+async def preserve_upload(request: Request) -> None:
+    # LiteLLM auth accepts a cached body for opaque pass-through requests. No
+    # form field can select a model, credential or upstream for this route.
+    safe_set_request_parsed_body(request, {})
+
+
+def backend_headers(configured: dict, user: UserAPIKeyAuth) -> httpx2.Headers:
+    headers = httpx2.Headers({
+        name: value for name, value in (configured.get("extra_headers") or {}).items()
+        if not name.lower().startswith("x-litellm-user_api_key_")
+    })
+    headers["Authorization"] = f"Bearer {configured['api_key']}"
+    key = LiteLLMProxyRequestSetup.get_sanitized_user_information_from_key(user_api_key_dict=user)
+    for field in ("user_api_key_user_id", "user_api_key_team_id", "user_api_key_auth_metadata"):
+        if (value := key.get(field)) is not None:
+            headers[f"x-litellm-{field}"] = json.dumps(value) if isinstance(value, dict) else str(value)
+    return headers
+
+
+async def forward(
+    request: Request,
+    user: UserAPIKeyAuth = Depends(user_api_key_auth),
+    stack: AsyncExitStack = Depends(_lifetime, scope="request"),
+) -> Response:
     """Use the authenticated caller, the configured target and the original query."""
     configured = files.files_config and files.get_files_provider_config(custom_llm_provider="openai")
     if not configured or not configured.get("api_base") or not configured.get("api_key"):
         raise HTTPException(503, "No OpenAI Files backend configured.")
     if any(not re.fullmatch(r"[A-Za-z0-9_-]{1,512}", value) for value in request.path_params.values()):
         raise HTTPException(404, "Unknown vector store resource.")
-    # As on /files, reject an ambiguous delegate before sending anything.
-    files._file_backend_fields(request.query_params)
-    data = {"extra_headers": configured.get("extra_headers")}
-    files.add_user_information_headers(data, user, "openai")
-    headers = httpx2.Headers(data["extra_headers"])
-    headers["Authorization"] = f"Bearer {configured['api_key']}"
-    headers["Content-Type"] = "application/json"
-    suffix = request.scope["route"].path.partition("/vector_stores")[2].format_map(request.path_params)
-    url = configured["api_base"].rstrip("/") + "/vector_stores" + suffix
+    query = request.query_params
+    delegates = query.getlist("on_behalf_of")
+    if any(k.startswith("on_behalf_of[") for k in query) or (
+        delegates and (len(delegates) != 1 or not delegates[0].strip())
+    ):
+        raise HTTPException(400, "Expected one nonempty on_behalf_of query parameter.")
+    route = request.scope["route"]
+    upload = route.name == _UPLOAD
+    content = route.name in (_CONTENT, "files.content")
+    original = content and query.get("format") == "original"
+    seekable = original or (route.name == _CONTENT and query.get("format") == "preview")
+    headers = backend_headers(configured, user)
+    if upload:
+        # This Files service does not support expiry. Never silently weaken a team policy.
+        if (user.team_metadata or {}).get("enforced_file_expires_after") is not None:
+            raise HTTPException(400, "The Files service does not support enforced expiration.")
+        media = request.headers.get("content-type", "")
+        length = request.headers.get("content-length", "")
+        if media.partition(";")[0].strip().lower() != "multipart/form-data":
+            raise HTTPException(415, "Expected a multipart file.")
+        if not re.fullmatch(r"[0-9]+", length):
+            raise HTTPException(411, "Content-Length is required.")
+        headers["Content-Length"] = length
+        headers["Content-Type"] = media
+    else:
+        headers["Content-Type"] = "application/json"
+    if content:
+        headers["Accept-Encoding"] = "identity"
+    if seekable and "range" in request.headers:
+        headers["Range"] = request.headers["range"]
+    suffix = route.path.removeprefix("/openai").removeprefix("/v1").format_map(request.path_params)
+    url = configured["api_base"].rstrip("/") + suffix
     call_id = str(uuid4())
     start = datetime.now()
+    # Files hashes and persists the upload before returning its ID. Match
+    # WebUI's five-minute read budget without extending connection or write timeouts.
+    timeout = httpx2.Timeout(60, read=300) if upload else 60
     try:
-        async with httpx2.AsyncClient(timeout=60, trust_env=False, verify=get_ssl_configuration()) as client:
-            upstream = await client.request(
+        upstream = await stack.enter_async_context(
+            request.app.state.files_http.stream(
                 request.method,
                 url,
-                params=request.query_params.multi_items(),
-                content=await request.body(),
+                params=query.multi_items(),
+                timeout=timeout,
+                content=request.stream() if upload else await request.body(),
                 headers=headers,
             )
+        )
+        # The index can contain an entire document. Neither representation
+        # needs parsing or buffering for the metadata-only log.
+        stream = content and upstream.is_success
+        if not stream:
+            await upstream.aread()
+    except ClientDisconnect:
+        raise HTTPException(400, "Upload cancelled.") from None
     except httpx2.HTTPError:
         upstream = None
     try:
-        await _log(request, user, upstream, call_id, start)
+        await _log(request, user, upstream, call_id, start, original=original)
     except Exception as exc:
         # Losing a log must never turn a committed write into a retry.
         logging.getLogger(__name__).warning("Could not log vector store request %s (%s)", call_id, type(exc).__name__)
@@ -161,26 +260,35 @@ async def forward(request: Request, user: UserAPIKeyAuth = Depends(user_api_key_
         if request.method != "GET":
             error_headers["x-should-retry"] = "false"
         raise HTTPException(503, "Files backend unavailable.", headers=error_headers)
-    response = Response(
-        content=upstream.content,
-        status_code=upstream.status_code,
-        headers={
-            key: value
-            for key, value in upstream.headers.items()
-            if key in {"content-type", "x-should-retry", "openai-poll-after-ms", "retry-after"}
-        },
-    )
-    response.headers["x-litellm-call-id"] = call_id
-    return response
+    allowed = {"content-type", "x-should-retry", "openai-poll-after-ms", "retry-after"}
+    if stream:
+        allowed.update({"content-length", "content-encoding", "cache-control"})
+    if seekable:
+        allowed.update({"accept-ranges", "content-range"})
+    response_headers = {key: value for key, value in upstream.headers.items() if key in allowed}
+    response_headers["x-litellm-call-id"] = call_id
+    if stream:
+        return StreamingResponse(upstream.aiter_raw(), upstream.status_code, response_headers)
+    return Response(upstream.content, upstream.status_code, response_headers)
 
 
-for prefix in ("/v1/vector_stores", "/vector_stores"):
-    for suffix, methods in _PATHS.items():
-        for method, action in methods.items():
-            router.add_api_route(
-                prefix + suffix,
-                forward,
-                methods=[method],
-                name=f"vector_stores.{action}",
-                include_in_schema=prefix.startswith("/v1/"),
-            )
+def register(resource: str, paths: dict, prefixes: tuple[str, ...]) -> None:
+    for prefix in prefixes:
+        for suffix, methods in paths.items():
+            for method, action in methods.items():
+                name = f"{resource}.{action}"
+                router.add_api_route(
+                    f"{prefix}/{resource}{suffix}",
+                    forward,
+                    methods=[method],
+                    name=name,
+                    tags=[resource],
+                    dependencies=[Depends(preserve_upload)] if name == _UPLOAD else [],
+                    include_in_schema=prefix == "/v1",
+                )
+
+
+register("vector_stores", _PATHS, ("/v1", ""))
+# Other deployments of this image keep LiteLLM's native provider routing.
+if os.getenv("FILES_API_BASE_URL"):
+    register("files", _FILES, ("/v1", "", "/openai/v1"))

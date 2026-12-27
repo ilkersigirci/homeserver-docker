@@ -101,6 +101,13 @@ the same issuer, audience and scope, and each keeps its own users:
 | Tells a model backend who is calling | no | yes |
 | Details | [README](../Dockerfiles/Bifrost/README.md#access-tokens) | [ARCHITECTURE](../Dockerfiles/LiteLLM/ARCHITECTURE.md#oauth-20-resource-server) |
 
+Open WebUI also uses its chat connection for document extraction and
+[Knowledge](../Dockerfiles/OpenWebUI/README.md#vector-stores). These depend
+on the [LiteLLM Files backend](../Dockerfiles/LiteLLM/README.md#files-api).
+Its authorization service must recognize the same user IDs as the gateway.
+Before switching gateways, verify that the replacement supports those
+routes and preserves the caller's identity.
+
 To switch gateways:
 
 1. Point every `AIGATEWAY_*` variable in the vault at the other gateway: its

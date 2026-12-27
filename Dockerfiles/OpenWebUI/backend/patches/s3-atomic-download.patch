@@ -1,0 +1,40 @@
+Upstream gap: S3StorageProvider.get_file truncates the local copy before
+downloading. A concurrent preview or Files API upload can read a partial
+file, and a failed download can leave one behind.
+
+Follow the speech cache in routers/audio. Download to a sibling file with a
+short name because the stored name may already fill NAME_MAX.
+
+Removal check: an Open WebUI release whose S3 download replaces the local
+copy only when it is complete.
+
+diff --git a/open_webui/storage/provider.py b/open_webui/storage/provider.py
+--- a/open_webui/storage/provider.py
++++ b/open_webui/storage/provider.py
+@@ -2,7 +2,9 @@ import logging
+ import os
+ import re
+ import shutil
++import uuid
+ from abc import ABC, abstractmethod
++from pathlib import Path
+ from typing import BinaryIO, Dict, Tuple
+ 
+ import boto3
+@@ -174,8 +176,14 @@ class S3StorageProvider(StorageProvider):
+             s3_key = self._extract_s3_key(file_path)
+             local_file_path = self._get_local_file_path(s3_key)
+             # download_file's temp name caps characters, not bytes, so non-ASCII names can exceed NAME_MAX
+-            with open(local_file_path, 'wb') as local_file:
+-                self.s3_client.download_fileobj(self.bucket_name, s3_key, local_file)
++            # Another request may still be reading the previous copy.
++            temporary_path = Path(local_file_path).with_name(f'{uuid.uuid4().hex}.tmp')
++            try:
++                with open(temporary_path, 'wb') as local_file:
++                    self.s3_client.download_fileobj(self.bucket_name, s3_key, local_file)
++                os.replace(temporary_path, local_file_path)
++            finally:
++                temporary_path.unlink(missing_ok=True)
+             return local_file_path
+         except ClientError as e:
+             raise RuntimeError(f'Error downloading file from S3: {e}')

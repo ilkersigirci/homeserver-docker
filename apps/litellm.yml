@@ -96,6 +96,7 @@ services:
       STORE_MODEL_IN_DB: "true"
       STORE_PROMPTS_IN_SPEND_LOGS: "true"
       LITELLM_OFFLINE_MODE: "true" # NOTE: Bundled cost map and catalogs; no self-initiated fetches.
+      TMPDIR: /var/tmp # Native multipart routes such as audio still spool uploads.
       DATABASE_URL: postgresql://litellm:${LITELLM_DATABASE_PASSWORD}@litellm-db:5432/litellm
       FORWARDED_ALLOW_IPS: 192.168.90.254 # NOTE: Traefik on t3_proxy
       PROXY_BASE_URL: https://litellm.$DOMAINNAME
@@ -129,9 +130,9 @@ services:
       GENERIC_USER_EMAIL_ATTRIBUTE: email
       GENERIC_USER_ID_ATTRIBUTE: sub
       GENERIC_USERINFO_ENDPOINT: https://pocketid.$BASE_DOMAINNAME/api/oidc/userinfo
-      ## FILES API Config
-      # FILES_API_BASE_URL: $FILES_API_BASE_URL
-      # FILES_GATEWAY_TOKEN: $FILES_GATEWAY_TOKEN
+      ## Files and Vector Stores
+      FILES_API_BASE_URL: $FILES_API_BASE_URL
+      FILES_GATEWAY_TOKEN: $FILES_GATEWAY_TOKEN
       ##### CUSTOM IMAGE #####
       # OAuth 2.0 resource server (litellm native JWT auth)
       JWT_PUBLIC_KEY_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration

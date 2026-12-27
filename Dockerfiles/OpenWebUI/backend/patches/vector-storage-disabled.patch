@@ -1,0 +1,253 @@
+The embedding bypass leaves Slim's vector cleanup and local index controls
+active. VECTOR_DB=disabled is for deployments with no local vectors. Skip
+optional cleanup, keep chat file storage and events, and reject operations
+that require a local index before mutating their state. Do not suppress a
+configured backend's errors or infer that an existing index is empty.
+
+Remove when upstream offers a vector-free deployment mode that also handles
+file deletion. Checks in test_vector_storage_disabled.py.
+
+diff --git a/open_webui/config.py b/open_webui/config.py
+--- a/open_webui/config.py
++++ b/open_webui/config.py
+@@ -484,6 +484,7 @@
+ # Vector Database
+ 
+ VECTOR_DB = os.getenv('VECTOR_DB', 'pgvector' if USE_SLIM else 'chroma')
++ENABLE_VECTOR_DB = VECTOR_DB != 'disabled'
+ 
+ # Chroma
+ CHROMA_DATA_PATH = f'{DATA_DIR}/vector_db'
+diff --git a/open_webui/main.py b/open_webui/main.py
+--- a/open_webui/main.py
++++ b/open_webui/main.py
+@@ -47,6 +47,7 @@
+ from open_webui.config import (
+     BROWSER_SESSION_IDLE_SECONDS,
+     BYPASS_ADMIN_ACCESS_CONTROL,
++    ENABLE_VECTOR_DB,
+     CACHE_DIR,
+     CORS_ALLOW_ORIGIN,
+     DEFAULT_LOCALE,
+@@ -2597,7 +2598,8 @@
+                     'enable_admin_analytics': ENABLE_ADMIN_ANALYTICS,
+                     'enable_google_drive_integration': config.get('google_drive.enable'),
+                     'enable_onedrive_integration': config.get('onedrive.enable'),
+-                    'enable_memories': config.get('memories.enable'),
++                    'enable_local_knowledge': ENABLE_VECTOR_DB,
++                    'enable_memories': ENABLE_VECTOR_DB and config.get('memories.enable'),
+                     'enable_subagents': config.get('subagents.enable'),
+                     'enable_skill_lazy_loading': config.get('skills.lazy_loading.enable'),
+                     **(
+diff --git a/open_webui/retrieval/vector/factory.py b/open_webui/retrieval/vector/factory.py
+--- a/open_webui/retrieval/vector/factory.py
++++ b/open_webui/retrieval/vector/factory.py
+@@ -4,6 +4,7 @@
+ from open_webui.config import (
+     ENABLE_MILVUS_MULTITENANCY_MODE,
+     ENABLE_QDRANT_MULTITENANCY_MODE,
++    ENABLE_VECTOR_DB,
+     VECTOR_DB,
+ )
+ from open_webui.env import USE_SLIM
+@@ -97,13 +98,19 @@
+                 raise ValueError(f'Unsupported vector type: {vector_type}')
+ 
+ 
+-VECTOR_DB_CLIENT = None if USE_SLIM else Vector.get_vector(VECTOR_DB)
++def require_vector_db() -> None:
++    if not ENABLE_VECTOR_DB:
++        raise HTTPException(409, 'Local vector storage is disabled.')
++
++
++VECTOR_DB_CLIENT = None if USE_SLIM or not ENABLE_VECTOR_DB else Vector.get_vector(VECTOR_DB)
+ _vector_client_lock = Lock()
+ 
+ 
+ def get_vector_db_client() -> VectorDBBase:
+     """Initialize slim's remote client on first use so chat can start without it."""
+     global VECTOR_DB_CLIENT
++    require_vector_db()
+     if VECTOR_DB_CLIENT is not None:
+         return VECTOR_DB_CLIENT
+     with _vector_client_lock:
+diff --git a/open_webui/routers/files.py b/open_webui/routers/files.py
+--- a/open_webui/routers/files.py
++++ b/open_webui/routers/files.py
+@@ -26,6 +26,7 @@
+ from fastapi.responses import FileResponse, StreamingResponse
+ from open_webui.config import (
+     BYPASS_ADMIN_ACCESS_CONTROL,
++    ENABLE_VECTOR_DB,
+     STORAGE_LOCAL_CACHE,
+     STORAGE_PROVIDER,
+     THREAD_POOL_SIZE,
+@@ -49,6 +50,7 @@
+ from open_webui.models.users import Users
+ from open_webui.retrieval.utils import is_full_text
+ from open_webui.retrieval.vector.async_client import ASYNC_VECTOR_DB_CLIENT
++from open_webui.retrieval.vector.factory import require_vector_db
+ from open_webui.routers.audio import transcribe
+ from open_webui.routers.knowledge import check_knowledge_upload_limits
+ from open_webui.routers.retrieval import ProcessFileForm, index_file, process_file
+@@ -487,6 +489,7 @@
+ 
+         knowledge_id = file_metadata.get('knowledge_id')
+         if knowledge_id:
++            require_vector_db()
+             knowledge = await Knowledges.get_knowledge_by_id(knowledge_id, db=db)
+             if not knowledge or not (
+                 knowledge.user_id == user.id
+@@ -723,7 +726,8 @@
+     if result:
+         try:
+             await asyncio.to_thread(Storage.delete_all_files)
+-            await ASYNC_VECTOR_DB_CLIENT.reset()
++            if ENABLE_VECTOR_DB:
++                await ASYNC_VECTOR_DB_CLIENT.reset()
+         except Exception as e:
+             log.exception(e)
+             log.error('Error deleting files')
+@@ -903,7 +907,7 @@
+         # Propagate content change to all knowledge collections referencing
+         # this file.  Without this the old embeddings remain in the knowledge
+         # collection and RAG returns both stale and current data (#20558).
+-        knowledges = await Knowledges.get_knowledges_by_file_id(id, db=db)
++        knowledges = await Knowledges.get_knowledges_by_file_id(id, db=db) if ENABLE_VECTOR_DB else []
+         failed_collections = []
+         for knowledge in knowledges:
+             try:
+@@ -1180,6 +1184,8 @@
+         for knowledge in knowledges:
+             # Remove KB-file relationship
+             await Knowledges.remove_file_from_knowledge_by_id(knowledge.id, id, db=db)
++            if not ENABLE_VECTOR_DB:
++                continue
+             # Clean KB embeddings (same logic as /knowledge/{id}/file/remove)
+             try:
+                 await ASYNC_VECTOR_DB_CLIENT.delete(collection_name=knowledge.id, filter={'file_id': id})
+@@ -1191,7 +1197,7 @@
+             try:
+                 await asyncio.to_thread(Storage.delete_file, file.path)
+                 file_collection = f'file-{id}'
+-                if await ASYNC_VECTOR_DB_CLIENT.has_collection(collection_name=file_collection):
++                if ENABLE_VECTOR_DB and await ASYNC_VECTOR_DB_CLIENT.has_collection(collection_name=file_collection):
+                     await ASYNC_VECTOR_DB_CLIENT.delete_collection(collection_name=file_collection)
+             except Exception as e:
+                 log.exception(e)
+diff --git a/open_webui/routers/knowledge.py b/open_webui/routers/knowledge.py
+--- a/open_webui/routers/knowledge.py
++++ b/open_webui/routers/knowledge.py
+@@ -41,6 +41,7 @@
+     retrieve_external_knowledge_for_connection,
+ )
+ from open_webui.retrieval.vector.async_client import ASYNC_VECTOR_DB_CLIENT
++from open_webui.retrieval.vector.factory import require_vector_db
+ from open_webui.routers.retrieval import (
+     BatchProcessFilesForm,
+     ProcessFileForm,
+@@ -58,7 +59,14 @@
+ 
+ log = logging.getLogger(__name__)
+ 
+-router = APIRouter()
++
++async def check_local_knowledge(request: Request):
++    # Pickers can still read the catalog. Refuse mutations before SQL and vector state diverge.
++    if request.method not in {'GET', 'HEAD'}:
++        require_vector_db()
++
++
++router = APIRouter(dependencies=[Depends(check_local_knowledge)])
+ 
+ # getKnowledgeBases
+ 
+diff --git a/open_webui/routers/memories.py b/open_webui/routers/memories.py
+--- a/open_webui/routers/memories.py
++++ b/open_webui/routers/memories.py
+@@ -12,6 +12,7 @@
+ from open_webui.models.memories import Memories, MemoryModel, MemoryUserResponse
+ from open_webui.models.users import UserModel, Users
+ from open_webui.retrieval.vector.async_client import ASYNC_VECTOR_DB_CLIENT
++from open_webui.retrieval.vector.factory import require_vector_db
+ from open_webui.retrieval.vector.main import SearchResult
+ from open_webui.routers.folders import check_folder_read_access
+ from open_webui.utils.access_control import has_permission
+@@ -44,6 +45,7 @@
+             detail=ERROR_MESSAGES.NOT_FOUND,
+         )
+ 
++    require_vector_db()
+     if user.role != 'admin' and not await has_permission(user.id, 'features.memories', config.get('user.permissions')):
+         raise HTTPException(
+             status_code=status.HTTP_403_FORBIDDEN,
+@@ -505,5 +507,6 @@
+ async def reindex_memory_vectors(request: Request, user, progress=None) -> dict:
+     """Rebuild every user's memory vectors; progress(done, total, failed) counts memories."""
++    require_vector_db()
+     memories = await Memories.get_memories()
+     memories = memories or []
+     memories_by_user_id = {}
+diff --git a/open_webui/routers/retrieval.py b/open_webui/routers/retrieval.py
+--- a/open_webui/routers/retrieval.py
++++ b/open_webui/routers/retrieval.py
+@@ -36,6 +36,7 @@
+     DEFAULT_LOCALE,
+     EMBEDDING_MODEL_AUTO_UPDATE,
+     EMBEDDING_MODEL_TRUST_REMOTE_CODE,
++    ENABLE_VECTOR_DB,
+     RERANKING_MODEL_AUTO_UPDATE,
+     RERANKING_MODEL_TRUST_REMOTE_CODE,
+     UPLOAD_DIR,
+@@ -91,7 +92,7 @@
+     resolve_collection_names,
+ )
+ from open_webui.retrieval.vector.async_client import ASYNC_VECTOR_DB_CLIENT
+-from open_webui.retrieval.vector.factory import get_vector_db_client
++from open_webui.retrieval.vector.factory import get_vector_db_client, require_vector_db
+ from open_webui.retrieval.vector.utils import filter_metadata
+ from open_webui.retrieval.web.azure import search_azure
+ from open_webui.retrieval.web.bing import search_bing
+@@ -1569,6 +1570,7 @@
+     add: bool = False,
+     user: UserModel | None = None,
+ ) -> bool:
++    require_vector_db()
+     texts, metadatas = await run_in_threadpool(
+         _chunk_docs, request, docs, collection_name, config, metadata=metadata, split=split
+     )
+@@ -1745,7 +1747,8 @@
+ 
+                 try:
+                     # /files/{file_id}/data/content/update
+-                    await ASYNC_VECTOR_DB_CLIENT.delete_collection(collection_name=file_collection_name)
++                    if ENABLE_VECTOR_DB:
++                        await ASYNC_VECTOR_DB_CLIENT.delete_collection(collection_name=file_collection_name)
+                 except Exception:
+                     # Audio file upload pipeline
+                     pass
+@@ -3121,6 +3124,7 @@
+ 
+ @router.post('/reindex')
+ async def start_reindex(request: Request, user=Depends(get_admin_user)):
++    require_vector_db()
+     redis = request.app.state.redis
+     # Claim the run atomically so two instances can't both start one. The run
+     # heartbeat keeps this key alive, and it expires if the instance dies.
+@@ -3147,7 +3151,7 @@
+ @router.get('/vector/collections')
+ async def get_vector_collections(user=Depends(get_admin_user)):
+     try:
+-        names = await ASYNC_VECTOR_DB_CLIENT.list_collections()
++        names = await ASYNC_VECTOR_DB_CLIENT.list_collections() if ENABLE_VECTOR_DB else None
+     except Exception as e:
+         log.exception(e)
+         raise HTTPException(status.HTTP_400_BAD_REQUEST, ERROR_MESSAGES.DEFAULT(e))
+@@ -3294,6 +3298,7 @@
+     embedding (Files.update_file_by_id) manage their own short-lived sessions.
+     """
+ 
++    require_vector_db()
+     config = await Config.get_many(*RETRIEVAL_CONFIG_KEYS.values())
+     collection_name = form_data.collection_name
+ 

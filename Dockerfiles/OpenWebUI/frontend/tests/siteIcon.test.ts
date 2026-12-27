@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ComponentProps } from "svelte";
 import { render } from "svelte/server";
-import { readable } from "svelte/store";
+import { context } from "./i18n";
 import { afterEach, expect, it, vi } from "vitest";
 import Citations from "$lib/components/chat/Messages/Citations.svelte";
 import WebSearchResults from "$lib/components/chat/Messages/ResponseMessage/WebSearchResults.svelte";
@@ -48,7 +48,6 @@ it.each([
 ] as const)("renders site icons %s", (_, value, readOnly, expected) => {
   config.set(value);
   const src = `src="${expected.replaceAll("&", "&amp;")}"`;
-  const context = new Map([["i18n", readable({ t: (key: string) => key })]]);
   const sources = [{ document: ["excerpt"], metadata: [{ source: site }] }];
   const citation = render(Citations, { props: { sources, readOnly }, context });
   expect(citation.body).toContain(src);

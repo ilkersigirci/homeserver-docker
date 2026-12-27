@@ -6,8 +6,8 @@ Enable the authenticated OpenAI vector store catalog and source collection.
 Pipe models advertising vector_store_search receive IDs to retrieve themselves.
 
 Removal check: an Open WebUI release with per-user OAuth management,
-attachment and retrieval against the OpenAI Vector Stores API. Remove the
-UI's workspace.patch with it.
+attachment, retrieval and original downloads through the Vector Stores API.
+Remove the UI's workspace.patch with it.
 
 diff --git a/open_webui/main.py b/open_webui/main.py
 --- a/open_webui/main.py
@@ -58,7 +58,7 @@ diff --git a/open_webui/utils/middleware.py b/open_webui/utils/middleware.py
                      log.exception(e)
  
 +    if selected_stores and prompt:
-+        passages, unavailable = await vector_stores.sources(request, user, selected_stores, prompt)
++        passages, unavailable = await vector_stores.sources(request, user, selected_stores, prompt, metadata.get('chat_id'))
 +        sources.extend(passages)
 +        if unavailable:
 +            notice = f'Could not search {unavailable} of {len(selected_stores)} selected knowledge bases.'

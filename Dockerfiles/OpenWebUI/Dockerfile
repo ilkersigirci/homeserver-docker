@@ -18,6 +18,8 @@ RUN --mount=type=bind,source=frontend/patches,target=/tmp/open-webui-patches \
     for patch_file in /tmp/open-webui-patches/*.patch; do \
       patch --batch --forward --fuzz=0 --no-backup-if-mismatch -p1 < "${patch_file}"; \
     done
+RUN --mount=type=bind,source=frontend/locales,target=/tmp/locales \
+    node /tmp/locales/merge.mjs && node scripts/i18n/check.mjs
 COPY frontend/src/ src/
 RUN USE_SLIM=true npm run build \
     && find build -type f -name '*.map' -delete

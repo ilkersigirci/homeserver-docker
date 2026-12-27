@@ -18,29 +18,11 @@ Check the patch headers for upstream reports and removal criteria.
   stored model record would provide it: description, capabilities, default
   tools, Filters, and Chat Variables form. A stored record still replaces it.
   Upstream declined this ([open-webui#23047](https://github.com/open-webui/open-webui/issues/23047)).
-- [`openai-exclude-model-ids.patch`](backend/patches/openai-exclude-model-ids.patch):
-  an OpenAI connection's `exclude_model_ids` in `OPENAI_API_CONFIGS` holds a
-  list of glob patterns, such as `["acme/*"]`, matched against the provider's
-  model IDs. Each time Open WebUI lists models, the matching ones are left out
-  of that connection, so a deployment can hide a model family, such as the
-  models a Pipe already serves, while new provider models still appear,
-  without stored model records or a `model_ids` allowlist. Any other value
-  hides no model. Upstream tracks pattern support in the Model IDs filter as
-  an open idea ([open-webui#23711](https://github.com/open-webui/open-webui/discussions/23711)).
-- [`openai-responses-model-ids.patch`](backend/patches/openai-responses-model-ids.patch):
-  an OpenAI connection's `responses_model_ids` in `OPENAI_API_CONFIGS` holds a
-  list of glob patterns, such as `["langflow/*"]`, matched like
-  `exclude_model_ids`; a workspace model matches by its base model. Matching
-  models use the Responses API, as `"api_type": "responses"` does for a whole
-  connection, and the connection's other models keep its API type. Any other
-  value matches no model. A gateway's Responses-only models, such as Langflow
-  flows, then get Responses end to end next to Chat
-  Completions models, such as vLLM ones, without a second connection whose
-  `model_ids` allowlist every new model would have to join. Upstream closed a
-  per-model API type request as not planned
-  ([open-webui#22905](https://github.com/open-webui/open-webui/issues/22905));
-  once that filter accepts patterns (open-webui#23711), such a second
-  connection replaces this patch.
+- [`openai-model-ids.patch`](backend/patches/openai-model-ids.patch) uses
+  provider ID glob patterns to hide models a Pipe already serves and select
+  Responses for flows on the same connection as Chat Completions models.
+  Both patterns apply to the provider's ID before prefixing. Workspace
+  models use the base model's ID.
 - [`speech-system-oauth.patch`](backend/patches/speech-system-oauth.patch):
   speech-to-text, text-to-speech (the `openai` and `openai-realtime` engines),
   and realtime voice calls authenticate like the OpenAI connection with the
@@ -68,13 +50,25 @@ Check the patch headers for upstream reports and removal criteria.
   Upstream closed both native file input PRs unmerged
   ([open-webui#27627](https://github.com/open-webui/open-webui/pull/27627),
   [open-webui#27998](https://github.com/open-webui/open-webui/pull/27998)).
+- [`s3-atomic-download.patch`](backend/patches/s3-atomic-download.patch)
+  replaces the local copy only after an S3 download completes. A concurrent
+  preview or upload to the Files API can finish reading the previous copy.
+- [`vector-storage-disabled.patch`](backend/patches/vector-storage-disabled.patch)
+  lets Slim run with plain PostgreSQL when the gateway owns all knowledge.
+  The upstream embedding bypass still opens a vector client during file cleanup.
 - [`workspace.patch`](frontend/patches/workspace.patch) and
   [`vector-stores.patch`](backend/patches/vector-stores.patch)
   connect [Knowledge](#vector-stores) and the chat pickers to the same gateway.
   Both Files and Vector Stores use [the same client](backend/src/open_webui/utils/openai_files.py).
   Keep it while either feature needs it. Remove the Vector Stores patches
   when upstream supports per-user OAuth management, attachment and retrieval
-  against the OpenAI Vector Stores API.
+  against the OpenAI Vector Stores API, including original downloads.
+- [`file-preview.patch`](frontend/patches/file-preview.patch) connects the native
+  viewer to original files, indexed text and Office previews. Uploaded HTML
+  stays isolated from the WebUI origin.
+- [`pdf-lazy-pages.patch`](frontend/patches/pdf-lazy-pages.patch) keeps
+  PDF.js from reading every page header when it opens a scan with a flat
+  page list. Some scanners put a large image between consecutive headers.
 - [`offline-site-icons.patch`](frontend/patches/offline-site-icons.patch) uses
   [the local `/favicon.png`](#branding) for web search results and citations
   when `OFFLINE_MODE=true` or the viewer is signed out.
@@ -171,35 +165,100 @@ to the signed-in user's credential. A shared key never substitutes for it.
 The service also supplies `/vector_stores/options` and the
 `include_permissions` extension for the management UI.
 
+For image previews, add `blob:` to `img-src` in the deployment's enforced
+page policy. Both local and shared knowledge viewers use blob URLs on the
+page itself, outside `IFRAME_CSP`. Markdown images can load from any host
+allowed by `img-src`.
+
 In **Workspace → Knowledge**, personal stores default to **Private**.
 System administrators and designated admin services can access them.
 Managers can still read their employees’ original uploads in Files.
 Set **Access** at creation or under
-**Edit knowledge base** to share extracted text and search with one team
-and its subteams. Choose **Private** to revoke that read-only access.
+**Edit knowledge base** to share originals, indexed text and search with
+one team and its subteams. Choose **Private** to revoke that read-only access.
 For department ownership, choose the department under **Owner** at creation.
 Stores marked **Service account** have no team sharing controls.
 The gateway supplies eligible Keycloak group IDs and store permissions.
 
-Upload a document, wait for **Ready** and test retrieval. In chat, choose
-**+ → Attachments → Attach Knowledge** or use the knowledge picker. Existing
-local knowledge remains accessible through **Local knowledge** with its own
-workspace permissions.
+The viewer needs the store content extension `?format=original` because
+the index can contain parser output instead of the uploaded text. If the
+original is unavailable (404) or the service returns an indexed page in
+its place, **Indexed text** still offers a text download when available.
+PDF previews, media playback and original downloads use the browser
+session directly. Keep byte ranges enabled through the gateway. Text and
+HTML previews stop if a proxy ignores the range. PDF.js uses ranges to
+load the first page separately. The PDF layout and resources shared by
+multiple pages determine how much data the viewer needs.
+Self-contained HTML opens as a static page. Choose **Enable interactivity**
+for a document you trust, or **File actions → View source** to inspect it.
+Switching documents resets this choice. If the button is missing, check
+the iframe script preference. The server’s preview policy still applies.
+Keep scripts and styles inline. Incomplete HTML previews stay in text view.
+
+Large text previews show a labeled excerpt. Large CSV and TSV previews
+use plain text because the table renders every cell. Download the original
+for the complete file. Word documents and presentations open in the same
+viewer as PDFs. Files reuses the PDF that MinerU saves during extraction.
+If no PDF is available, Files requests one on demand. Workbooks show a
+sample of the first sheet after indexing.
+Choose **Show print layout** to see the printable pages. If conversion
+fails, **Retry** requests a new preview. The original download and
+**Indexed text** stay available separately. Use **File actions →
+Download indexed text** for the complete extraction without loading it into
+the editor.
+
+Upload files or a directory, or drop them on the file list, wait for
+indexing to finish and test retrieval. The Vector Stores API has no
+directories, so a file from a directory keeps its path as its name and the
+list shows the directory beside it. As in upstream's directory upload, a
+path from a directory is left out if one of its segments begins with a dot.
+A name the store already lists is skipped, so choosing the same selection
+again sends only the others. To replace a file, remove it first. Two people
+uploading the same files at once can still add a name twice.
+**Upload → Add from Files** lists your own chat and knowledge uploads, even
+for administrators. Anyone with read access to the destination can download
+the originals. A delayed job retries automatically. For failed jobs, use
+**Retry** or **Retry eligible files** to reuse the stored bytes. Both
+require permission to change and publish the source as well as write to the store.
+
+New knowledge uploads stream through WebUI and the gateway. Preserve
+the multipart boundary and Content-Length through ingress. Files API
+checks the file size after reading the form. The browser also checks
+the configured limit before sending a file. Native chat uploads still
+need local temporary space.
+
+In chat, choose **+ → Attachments → Attach Knowledge** or use the knowledge
+picker. With local vectors enabled, **Local knowledge** opens the native
+catalog with its own workspace permissions.
+
+Use `VECTOR_DB=disabled` only on deployments without a local index. Enable
+the document and web search embedding bypasses and turn off native memory.
+Local indexing, knowledge edits and semantic memory require a vector backend.
+The switch leaves any existing data in place. Back up and check for local
+collections before changing database images.
 
 Removing a document or deleting a knowledge base leaves its source in
 Files. If the gateway definitively rejects a new upload's attachment
 with 400, 403 or 404, the UI requests deletion of that new upload only.
 The workspace never automatically retries a POST. On a timeout or
-server error, refresh the store before trying again. The attachment may
-already have succeeded, so the upload stays in Files. A file-specific
-rejection lets the other selected uploads proceed. An uncertain result
-stops the selection and reports which upload to check.
+server error the attachment may already have succeeded, so the upload
+stays in Files. A file-specific rejection lets the other selected uploads
+proceed. Any other failure stops new uploads and reports the failed files
+and how many were not sent.
+
+Each percentage measures the upload to Open WebUI. **Storing…** means all
+bytes have left the browser. Cancel removes a waiting file immediately and
+interrupts a transfer only if the next progress report shows bytes still
+to send. **Cancel all** includes files hidden by search. Reports can lag
+behind the network, so check the list before retrying an interrupted file.
 
 The picker carries IDs. For an ordinary model, the server searches the
 selected stores for the current turn and uses Open WebUI's source display.
 Search uses the first 8,192 characters of the question. If a store is
-unavailable the other results remain usable. Both the UI and the model
-receive a warning about the incomplete search.
+slow or unavailable the other results remain usable. Both the UI and the
+model receive a warning about the incomplete search. In LiteLLM, open
+the session on a chat request to see retrieval alongside model calls.
+Standalone workspace searches have their own log entries.
 A Pipe advertising `info.meta.capabilities.vector_store_search` receives
 `vector_store_ids` in its metadata and performs retrieval itself. Limit the
 selection to eight stores. Revocation affects future retrieval. Chat history
@@ -254,9 +313,8 @@ every upgrade:
 Upstream settings cover an isolated deployment:
 
 - Internal CA: point `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` at a mounted
-  PEM bundle that includes it. Outgoing requests, OAuth sign-in, and
-  embedding requests then trust it. The bundle replaces the default trust
-  store, so include any public CAs still needed.
+  PEM bundle that includes it. For S3, also point `AWS_CA_BUNDLE` at that
+  bundle. Include any public CAs still needed.
 - `OFFLINE_MODE=true` stops model downloads, update checks, plugin package
   installs and catalog lookups. [The UI patch](#image-contents) also stops
   requests to Google for site icons.
@@ -280,6 +338,6 @@ delete either store.
 
 Check each patch's removal condition first. Once upstream provides the
 behavior, remove the patch, its tests, its entry above and any unused modules.
-Check the [source paths](AGENTS.md#editing) against the new release before
+Check the [source paths](AGENTS.md#adding-a-feature) against the new release before
 building. Docker would overwrite any upstream file at the same path.
 [Rebase and test](AGENTS.md) the remaining patches.

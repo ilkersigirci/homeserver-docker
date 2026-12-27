@@ -1,0 +1,48 @@
+The gateway adds models dynamically. The upstream connection has a fixed
+allowlist and a single API type. Match provider names before prefixing to
+hide models served by a Pipe and route Responses-only families.
+Remove when upstream supports model patterns for filtering and API selection.
+Checks: test_openai_exclude_model_ids.py and test_openai_responses_model_ids.py
+
+diff --git a/open_webui/routers/openai.py b/open_webui/routers/openai.py
+--- a/open_webui/routers/openai.py
++++ b/open_webui/routers/openai.py
+@@ -639,6 +639,14 @@
+         raise HTTPException(status_code=401, detail=ERROR_MESSAGES.OPENAI_NOT_FOUND)
+ 
+ 
++def matches_model_id(model_id, patterns) -> bool:
++    from fnmatch import fnmatchcase
++
++    return isinstance(patterns, list) and any(
++        isinstance(pattern, str) and fnmatchcase(str(model_id), pattern) for pattern in patterns
++    )
++
++
+ async def get_all_models_responses(request: Request, user: UserModel) -> list:
+     enable_openai_api, api_base_urls, api_keys, api_configs = await get_openai_runtime_config()
+     if not enable_openai_api:
+@@ -703,6 +711,12 @@
+             if not isinstance(model_list, list):
+                 # Catch non-list responses
+                 model_list = []
++
++            if excluded := api_config.get('exclude_model_ids'):
++                model_list[:] = [
++                    model for model in model_list
++                    if not matches_model_id(model.get('id', model.get('name', '')), excluded)
++                ]
+ 
+             for model in model_list:
+                 # Remove name key if its value is None #16689
+@@ -1593,7 +1607,9 @@
+ 
+     headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
+ 
+-    is_responses = api_config.get('api_type') == 'responses'
++    is_responses = api_config.get('api_type') == 'responses' or matches_model_id(
++        payload['model'], api_config.get('responses_model_ids')
++    )
+ 
+     # Explicit continuation keeps llama.cpp from echoing the prefill in streamed replies.
+     if (

@@ -12,7 +12,7 @@ import asyncio
 import logging
 import os
 import re
-from pathlib import Path
+import ssl
 
 import httpx
 from open_webui.env import AIOHTTP_CLIENT_SESSION_SSL, ENABLE_FORWARD_USER_INFO_HEADERS
@@ -27,6 +27,9 @@ from open_webui.utils.misc import is_raster_image_content_type
 from openai import DEFAULT_TIMEOUT, AsyncOpenAI, DefaultAsyncHttpxClient
 
 log = logging.getLogger(__name__)
+
+# Load system roots once per worker. WebUI already resolves a custom CA to a context or an opt-out to False.
+FILES_SSL = ssl.create_default_context() if AIOHTTP_CLIENT_SESSION_SSL is True else AIOHTTP_CLIENT_SESSION_SSL
 
 OPENAI_FILES_API_BASE_URL = os.getenv('OPENAI_FILES_API_BASE_URL', '').rstrip('/')
 OPENAI_FILES_API_KEY = os.getenv('OPENAI_FILES_API_KEY', '')
@@ -71,7 +74,7 @@ def is_file_id_model(model: dict) -> bool:
     return any(OPENAI_FILES_API_MODELS_REGEX.match(model_id) for model_id in model_ids if model_id)
 
 
-async def get_client(request, user, *, oauth_only=False) -> AsyncOpenAI:
+async def connection(request, user, *, oauth_only=False):
     """A Files API client that authenticates like the OpenAI connection with the same base URL."""
     # Defined by speech-system-oauth.patch.
     from open_webui.routers.openai import get_connection_api_key
@@ -81,15 +84,39 @@ async def get_client(request, user, *, oauth_only=False) -> AsyncOpenAI:
     if oauth_only and not key:
         from fastapi import HTTPException
 
-        raise HTTPException(401, 'Sign in to use knowledge through the configured OpenAI connection.')
+        raise HTTPException(401, 'Sign in again to use knowledge.')
+    return key, headers, httpx.Timeout(OPENAI_FILES_API_TIMEOUT, connect=DEFAULT_TIMEOUT.connect)
+
+
+async def upload_stream(request, user, limit: int | None) -> str:
+    """Forward an intact form. The SDK rebuilds multipart requests and expects local files."""
+    key, headers, timeout = await connection(request, user, oauth_only=True)
+    params = dict(OPENAI_FILES_API_PARAMS)
+    if limit is not None:
+        params['max_bytes'] = limit
+    headers.update({
+        'Authorization': f'Bearer {key}',
+        'Content-Type': request.headers['content-type'],
+        'Content-Length': request.headers['content-length'],
+    })
+    async with DefaultAsyncHttpxClient(verify=FILES_SSL, follow_redirects=False) as client:
+        response = await client.post(
+            OPENAI_FILES_API_BASE_URL + '/files', headers=headers, params=params, timeout=timeout, content=request.stream()
+        )
+        response.raise_for_status()
+        return response.json()['id']
+
+
+async def get_client(request, user, *, oauth_only=False) -> AsyncOpenAI:
+    """Use the gateway credentials of the caller for SDK operations."""
+    key, headers, timeout = await connection(request, user, oauth_only=oauth_only)
     return AsyncOpenAI(
         api_key=key,
         base_url=OPENAI_FILES_API_BASE_URL,
         default_headers=headers,
         default_query=OPENAI_FILES_API_PARAMS,
-        # The SDK's connect timeout, so an unreachable Files API fails fast on each retry.
-        timeout=httpx.Timeout(OPENAI_FILES_API_TIMEOUT, connect=DEFAULT_TIMEOUT.connect),
-        http_client=DefaultAsyncHttpxClient(verify=AIOHTTP_CLIENT_SESSION_SSL),
+        timeout=timeout,
+        http_client=DefaultAsyncHttpxClient(verify=FILES_SSL),
     )
 
 
@@ -98,10 +125,10 @@ async def get_openai_file_id(client: AsyncOpenAI, file, local_path: str | None =
     if file_id := (file.meta or {}).get('openai_file_id'):
         return file_id
     local_path = local_path or await asyncio.to_thread(Storage.get_file, file.path)
-    # The SDK reads a path only as the whole file argument, which would name the upload after the stored file.
-    content = await asyncio.to_thread(Path(local_path).read_bytes)
     content_type = (file.meta or {}).get('content_type') or 'application/octet-stream'
-    uploaded = await client.files.create(file=(file.filename, content, content_type), purpose='user_data')
+    # The SDK reads a path into memory whole. httpx sends an open file in pieces.
+    with open(local_path, 'rb') as source:
+        uploaded = await client.files.create(file=(file.filename, source, content_type), purpose='user_data')
     await Files.update_file_metadata_by_id(file.id, {'openai_file_id': uploaded.id})
     return uploaded.id
 
