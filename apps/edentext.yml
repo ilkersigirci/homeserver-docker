@@ -1,6 +1,6 @@
 services:
   edentext:
-    image: ghcr.io/stffnb/edentext:v0.18.0@sha256:37077caf35cd333d510300794fbd0fe1ac3aa4d380d0392facac2bd8ccd290e7
+    image: ghcr.io/stffnb/edentext:v0.19.0@sha256:1f657bff3d133ce72d48fd9af741a95217dd1a7036eeb33ae2c4c2cb0acca482
     container_name: edentext
     restart: $RESTART_POLICY_OTHERS
     profiles:
