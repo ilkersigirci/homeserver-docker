@@ -10,6 +10,9 @@
 # - complete_dir=Downloads/complete: place completed data on the HDD array.
 # - direct_unpack=1: unpack to the HDD while downloading to shorten post-processing.
 # - host_whitelist=sabnzbd.$DOMAINNAME,sabnzbd: allow proxy and service hostnames.
+# - verify_xff_header=1, xff_trusted_hosts=<Traefik t3_proxy IP>: avoid proxy 403s.
+# - bandwidth_max=55M: about 85% of line speed.
+# - Usenet server: connections=20, pipelining_requests=5.
 services:
   sabnzbd:
     image: lscr.io/linuxserver/sabnzbd:5.2.0-ls289@sha256:361b58afad0cd626c467b70ee96380e8d06b7770146d5013271245fa3cc9590a
@@ -27,7 +30,7 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 256
-    cpus: '1.0'
+    cpus: '3.0'
     mem_limit: 2G
     ulimits:
       nofile:
