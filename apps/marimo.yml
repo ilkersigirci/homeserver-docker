@@ -1,6 +1,6 @@
 services:
   marimo:
-    image: ghcr.io/ilkersigirci/homeserver-marimo:0.25.1@sha256:2919271cba9850b0a72c8d8b938c50c0fb3a8786c555453911b0548cc39f29de
+    image: ghcr.io/ilkersigirci/homeserver-marimo:0.26.1@sha256:0c26dc94dc2ce82daa188f3ef17517767964036552ea18be0a27ff9c9b4b5912
     container_name: marimo
     restart: $RESTART_POLICY_PROGRAMMING
     init: true
@@ -80,7 +80,7 @@ services:
       glance.description: "Sandboxed notebooks with isolated uv environments"
 
   codex-acp:
-    image: ghcr.io/ilkersigirci/homeserver-codex-acp:2.1.1-ws0.2.0@sha256:e9e272439ea338d1d26b8c9a38ea8ba89023b295da8763ffa2f9e7cf337aa50b
+    image: ghcr.io/ilkersigirci/homeserver-codex-acp:2.18.0-ws0.2.0@sha256:c031d1138e31fe825598e2d7bdabe0338ca03a6adb5bacabad6e44d1404adf22
     container_name: codex-acp
     restart: $RESTART_POLICY_PROGRAMMING
     init: true
