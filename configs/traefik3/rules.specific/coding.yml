@@ -65,7 +65,7 @@ http:
       observability:
         tracing: true # LGOS request path
 
-    # Answer 503 instead of 404 while Hatchet restarts, so gRPC clients retry.
+    # Answer 503 instead of 404 while Hatchet or LGTM restarts, so gRPC clients retry.
     hatchet-unavailable-rtr:
       rule: "Host(`hatchet.{{env "DOMAINNAME"}}`)"
       priority: 1
@@ -79,6 +79,14 @@ http:
       entryPoints:
         - websecure
       tls: {} # Same TLS options as hatchet-rpc-rtr
+      service: unavailable-svc
+
+    grafana-lgtm-rpc-unavailable-rtr:
+      rule: "Host(`grafana-rpc.{{env "DOMAINNAME"}}`)"
+      priority: 1
+      entryPoints:
+        - websecure
+      tls: {}
       service: unavailable-svc
 
   middlewares:
