@@ -1,5 +1,5 @@
 x-socket-proxy-service: &socket_proxy_service
-  image: lscr.io/linuxserver/socket-proxy:3.4.9-r0-ls109@sha256:0d164a964d46a6981b97fd82809175f7348720f43db7b54856aebbfbfb3c35f2
+  image: lscr.io/linuxserver/socket-proxy:3.4.11-r0-ls111@sha256:82cd81286ce9b7378d33ed21163fab119dbd36682d165a9e6eff4355ab5fde59
   restart: $RESTART_POLICY_CORE
   read_only: true
   tmpfs:
