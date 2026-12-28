@@ -1,6 +1,6 @@
 services:
   logrotate:
-    image: samuelrunggaldier/logrotate:latest@sha256:9f546937ec708f407b94d872a09646826968b0bc54c3e9ca57b689ea9f0701da
+    image: samuelrunggaldier/logrotate:latest@sha256:69636b0fa39a49f3cd52ea4ce7aec667de2689b1f9df034c569024be28ee328d
     container_name: logrotate
     restart: $RESTART_POLICY_CORE
     profiles:
