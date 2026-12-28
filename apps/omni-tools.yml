@@ -1,6 +1,6 @@
 services:
   omni-tools:
-    image: iib0011/omni-tools:latest@sha256:99e21d937dbe5ff86f00ac06ce17b5507a81911fa8d781f9b244b4067350e1a7
+    image: iib0011/omni-tools:latest@sha256:8be39042ad7140e474553c2f3170354a7e0af4e199be7f4f8f514b79f81008b9
     container_name: omni-tools
     restart: $RESTART_POLICY_MAINTENANCE
     profiles:
