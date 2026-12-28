@@ -1,6 +1,6 @@
 services:
   aiostreams:
-    image: ghcr.io/viren070/aiostreams:v2.39.0@sha256:2fe5173129c489f665079d823e7cd3d765ace4c8048187d341bce0bbce8c3ce6
+    image: ghcr.io/viren070/aiostreams:v2.39.3@sha256:64e22915c03535155aae11b11f8b9cd9e2560d8278a3854f5ca639f0836cced5
     container_name: aiostreams
     restart: $RESTART_POLICY_MEDIA
     # NOTE: Not needed after v2.30.0
