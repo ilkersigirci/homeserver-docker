@@ -178,7 +178,9 @@ Set **Access** at creation or under
 one team and its subteams. Choose **Private** to revoke that read-only access.
 For department ownership, choose the department under **Owner** at creation.
 Stores marked **Service account** have no team sharing controls.
-The gateway supplies eligible Keycloak group IDs and store permissions.
+Files determines eligible groups and permissions. The gateway supplies their
+synced team paths for display. An unnamed team cannot be selected, but the
+owner can still revoke a share while the directory is unavailable.
 
 The viewer needs the store content extension `?format=original` because
 the index can contain parser output instead of the uploaded text. If the
@@ -228,8 +230,9 @@ the configured limit before sending a file. Native chat uploads still
 need local temporary space.
 
 In chat, choose **+ → Attachments → Attach Knowledge** or use the knowledge
-picker. With local vectors enabled, **Local knowledge** opens the native
-catalog with its own workspace permissions.
+picker. Select an attached knowledge base to open it beside the chat.
+Reopen the picker to refresh the list. With local vectors enabled, **Local
+knowledge** opens the native catalog with its own workspace permissions.
 
 Use `VECTOR_DB=disabled` only on deployments without a local index. Enable
 the document and web search embedding bypasses and turn off native memory.
@@ -237,9 +240,16 @@ Local indexing, knowledge edits and semantic memory require a vector backend.
 The switch leaves any existing data in place. Back up and check for local
 collections before changing database images.
 
-Removing a document or deleting a knowledge base leaves its source in
-Files. If the gateway definitively rejects a new upload's attachment
-with 400, 403 or 404, the UI requests deletion of that new upload only.
+Files uploaded directly to Knowledge are deleted after their last knowledge
+base releases them, including when another editor removes them or the
+knowledge base expires. To move a file, add it to the destination before
+removing it from the source. **Add from Files** preserves the original
+retention policy. Chat uploads and older files without this policy stay
+in Files.
+
+If the gateway definitively rejects a new upload's attachment
+with 400, 403 or 404, the UI asks Files to delete the new upload only
+if it is still unattached.
 The workspace never automatically retries a POST. On a timeout or
 server error the attachment may already have succeeded, so the upload
 stays in Files. A file-specific rejection lets the other selected uploads

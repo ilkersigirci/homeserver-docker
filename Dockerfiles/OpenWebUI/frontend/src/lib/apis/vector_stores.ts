@@ -7,7 +7,10 @@ import { getAccessToken } from "$lib/stores/session";
 import { parseCsv } from "$lib/utils";
 import type { DroppedEntry } from "$lib/utils/drop";
 import { FileContentError as CatalogError } from "$lib/apis/files";
-import { searchKnowledgeBases } from "$lib/apis/knowledge";
+import {
+  searchKnowledgeBases,
+  searchKnowledgeFiles,
+} from "$lib/apis/knowledge";
 
 export type Store = {
   id: string;
@@ -15,6 +18,8 @@ export type Store = {
   description?: string;
   indexing_profile: string;
   owner_kind: "user" | "service_account" | "group";
+  access: "owner" | "shared" | "department" | "admin";
+  group_name?: string;
   group_id?: string | null;
   shared_group_id?: string | null;
   status: "completed" | "in_progress" | "expired";
@@ -28,6 +33,7 @@ export type Store = {
   permissions?: { manage_stores: boolean; write_stores: boolean };
 };
 export type Attachment = {
+  delete_on_detach?: boolean;
   id: string;
   filename: string;
   status: "completed" | "in_progress" | "failed" | "cancelled";
@@ -45,6 +51,7 @@ export type Options = {
   default: string;
   group_ids: string[];
   share_group_ids: string[];
+  group_names?: Record<string, string>;
 };
 export type FileView = {
   query: string;
@@ -291,8 +298,10 @@ export const matcher = (query: string, locale?: string) => {
 
 export function storeMatcher(query: string, locale: string) {
   const matches = matcher(query, locale);
-  return (store: Pick<Store, "id" | "name" | "description">) =>
-    matches([store.name, store.id, store.description].join(" "));
+  return (store: Pick<Store, "id" | "name" | "description" | "group_name">) =>
+    matches(
+      [store.name, store.id, store.description, store.group_name].join(" "),
+    );
 }
 
 export function viewFiles(
@@ -512,40 +521,62 @@ export async function pollFiles(
   return items;
 }
 
-// Remote choices carry only a store reference. Check access again on each turn.
-export const searchChatKnowledge: typeof searchKnowledgeBases = async (
-  ...args
-) => {
-  const features = get(config)?.features;
-  const includeLocal = features?.enable_local_knowledge !== false;
-  if (!features?.enable_openai_vector_stores)
-    return includeLocal
-      ? searchKnowledgeBases(...args)
-      : { items: [], total: 0 };
-  const [, query, , page, , , , signal] = args;
-  const [local, stores] = await Promise.all([
-    includeLocal ? searchKnowledgeBases(...args) : null,
-    !page || page === 1
-      ? allItems<Store>("", signal).catch((error) => {
-          if (signal?.aborted) throw error;
-          toast.warning(i18next.t("Gateway knowledge is unavailable."), {
-            id: "knowledge-catalog",
-          });
-          return [];
-        })
-      : Promise.resolve([]),
-  ]);
-  const matches = storeMatcher(query || "", i18next.language);
-  const remote = stores
-    .filter((s) => s.status !== "expired" && matches(s))
-    .map((s) => ({
-      id: s.id,
-      name: s.name || s.id,
-      description: s.description,
-      vector_store: true,
-    }));
-  return {
-    items: [...remote, ...(local?.items || [])],
-    total: remote.length + (local?.total || 0),
+// Keep the directory path so teams with identical names remain distinguishable.
+export const teamPath = (alias?: string) =>
+  alias?.split("/").filter(Boolean).join(" / ");
+
+// One instance per open picker. A new keystroke cancels its own local search,
+// while the same in-flight catalog can answer the next query.
+export function createKnowledgePicker() {
+  const controller = new AbortController();
+  let catalog: Promise<Store[]> | undefined;
+  const localEnabled = () =>
+    get(config)?.features?.enable_local_knowledge !== false;
+
+  function stores() {
+    return (catalog ??= allItems<Store>("", controller.signal).catch(
+      (error) => {
+        catalog = undefined;
+        if (controller.signal.aborted) throw error;
+        toast.warning(i18next.t("Gateway knowledge is unavailable."), {
+          id: "knowledge-catalog",
+        });
+        return [];
+      },
+    ));
+  }
+
+  const search: typeof searchKnowledgeBases = async (...args) => {
+    const [, query, , page, , , , signal] = args;
+    const [local, remote] = await Promise.all([
+      localEnabled() ? searchKnowledgeBases(...args) : null,
+      get(config)?.features?.enable_openai_vector_stores &&
+      (!page || page === 1)
+        ? stores()
+        : [],
+    ]);
+    signal?.throwIfAborted();
+    const matches = storeMatcher(query || "", i18next.language);
+    const items = remote
+      .filter((s) => s.status !== "expired" && matches(s))
+      .map((s) => ({
+        id: s.id,
+        name: s.name || s.id,
+        description: s.description,
+        vector_store: true,
+      }));
+    return {
+      items: [...items, ...(local?.items || [])],
+      total: items.length + (local?.total || 0),
+    };
   };
-};
+
+  const files: typeof searchKnowledgeFiles = async (...args) =>
+    localEnabled() ? searchKnowledgeFiles(...args) : { items: [], total: 0 };
+
+  return {
+    searchKnowledgeBases: search,
+    searchKnowledgeFiles: files,
+    destroy: () => controller.abort(),
+  };
+}

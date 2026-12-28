@@ -91,7 +91,8 @@ async def connection(request, user, *, oauth_only=False):
 async def upload_stream(request, user, limit: int | None) -> str:
     """Forward an intact form. The SDK rebuilds multipart requests and expects local files."""
     key, headers, timeout = await connection(request, user, oauth_only=True)
-    params = dict(OPENAI_FILES_API_PARAMS)
+    # Only new Knowledge uploads follow the lifetime of their vector stores.
+    params = {**OPENAI_FILES_API_PARAMS, 'delete_on_detach': 'true'}
     if limit is not None:
         params['max_bytes'] = limit
     headers.update({

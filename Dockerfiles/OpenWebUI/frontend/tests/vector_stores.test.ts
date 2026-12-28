@@ -9,7 +9,7 @@ import {
   retryFiles,
   sameProgress,
   type Store,
-  searchChatKnowledge,
+  createKnowledgePicker,
   uploadable,
   uploadAll,
   viewFiles,
@@ -36,6 +36,7 @@ vi.mock("$lib/stores", async () => {
 });
 vi.mock("$lib/apis/knowledge", () => ({
   searchKnowledgeBases: async () => ({ items: [{ id: "local" }], total: 1 }),
+  searchKnowledgeFiles: async () => ({ items: [{ id: "file" }], total: 1 }),
 }));
 vi.mock("svelte-sonner", () => ({ toast: { warning: vi.fn() } }));
 
@@ -96,11 +97,15 @@ class Sent {
   }
 }
 
+let picker: ReturnType<typeof createKnowledgePicker>;
+
 beforeEach(() => {
+  picker = createKnowledgePicker();
   vi.stubGlobal("XMLHttpRequest", Sent);
 });
 
 afterEach(() => {
+  picker.destroy();
   Sent.all = [];
   Sent.each = undefined;
   features.enable_openai_vector_stores = true;
@@ -117,9 +122,9 @@ it("uses the selected locale for file and knowledge searches", async () => {
   try {
     await changeLanguage("tr-TR");
     expect(matcher("ışık", "tr-TR")("IŞIK.pdf")).toBe(true);
-    expect((await searchChatKnowledge("", "izin")).items[0]).toMatchObject(
-      store,
-    );
+    expect(
+      (await picker.searchKnowledgeBases("", "izin")).items[0],
+    ).toMatchObject(store);
   } finally {
     await changeLanguage("en-US");
   }
@@ -141,7 +146,7 @@ it("only searches local knowledge when gateway stores are disabled", async () =>
   features.enable_openai_vector_stores = false;
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  expect(await searchChatKnowledge()).toEqual({
+  expect(await picker.searchKnowledgeBases()).toEqual({
     items: [{ id: "local" }],
     total: 1,
   });
@@ -169,7 +174,7 @@ it("merges matching active stores from all pages into the first chat page", asyn
       }),
     );
   vi.stubGlobal("fetch", fetch);
-  const first = await searchChatKnowledge("", "GUIDE", null, 1);
+  const first = await picker.searchKnowledgeBases("", "GUIDE", null, 1);
   expect(fetch.mock.calls[1][0]).toBe("/api/v1/vector_stores?after=vs_2");
   expect(first.total).toBe(3);
   expect(first.items).toEqual([
@@ -177,7 +182,7 @@ it("merges matching active stores from all pages into the first chat page", asyn
     { id: "vs_4", name: guide.name, vector_store: true },
     { id: "local" },
   ]);
-  const second = await searchChatKnowledge("", "GUIDE", null, 2);
+  const second = await picker.searchKnowledgeBases("", "GUIDE", null, 2);
   expect(second.total).toBe(1);
   expect(second.items).toEqual([{ id: "local" }]);
   expect(fetch).toHaveBeenCalledTimes(2);
@@ -189,18 +194,54 @@ it("shows only external stores when local vectors are disabled", async () => {
   vi.stubGlobal("fetch", async () =>
     Response.json({ data: [file], has_more: false }),
   );
-  const page = await searchChatKnowledge();
+  expect(await picker.searchKnowledgeFiles("")).toEqual({
+    items: [],
+    total: 0,
+  });
+  const page = await picker.searchKnowledgeBases();
   expect(page.total).toBe(1);
   expect(page.items).toMatchObject([{ id: "vs_1" }]);
 });
 
 it("keeps local chat knowledge available during a gateway outage", async () => {
   vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
-  expect(await searchChatKnowledge()).toEqual({
+  expect(await picker.searchKnowledgeBases()).toEqual({
     items: [{ id: "local" }],
     total: 1,
   });
   expect(toast.warning).toHaveBeenCalledOnce();
+  vi.stubGlobal("fetch", async () => Response.json({ data: [{ id: "vs_1" }] }));
+  expect((await picker.searchKnowledgeBases()).total).toBe(2);
+});
+
+it("shares a pending catalog across keystrokes and reloads on reopening", async () => {
+  const fetch = vi.fn(async () =>
+    Response.json({ data: [{ id: "vs_1", name: "Guide" }] }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const first = new AbortController();
+  const stale = picker.searchKnowledgeBases(
+    "",
+    "G",
+    null,
+    null,
+    null,
+    null,
+    null,
+    first.signal,
+  );
+  first.abort();
+  const next = picker.searchKnowledgeBases("", "Gui");
+  await expect(stale).rejects.toMatchObject({ name: "AbortError" });
+  expect((await next).items[0].id).toBe("vs_1");
+  expect((await picker.searchKnowledgeBases("", "Other")).items).toEqual([
+    { id: "local" },
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  picker.destroy();
+  picker = createKnowledgePicker();
+  await picker.searchKnowledgeBases();
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("finds a store by its description or ID in the chat picker, as the workspace list does", async () => {
@@ -214,11 +255,13 @@ it("finds a store by its description or ID in the chat picker, as the workspace 
     Response.json({ data: [store], has_more: false }),
   );
   for (const term of ["TRAVEL", "vs_1", "handb"])
-    expect((await searchChatKnowledge("", term)).items[0]).toMatchObject({
+    expect(
+      (await picker.searchKnowledgeBases("", term)).items[0],
+    ).toMatchObject({
       id: "vs_1",
       vector_store: true,
     });
-  expect((await searchChatKnowledge("", "payroll")).items).toEqual([
+  expect((await picker.searchKnowledgeBases("", "payroll")).items).toEqual([
     { id: "local" },
   ]);
 });

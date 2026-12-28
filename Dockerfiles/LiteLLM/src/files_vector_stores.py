@@ -1,5 +1,6 @@
 """Forward the OpenAI Files and Vector Stores APIs to the one configured Files service."""
 
+import asyncio
 import json
 import logging
 import os
@@ -74,6 +75,45 @@ def _json_object(raw: bytes) -> dict:
     except ValueError:
         return {}
     return value if isinstance(value, dict) else {}
+
+
+async def _team_names(operation: str, body: bytes) -> bytes:
+    """Decorate only the groups authorized by Files, using SCIM's existing team aliases."""
+    from litellm.proxy.proxy_server import prisma_client
+
+    if prisma_client is None:
+        return body
+    payload = _json_object(body)
+    options = operation == "vector_stores.options"
+    stores = payload.get("data", []) if operation == "vector_stores.list" else [payload]
+    if options:
+        ids = set(payload.get("group_ids", [])) | set(payload.get("share_group_ids", []))
+    else:
+        ids = {row.get("group_id") or row.get("shared_group_id") for row in stores} - {None}
+    if not ids:
+        return body
+
+    logger = logging.getLogger(__name__)
+    try:
+        # Project just these two columns. A full Team record can contain a large roster.
+        async with asyncio.timeout(1):
+            teams = await prisma_client.db.litellm_teamtable.group_by(
+                by=["team_id", "team_alias"], where={"team_id": {"in": [f"keycloak-{key}" for key in ids]}}
+            )
+    except Exception as exc:
+        logger.warning("Knowledge team names unavailable (%s)", type(exc).__name__)
+        return body
+    names = {team["team_id"].removeprefix("keycloak-"): team["team_alias"] for team in teams if team["team_alias"]}
+    if len(names) < len(ids):
+        logger.debug("Missing %d knowledge team aliases", len(ids) - len(names))
+    if options:
+        payload["group_names"] = names
+    else:
+        for row in stores:
+            key = row.get("group_id") or row.get("shared_group_id")
+            if key in names:
+                row["group_name"] = names[key]
+    return json.dumps(payload, separators=(",", ":")).encode()
 
 
 async def _request_details(request: Request) -> dict:
@@ -269,7 +309,10 @@ async def forward(
     response_headers["x-litellm-call-id"] = call_id
     if stream:
         return StreamingResponse(upstream.aiter_raw(), upstream.status_code, response_headers)
-    return Response(upstream.content, upstream.status_code, response_headers)
+    body = upstream.content
+    if upstream.is_success and route.name in {"vector_stores.options", "vector_stores.list", "vector_stores.retrieve"}:
+        body = await _team_names(route.name, body)
+    return Response(body, upstream.status_code, response_headers)
 
 
 def register(resource: str, paths: dict, prefixes: tuple[str, ...]) -> None:

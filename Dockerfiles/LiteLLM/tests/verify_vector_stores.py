@@ -2,13 +2,13 @@
 
 import asyncio
 import gzip
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx2
 from fastapi import FastAPI
 from starlette.requests import ClientDisconnect
 
-from litellm.proxy import proxy_server  # noqa: F401
+from litellm.proxy import proxy_server
 from litellm.proxy._types import UserAPIKeyAuth
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.openai_files_endpoints import files_endpoints
@@ -105,6 +105,8 @@ async def main() -> None:
             assert request.url.path == content_path
             assert request.headers["accept-encoding"] == "identity"
             return httpx2.Response(200, stream=body, headers=headers)
+        if request.url.path.endswith("/options"):
+            return httpx2.Response(200, json={"group_ids": ["dept"], "share_group_ids": ["dept", "missing"]})
         if seen[-1] == ("POST", "/v1/vector_stores"):
             raise httpx2.ReadTimeout("Response lost", request=request)
         return httpx2.Response(403, json={"error": {"message": "Denied"}}, headers={"set-cookie": "private=x"})
@@ -138,6 +140,16 @@ async def main() -> None:
             assert (await web.get("/v1/vector_stores?on_behalf_of=a&on_behalf_of=b")).status_code == 400
             assert (await web.get("/v1/vector_stores/unexpected/path")).status_code == 404
             assert len(seen) == 5
+            with patch.object(proxy_server, "prisma_client") as prisma:
+                lookup = prisma.db.litellm_teamtable.group_by = AsyncMock(
+                    return_value=[{"team_id": "keycloak-dept", "team_alias": "/org/Engineering"}]
+                )
+                url = "/v1/vector_stores/options?on_behalf_of=member"
+                assert (await web.get(url)).json()["group_names"] == {"dept": "/org/Engineering"}
+                assert lookup.await_count == 1
+                assert sorted(lookup.await_args.kwargs["where"]["team_id"]["in"]) == ["keycloak-dept", "keycloak-missing"]
+                lookup.side_effect = TimeoutError
+                assert (await web.get(url)).json()["share_group_ids"] == ["dept", "missing"]
             lost = await web.post("/v1/vector_stores?on_behalf_of=member", json={"name": "Guide"})
             assert lost.status_code == 503
             assert lost.headers["x-should-retry"] == "false"

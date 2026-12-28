@@ -1,7 +1,8 @@
 Open WebUI's knowledge browser and chat pickers assume a local catalog.
 When the gateway catalog is enabled, use the per-user service provided by
 vector-stores.patch. Allow the file list to supply attachment status and
-actions without offering local file operations.
+actions without offering local file operations. Open attached gateway stores
+in the workspace beside the chat, where the gateway authorizes each read.
 
 Removal check: upstream's workspace and pickers can manage and attach the
 gateway catalog with the signed-in user's permissions.
@@ -9,29 +10,47 @@ gateway catalog with the signed-in user's permissions.
 diff --git a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte b/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
 --- a/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
 +++ b/src/lib/components/chat/MessageInput/Commands/AtCommands.svelte
-@@ -8,7 +8,8 @@
+@@ -8,7 +8,7 @@
  	import { folders, settings, machines, user } from '$lib/stores';
  	import { WEBUI_API_BASE_URL } from '$lib/constants';
  	import { getFolders } from '$lib/apis/folders';
 -	import { searchKnowledgeBases, searchKnowledgeFiles } from '$lib/apis/knowledge';
-+	import { searchChatKnowledge as searchKnowledgeBases } from '$lib/apis/vector_stores';
-+	import { searchKnowledgeFiles } from '$lib/apis/knowledge';
++	import { createKnowledgePicker } from '$lib/apis/vector_stores';
  	import { searchFiles, filesystemFile } from '$lib/apis/machines';
  	import { decodeString, isValidHttpUrl, isYoutubeUrl } from '$lib/utils';
  	import {
+@@ -28,6 +28,9 @@
+ 
+ 	const { chatId: activeChatId, models, temporary } = getChatContext();
+ 
++	const { searchKnowledgeBases, searchKnowledgeFiles, destroy } = createKnowledgePicker();
++	onDestroy(destroy);
++
+ 	const i18n = getContext<any>('i18n');
+ 
+ 	export let query = '';
 diff --git a/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte b/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
 --- a/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
 +++ b/src/lib/components/chat/MessageInput/Commands/Knowledge.svelte
-@@ -9,7 +9,8 @@
+@@ -9,7 +9,7 @@
  
  	import { folders, user } from '$lib/stores';
  	import { getFolders } from '$lib/apis/folders';
 -	import { searchKnowledgeBases, searchKnowledgeFiles } from '$lib/apis/knowledge';
-+	import { searchChatKnowledge as searchKnowledgeBases } from '$lib/apis/vector_stores';
-+	import { searchKnowledgeFiles } from '$lib/apis/knowledge';
++	import { createKnowledgePicker } from '$lib/apis/vector_stores';
  	import { removeLastWordFromString, isValidHttpUrl, isYoutubeUrl, decodeString } from '$lib/utils';
  
  	import Tooltip from '$lib/components/common/Tooltip.svelte';
+@@ -19,6 +19,9 @@
+ 	import Youtube from '$lib/components/icons/Youtube.svelte';
+ 	import Folder from '$lib/components/icons/Folder.svelte';
+ 
++	const { searchKnowledgeBases, searchKnowledgeFiles, destroy } = createKnowledgePicker();
++	onDestroy(destroy);
++
+ 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
+ 
+ 	export let query = '';
 diff --git a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte b/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte
 --- a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte
 +++ b/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte
@@ -40,12 +59,22 @@ diff --git a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte b/s
  
  	import { decodeString } from '$lib/utils';
 -	import { searchKnowledgeBases, searchKnowledgeFilesById } from '$lib/apis/knowledge';
-+	import { searchChatKnowledge as searchKnowledgeBases } from '$lib/apis/vector_stores';
++	import { createKnowledgePicker } from '$lib/apis/vector_stores';
 +	import { searchKnowledgeFilesById } from '$lib/apis/knowledge';
  
  	import Tooltip from '$lib/components/common/Tooltip.svelte';
  	import Database from '$lib/components/icons/Database.svelte';
-@@ -153,7 +154,7 @@
+@@ -14,6 +15,9 @@
+ 	import ChevronRight from '$lib/components/icons/ChevronRight.svelte';
+ 	import SearchInput from './SearchInput.svelte';
+ 
++	const { searchKnowledgeBases, destroy } = createKnowledgePicker();
++	onDestroy(destroy);
++
+ 	const i18n = getContext('i18n');
+ 
+ 	export let onSelect = (e) => {};
+@@ -153,7 +157,7 @@
  		if (activeRequestId !== requestId) return res;
  
  		if (res) {
@@ -54,7 +83,7 @@ diff --git a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte b/s
  			const pageItems = res.items;
  
  			if (items) {
-@@ -247,6 +248,7 @@
+@@ -247,6 +251,7 @@
  							</div>
  						</button>
  
@@ -62,7 +91,7 @@ diff --git a/src/lib/components/chat/MessageInput/InputMenu/Knowledge.svelte b/s
  						<Tooltip content={$i18n.t('Show Files')} placement="top">
  							<button
  								aria-label={$i18n.t('Show Files')}
-@@ -267,6 +269,7 @@
+@@ -267,6 +272,7 @@
  								{/if}
  							</button>
  						</Tooltip>
@@ -90,6 +119,38 @@ diff --git a/src/lib/components/chat/Tabs/Page.svelte b/src/lib/components/chat/
  			(($user?.role === 'admin' || $user?.permissions?.workspace?.[parts[2]]) &&
  				(parts[2] !== 'tools' || $config?.features?.enable_tools)));
  </script>
+diff --git a/src/lib/components/common/FileItem.svelte b/src/lib/components/common/FileItem.svelte
+--- a/src/lib/components/common/FileItem.svelte
++++ b/src/lib/components/common/FileItem.svelte
+@@ -4,7 +4,7 @@
+ 
+ 	import { formatFileSize, resourceLink, safeLinkUrl } from '$lib/utils';
+ 	import type { AppLayoutContext } from '$lib/types';
+-	import { embed, settings, showEmbeds, showFileNavPath, showTabs, user } from '$lib/stores';
++	import { config, embed, settings, showEmbeds, showFileNavPath, showTabs, user } from '$lib/stores';
+ 
+ 	import FileItemModal from './FileItemModal.svelte';
+ 	import GarbageBin from '../icons/GarbageBin.svelte';
+@@ -106,10 +106,17 @@
+ 			const filesystemPath =
+ 				item?.type === 'filesystem' ? (item.path ?? item.url ?? item.id) : null;
+ 
++			const store =
++				item?.type === 'collection' &&
++				$config?.features?.enable_openai_vector_stores &&
++				/^vs_[a-zA-Z0-9_-]+$/.test(item.id);
++
+ 			if (filesystemPath) {
+ 				showFileNavPath.set(filesystemPath);
+-			} else if (['note', 'canvas', 'artifact'].includes(item?.type) && item.id) {
+-				const href = resourceLink(item.type, item.id);
++			} else if (store || (['note', 'canvas', 'artifact'].includes(item?.type) && item.id)) {
++				const href = store
++					? `/workspace/knowledge?store=${encodeURIComponent(item.id)}`
++					: resourceLink(item.type, item.id);
+ 				if (appLayout?.openPageTab) appLayout.openPageTab({ href, label: name, inSplit: true });
+ 				else window.open(href, '_blank');
+ 			} else if (item?.type === 'collection' && openInTab()) {
 diff --git a/src/lib/components/layout/Sidebar.svelte b/src/lib/components/layout/Sidebar.svelte
 --- a/src/lib/components/layout/Sidebar.svelte
 +++ b/src/lib/components/layout/Sidebar.svelte
@@ -149,7 +210,8 @@ diff --git a/src/lib/components/workspace/Knowledge/KnowledgeBase/EntryRow.svelt
 diff --git a/src/lib/components/workspace/Workspace.svelte b/src/lib/components/workspace/Workspace.svelte
 --- a/src/lib/components/workspace/Workspace.svelte
 +++ b/src/lib/components/workspace/Workspace.svelte
-@@ -53,6 +53,9 @@
+@@ -52,7 +52,10 @@
+ 
  	const loadWorkspaceCounts = async () => {
  		const canViewModels = $user?.role === 'admin' || $user?.permissions?.workspace?.models;
 -		const canViewKnowledge = $user?.role === 'admin' || $user?.permissions?.workspace?.knowledge;
@@ -212,7 +274,7 @@ diff --git a/src/lib/components/workspace/WorkspaceRedirect.svelte b/src/lib/com
 diff --git a/src/lib/stores/index.ts b/src/lib/stores/index.ts
 --- a/src/lib/stores/index.ts
 +++ b/src/lib/stores/index.ts
-@@ -630,6 +630,8 @@
+@@ -630,6 +630,8 @@ type Config = {
  		auth_trusted_header: boolean;
  		enable_api_keys: boolean;
  		enable_signup: boolean;

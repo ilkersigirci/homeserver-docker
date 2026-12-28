@@ -153,7 +153,8 @@ async def upload(request: Request, user: User, store_id: str):
             # Only a definitive rejection is safe to undo. The attachment
             # may have committed before an upstream timeout.
             if exc.status_code in (400, 403, 404):
-                await client.files.delete(file_id)
+                # Another tab may already have attached it to a different store.
+                await client.files.delete(file_id, extra_query={'if_detached': 'true'})
             raise
 
 

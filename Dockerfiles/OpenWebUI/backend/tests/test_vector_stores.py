@@ -215,6 +215,7 @@ class GatewayRoutes(unittest.IsolatedAsyncioTestCase):
                 expected = [("POST", "/v1/files"), ("POST", f"/v1/vector_stores/{STORE}/files")]
                 if status == 400:
                     expected.append(("DELETE", "/v1/files/file-a"))
+                    self.assertEqual(self.requests[-1].url.params["if_detached"], "true")
                 self.assertEqual([(r.method, r.url.path) for r in self.requests], expected)
                 self.assertEqual(response.status_code, status)
 
@@ -328,6 +329,8 @@ class GatewayRoutes(unittest.IsolatedAsyncioTestCase):
             response = await self.browser.post(self.uploads, files={"file": ("test.txt", b"fits")})
             self.assertEqual(response.status_code, 200)
         self.assertEqual(self.requests[0].url.params["max_bytes"], "4")
+        self.assertEqual(self.requests[0].url.params["delete_on_detach"], "true")
+        self.assertNotIn("delete_on_detach", self.requests[1].url.params)
         self.assertIn(b"fits", self.requests[0].content)
 
     async def test_original_and_preview_ranges_preserve_offsets_and_use_the_callers_token(self):

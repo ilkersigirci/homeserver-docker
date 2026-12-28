@@ -127,6 +127,11 @@ those uploads. This deployment dedicates the Files paths to that service.
 Provider selection, managed storage and model routing belong on a
 separate native gateway.
 
+The gateway adds team names to vector store lists, details and sharing
+options from the existing SCIM sync. It looks up only groups returned by
+Files. If a team name is missing, check the synced team alias and group
+ID mapping. Access decisions stay with Files.
+
 ### File ownership
 
 [Files API](ARCHITECTURE.md#files-api-ownership) authorizes each operation

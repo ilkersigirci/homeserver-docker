@@ -17,11 +17,11 @@
     canRetry,
     retryFiles,
     storeMatcher,
+    teamPath,
     uploadable,
     uploadAll,
     type Store,
     type Hit,
-    type Options,
     type Attachment,
     type UploadProgress,
     type UploadReport
@@ -45,6 +45,7 @@
   import Pencil from '$lib/components/icons/Pencil.svelte';
   import Search from '$lib/components/icons/Search.svelte';
   import XMark from '$lib/components/icons/XMark.svelte';
+  import StoreEditor from './VectorStores/StoreEditor.svelte';
   import StoreFiles from './VectorStores/StoreFiles.svelte';
 
   const i18n = getContext<Writable<i18nType>>('i18n');
@@ -73,7 +74,7 @@
   let filter = '';
   let question = '';
   let results: Hit[] | null = null;
-  let modal = false;
+  let editor: StoreEditor;
   type Original = { id: string; filename: string; bytes: number; created_at: number };
   let picker = false;
   let query = '';
@@ -81,16 +82,21 @@
   let next = '';
   let selected: string[] = [];
   $: attached = new Set(files.map((file) => file.id));
-  let editing = false;
   let confirm = false;
   let target: Attachment | null = null;
-  let name = '';
-  let description = '';
-  let group = '';
-  let originalShare = '';
-  let sharedGroup = '';
-  let profile = '';
-  let options: Options | undefined;
+  function accessLabel(item: Store, i18n: i18nType) {
+    const team = teamPath(item.group_name);
+    if (item.owner_kind === 'service_account') return i18n.t('Service account');
+    if (item.owner_kind === 'group') {
+      return team ? i18n.t('Department · {{team}}', { team }) : i18n.t('Department');
+    }
+    if (item.access === 'shared') return i18n.t('Shared with you');
+    const audience = !item.shared_group_id
+      ? i18n.t('Private')
+      : team ? i18n.t('Shared with {{team}}', { team }) : i18n.t('Shared');
+    return item.access === 'owner' ? i18n.t('Owned by you') + ' · ' + audience : audience;
+  }
+
   let poll: ReturnType<typeof setTimeout>;
   const pollInterval = 2500;
   let delay = pollInterval;
@@ -197,42 +203,7 @@
     }
   }
 
-  const edit = () =>
-    action(async () => {
-      editing = Boolean(store);
-      name = store?.name || '';
-      description = store?.description || '';
-      group = store?.group_id || '';
-      originalShare = store?.shared_group_id || '';
-      sharedGroup = originalShare;
-      try {
-        options = !store || store.owner_kind === 'user' ? await catalog<Options>('/options') : undefined;
-      } catch (e) {
-        if (!editing) throw e;
-        // Revoking a share needs no profile or team discovery.
-        options = { profiles: [], default: '', group_ids: [], share_group_ids: [] };
-        toast.warning($i18n.t('Could not load teams. You can still keep the current access or choose Private.'));
-      }
-      profile = options?.default || '';
-      modal = true;
-    });
-
-  const save = () =>
-    action(async () => {
-      const fields = {
-        name: name.trim(),
-        description: description.trim(),
-        // A rename must not overwrite another editor's change to sharing.
-        ...(options && !group && sharedGroup !== originalShare && { shared_group_id: sharedGroup || null })
-      };
-      const data = editing
-        ? fields
-        : { ...fields, indexing_profile: profile, group_id: group || null };
-      const saved = await catalog<Store>(editing ? '/' + id : '', 'POST', data);
-      modal = false;
-      if (editing) await load('refresh');
-      else await visit(saved.id);
-    });
+  const edit = () => editor.open(store);
 
   const choose = (directory = false) => {
     input.webkitdirectory = directory;
@@ -425,10 +396,8 @@
               {item.description || item.indexing_profile}
             </p>
             <div class="flex items-center flex-wrap gap-1.5 mt-auto text-xs muted">
-              {#if item.owner_kind === 'service_account'}<LockClosed />{$i18n.t('Service account')}
-              {:else if item.owner_kind === 'group'}<UserGroup />{$i18n.t('Department')}
-              {:else if item.shared_group_id}<UserGroup />{$i18n.t('Shared')}
-              {:else}<LockClosed />{$i18n.t('Private')}{/if}
+              {#if item.group_id || item.shared_group_id}<UserGroup />{:else}<LockClosed />{/if}
+              <span class="min-w-0 break-words">{accessLabel(item, $i18n)}</span>
               <span aria-hidden="true">·</span>
               {$i18n.t('{{count}} files', { count: item.file_counts.total })}
               {#if item.status === 'expired'}<span class="warn">{$i18n.t('Expired')}</span>
@@ -470,12 +439,10 @@
             {store.description}
           </p>{/if}
         <div class="flex flex-wrap gap-2 items-center text-xs muted pt-2 break-all">
-          {#if store.owner_kind === 'service_account'}<LockClosed />{$i18n.t('Service account')}
-          {:else if store.owner_kind === 'group'}<UserGroup />{$i18n.t('Department · {{id}}', { id: store.group_id })}
-          {:else if store.shared_group_id}<UserGroup />{$i18n.t('Shared with {{id}}', { id: store.shared_group_id })}
-          {:else}<LockClosed />{$i18n.t('Private')}{/if}
-          <span>·</span>{store.indexing_profile}
+          {#if store.group_id || store.shared_group_id}<UserGroup />{:else}<LockClosed />{/if}
+          <span class="min-w-0 break-words">{accessLabel(store, $i18n)}</span>
           {#if !store.permissions?.write_stores}<span>· {$i18n.t('Read only')}</span>{/if}
+          <span>·</span>{store.indexing_profile}
         </div>
         <code class="block select-all text-xs muted mt-2 break-all" title={$i18n.t('Vector Store ID')}>{store.id}</code>
       </div>
@@ -615,86 +582,7 @@
   {/if}
 </section>
 
-<Modal
-  bind:show={modal}
-  size="sm"
-  ariaLabel={editing ? $i18n.t('Edit knowledge base') : $i18n.t('New knowledge base')}
->
-  <form class="catalog p-5 space-y-4" on:submit|preventDefault={save}>
-    <h2 class="font-semibold text-lg">{editing ? $i18n.t('Edit knowledge base') : $i18n.t('New knowledge base')}</h2>
-    <label class="block"
-      >{$i18n.t('Name')}
-      <input
-        class="field mt-1 w-full"
-        required
-        maxlength="512"
-        bind:value={name}
-        placeholder={$i18n.t('Engineering handbook')}
-      />
-    </label>
-    <label class="block"
-      >{$i18n.t('Description')}
-      <textarea
-        class="field mt-1 w-full"
-        maxlength="4096"
-        rows="2"
-        bind:value={description}
-        placeholder={$i18n.t('What belongs here?')}
-      ></textarea>
-    </label>
-    {#if !editing && options?.group_ids.length}
-      <label class="block"
-        >{$i18n.t('Owner')}
-        <select class="field mt-1 w-full" bind:value={group}>
-          <option value="">{$i18n.t('Personal')}</option>
-          {#each options.group_ids as value}<option {value}>{$i18n.t('Department · {{id}}', { id: value })}</option>{/each}
-        </select>
-      </label>
-    {/if}
-    {#if !group && options}
-      <label class="block"
-        >{$i18n.t('Access')}
-        <select class="field mt-1 w-full" bind:value={sharedGroup}>
-          <option value="">{$i18n.t('Private')}</option>
-          {#if originalShare && !options.share_group_ids.includes(originalShare)}
-            <option value={originalShare} disabled>{$i18n.t('Current team · {{id}}', { id: originalShare })}</option>
-          {/if}
-          {#each options.share_group_ids as value}
-            <option {value}>{$i18n.t('Team · {{id}} (read only)', { id: value })}</option>
-          {/each}
-        </select>
-      </label>
-      <p class="text-xs muted">
-        {#if sharedGroup}
-          {$i18n.t('The team and its subteams can search and download all original files, including existing uploads. Verify the Keycloak group ID.')}
-        {:else}
-          {$i18n.t('The owner, system administrators and designated admin services can access this knowledge base. Managers can still read their employees’ original uploads in Files.')}
-        {/if}
-      </p>
-    {:else if group && !editing}
-      <p class="text-xs muted">
-        {$i18n.t('The department owns this knowledge base. Members and subteams can download the original files. Verify the Keycloak group ID.')}
-      </p>
-    {/if}
-    {#if !editing && options}
-      <label class="block"
-        >{$i18n.t('Indexing profile')}
-        <select class="field mt-1 w-full" bind:value={profile}>
-          {#each options.profiles as choice}<option value={choice}>{choice}</option>{/each}
-        </select>
-      </label>
-      <p class="text-xs muted">{$i18n.t('Owner and indexing profile are fixed at creation.')}</p>
-    {/if}
-    <div class="flex justify-end gap-2 pt-2">
-      <button class="plain" type="button" disabled={busy} on:click={() => (modal = false)}
-        >{$i18n.t('Cancel')}</button
-      >
-      <button class="primary" type="submit" disabled={busy || !name.trim()}
-        >{editing ? $i18n.t('Save') : $i18n.t('Create')}</button
-      >
-    </div>
-  </form>
-</Modal>
+<StoreEditor bind:this={editor} {busy} {action} onSaved={(key) => id ? load('refresh') : visit(key)} />
 
 <Modal bind:show={picker} size="md" ariaLabel={$i18n.t('Add from Files')}>
   <div class="catalog p-5 space-y-4">
@@ -742,14 +630,18 @@
   <div class="catalog p-5 space-y-4">
     <h2 class="font-semibold text-lg break-words">
       {target
-        ? $i18n.t('Remove {{filename}}?', { filename: target.filename })
+        ? $i18n.t('Remove {{filename}} from {{name}}?', { filename: target.filename, name: store?.name || $i18n.t('Knowledge Base') })
         : $i18n.t('Delete {{name}}?', { name: store?.name || $i18n.t('Knowledge Base') })}
     </h2>
     <p>
-      {target
-        ? $i18n.t('This removes the file from this knowledge base.')
-        : $i18n.t('This deletes the knowledge base and removes all indexed passages.')}
-      {$i18n.t('Original uploads stay in Files.')}
+      {#if !target}
+        {$i18n.t('This deletes the knowledge base and removes all indexed passages.')}
+        {$i18n.t('Uploads managed by Knowledge are deleted when no other knowledge base uses them. Other files are kept.')}
+      {:else if target.delete_on_detach}
+        {$i18n.t('If no other knowledge base uses this file, the original will be automatically deleted from Files.')}
+      {:else}
+        {$i18n.t('The original file will stay in Files.')}
+      {/if}
     </p>
     <div class="flex justify-end gap-2">
       <button class="plain" disabled={busy} on:click={() => (confirm = false)}>{$i18n.t('Cancel')}</button>
