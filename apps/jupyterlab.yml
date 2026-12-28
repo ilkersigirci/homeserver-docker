@@ -1,6 +1,6 @@
 services:
   jupyterlab:
-    image: ghcr.io/ilkersigirci/homeserver-jupyter:4.6.4@sha256:ccb542c01c17f024f0484726c94c37441d3bdf0e2d9d3e9ec8ba012f9d021e35
+    image: ghcr.io/ilkersigirci/homeserver-jupyter:4.7.0@sha256:f93f4bd887980fadca6141ef1bb2e51a6f020b67a3a1cf4dc4e2693d773e26a8
     container_name: jupyterlab
     restart: $RESTART_POLICY_PROGRAMMING
     profiles:
