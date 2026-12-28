@@ -51,6 +51,7 @@ services:
     volumes:
       # Tracked per-host config. AdGuard reads it only at start and writes web UI
       # changes back into it, so commit those and restart after pulling changes.
+      # Keep upstream_timeout short: the fallback answers only after about three.
       - $REPO_PATH/configs/adguardhome/$MY_HOSTNAME:/opt/adguardhome/conf:rw
       - $REPO_PATH/appdata/adguardhome:/opt/adguardhome/work:rw
     environment:

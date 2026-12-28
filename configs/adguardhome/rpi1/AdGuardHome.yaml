@@ -26,7 +26,7 @@ dns:
     enabled: true
   ipset_file: ""
   upstream_dns_file: ""
-  upstream_mode: parallel
+  upstream_mode: load_balance
   bind_hosts:
     - 0.0.0.0
   ratelimit_whitelist: []
@@ -45,17 +45,17 @@ dns:
     - tcp://9.9.9.10:53
     - tcp://149.112.112.10:53
   disallowed_clients: []
-  fallback_dns: []
+  fallback_dns:
+    - https://1.1.1.2/dns-query
   ipset: []
   local_ptr_upstreams:
     - 192.168.2.1
   upstream_dns:
     - https://dns.quad9.net/dns-query
-    - tls://dns.quad9.net
   cache_optimistic_answer_ttl: 30s
   cache_optimistic_max_age: 12h
   fastest_timeout: 1s
-  upstream_timeout: 10s
+  upstream_timeout: 1s
   max_goroutines: 300
   ratelimit_subnet_len_ipv4: 24
   ratelimit_subnet_len_ipv6: 56
@@ -79,18 +79,18 @@ dns:
   use_http3_upstreams: false
   use_private_ptr_resolvers: true
 tls:
-  enabled: false
-  server_name: ""
-  force_https: false
-  port_https: 443
-  port_dns_over_tls: 853
-  port_dns_over_quic: 853
-  port_dnscrypt: 0
-  dnscrypt_config_file: ""
   certificate_chain: ""
-  private_key: ""
   certificate_path: ""
+  dnscrypt_config_file: ""
+  server_name: ""
+  private_key: ""
   private_key_path: ""
+  port_dnscrypt: 0
+  port_dns_over_quic: 853
+  port_dns_over_tls: 853
+  port_https: 443
+  enabled: false
+  force_https: false
   strict_sni_check: false
 querylog:
   dir_path: ""
