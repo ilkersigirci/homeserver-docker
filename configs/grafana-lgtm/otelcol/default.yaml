@@ -41,7 +41,6 @@ processors:
     check_interval: 1s
     limit_mib: 512
     spike_limit_mib: 128
-  batch:
   # Drop successful calls made outside any request: database and cache calls
   # (LiteLLM config polling, Open WebUI Redis) and Traefik's own outbound calls
   # (Docker provider polling, ACME). They are childless one-span traces, so they
@@ -75,7 +74,7 @@ processors:
 exporters:
   # Persist before batching so queue failures reach upstream OTLP senders.
   # Queue budgets count serialized bytes, not process RAM or database file sizes.
-  otlphttp/metrics:
+  otlp_http/metrics:
     endpoint: http://127.0.0.1:9090/api/v1/otlp
     tls:
       insecure: true
@@ -94,7 +93,7 @@ exporters:
       initial_interval: 1s
       max_interval: 30s
       max_elapsed_time: 1h
-  otlphttp/traces:
+  otlp_http/traces:
     endpoint: http://127.0.0.1:4418
     tls:
       insecure: true
@@ -112,7 +111,7 @@ exporters:
       initial_interval: 1s
       max_interval: 30s
       max_elapsed_time: 1h
-  otlphttp/logs:
+  otlp_http/logs:
     endpoint: http://127.0.0.1:3100/otlp
     tls:
       insecure: true
@@ -131,7 +130,7 @@ exporters:
       initial_interval: 1s
       max_interval: 30s
       max_elapsed_time: 1h
-  otlp/profiles:
+  otlp_grpc/profiles:
     endpoint: http://127.0.0.1:4040
     tls:
       insecure: true
@@ -174,27 +173,27 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, filter/background_spans]
-      exporters: [otlphttp/traces]
-      #exporters: [otlphttp/traces,debug/traces]
+      exporters: [otlp_http/traces]
+      #exporters: [otlp_http/traces,debug/traces]
     metrics:
       receivers: [otlp, prometheus/collector]
       processors: [memory_limiter]
-      exporters: [otlphttp/metrics]
-      #exporters: [otlphttp/metrics,debug/metrics]
+      exporters: [otlp_http/metrics]
+      #exporters: [otlp_http/metrics,debug/metrics]
     metrics/chhoto_url:
       receivers: [count/chhoto_url]
       processors: [memory_limiter, delta_to_cumulative/chhoto_url, interval/chhoto_url]
-      exporters: [otlphttp/metrics]
+      exporters: [otlp_http/metrics]
     logs:
       receivers: [otlp]
       processors: [memory_limiter]
-      exporters: [otlphttp/logs]
-      #exporters: [otlphttp/logs,debug/logs]
+      exporters: [otlp_http/logs]
+      #exporters: [otlp_http/logs,debug/logs]
     logs/chhoto_url:
       receivers: [otlp]
-      processors: [memory_limiter, filter/chhoto_url_redirect, transform/chhoto_url_slug, batch]
+      processors: [memory_limiter, filter/chhoto_url_redirect, transform/chhoto_url_slug]
       exporters: [count/chhoto_url]
     profiles:
       receivers: [otlp]
       processors: [memory_limiter]
-      exporters: [otlp/profiles]
+      exporters: [otlp_grpc/profiles]

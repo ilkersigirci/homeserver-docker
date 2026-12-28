@@ -7,7 +7,7 @@ receivers:
         endpoint: 0.0.0.0:4318
 
   # Collects hardware metrics from this specific machine
-  hostmetrics:
+  host_metrics:
     collection_interval: 30s
     root_path: /hostfs
     scrapers:
@@ -69,9 +69,9 @@ receivers:
     endpoint: tcp://docker-socket-proxy-read:2375
     collection_interval: 30s
     timeout: 10s
-    container_labels_to_metric_labels:
-      com.docker.compose.project: compose_project
-      com.docker.compose.service: compose_service
+    container_labels_to_resource_attributes:
+      - strict: com.docker.compose.project
+      - strict: com.docker.compose.service
     metrics:
       container.blockio.io_service_bytes_recursive:
         enabled: false
@@ -117,7 +117,7 @@ processors:
     spike_limit_mib: ${env:OTEL_COLLECTOR_MEMORY_SPIKE_LIMIT_MIB}
 
   # Automatically tags incoming telemetry with host level attributes.
-  resourcedetection:
+  resource_detection:
     detectors: [env, system]
     timeout: 2s
     override: false
@@ -148,9 +148,17 @@ processors:
       - key: service.name
         value: dockerstats
         action: upsert
+      - key: compose_project
+        from_attribute: container.label.com.docker.compose.project
+        action: upsert
+      - key: compose_service
+        from_attribute: container.label.com.docker.compose.service
+        action: upsert
+      - pattern: ^container\.label\.
+        action: delete
 
 exporters:
-  otlp:
+  otlp_grpc:
     endpoint: ${env:OTEL_COLLECTOR_GATEWAY_ENDPOINT}
     tls:
       insecure: ${env:OTEL_COLLECTOR_GATEWAY_INSECURE}
@@ -172,7 +180,8 @@ exporters:
       enabled: true
       initial_interval: 1s
       max_interval: 30s
-      max_elapsed_time: 3600s
+      # The gateway host is regularly off for days.
+      max_elapsed_time: 0s
 
 extensions:
   health_check:
@@ -196,24 +205,24 @@ service:
     # Pipeline for Logs (going to Loki)
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, resourcedetection, resource/common]
-      exporters: [otlp]
+      processors: [memory_limiter, resource_detection, resource/common]
+      exporters: [otlp_grpc]
     # Pipeline for application and edge metrics (Traefik/FastAPI/etc.).
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, resourcedetection, resource/common]
-      exporters: [otlp]
+      processors: [memory_limiter, resource_detection, resource/common]
+      exporters: [otlp_grpc]
     # Pipeline for machine level metrics (cpu/memory/disk/network/filesystem).
     metrics/host:
-      receivers: [hostmetrics]
+      receivers: [host_metrics]
       processors:
         [
           memory_limiter,
-          resourcedetection,
+          resource_detection,
           resource/common,
           resource/hostmetrics,
         ]
-      exporters: [otlp]
+      exporters: [otlp_grpc]
     # Pipeline for Docker container resource counters, including CPU throttling
     # and memory limit hits.
     metrics/docker:
@@ -221,13 +230,13 @@ service:
       processors:
         [
           memory_limiter,
-          resourcedetection,
+          resource_detection,
           resource/common,
           resource/dockerstats,
         ]
-      exporters: [otlp]
+      exporters: [otlp_grpc]
     # Pipeline for Traefik Traces (going to Tempo)
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, resourcedetection, resource/common]
-      exporters: [otlp]
+      processors: [memory_limiter, resource_detection, resource/common]
+      exporters: [otlp_grpc]

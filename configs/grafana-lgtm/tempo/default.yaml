@@ -16,9 +16,11 @@ distributor:
           endpoint: "127.0.0.1:4418"
 
 query_frontend:
+  query_end_cutoff: 5s
   search:
     # Allow searches across the full 30-day trace retention window.
     max_duration: 720h
+    query_backend_after: 1m
 
 memberlist:
   bind_addr: [127.0.0.1]
@@ -36,7 +38,7 @@ storage:
     local:
       path: /data/tempo/blocks
     # Discover backend blocks even when the tenant index is stale.
-    blocklist_poll: 5m
+    blocklist_poll: 5s
     blocklist_poll_stale_tenant_index: 10m
     blocklist_poll_fallback: true
     block:

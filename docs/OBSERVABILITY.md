@@ -9,8 +9,11 @@ service's internal gRPC endpoint. On other hosts, use the TLS gRPC route on
 
 Traefik and LiteLLM wait for their local collector at Compose startup. Its
 healthcheck validates the local configuration, so a gateway outage does not
-block startup. The agent queues accepted telemetry on disk. A prolonged outage
-can lose data if the queue fills or retries expire.
+block startup. The agent queues accepted telemetry on disk and retries until the
+gateway returns, because `coding` is regularly off for days. An outage loses
+data only when the queue fills, or when replayed data is older than Loki's
+default limit or the
+[Prometheus window](../configs/grafana-lgtm/prometheus/default.yaml).
 [Collector service](../apps/otel-collector-agent.yml) and
 [export settings](../configs/otel-collector/otelcol-agent-config.yaml)
 
@@ -28,6 +31,9 @@ can lose data if the queue fills or retries expire.
 The container healthcheck covers every backend, so a failure in any one makes
 the whole container unhealthy. To find the failing backend, run the individual
 checks from `apps/grafana-lgtm.yml` with `docker exec`.
+
+A backend process that exits stops the whole container, and Docker restarts it.
+The container log names the backend and its exit status.
 
 Preserve `/data/pyroscope/metastore` and its WAL and snapshots across restarts;
 Pyroscope replays the existing state without resetting profile storage.

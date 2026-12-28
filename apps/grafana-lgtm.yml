@@ -65,7 +65,6 @@ services:
       GF_PATHS_PROVISIONING: /otel-lgtm/grafana/conf/provisioning
       GF_LOG_LEVEL: "info"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_FEATURE_TOGGLES_ENABLE: "provisioning" # Enable new provisioning/Git Sync features.
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/OTEL/Traefik-Opentelemetry.json
       # GF_PANELS_DISABLE_SANITIZE_HTML: "true" # Allow raw HTML/JS in text panels (XSS risk).
       # GF_PLUGINS_ENABLE_ALPHA: "true" # Enable alpha plugins (experimental quality).
@@ -82,8 +81,8 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: false
       GF_AUTH_BASIC_ENABLED: false
       GF_AUTH_DISABLE_LOGIN_FORM: true
-      GF_AUTH_OAUTH_AUTO_LOGIN: true
       GF_AUTH_GENERIC_OAUTH_ENABLED: true
+      GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN: true
       GF_AUTH_GENERIC_OAUTH_NAME: PocketID
       GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP: true
       GF_AUTH_GENERIC_OAUTH_CLIENT_ID: $GRAFANA_CLIENT_ID

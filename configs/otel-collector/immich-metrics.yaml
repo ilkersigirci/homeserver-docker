@@ -10,9 +10,23 @@ receivers:
               labels:
                 immich_worker: ${env:IMMICH_METRICS_WORKER}
 
+processors:
+  # Duplicates from target_info that Prometheus would join, as in "nas;<container ID>".
+  resource/immich:
+    attributes:
+      - key: host_name
+        action: delete
+      - key: os_type
+        action: delete
+      - key: service_instance_id
+        action: delete
+      - key: service_name
+        action: delete
+
 service:
   pipelines:
     metrics/immich:
       receivers: [prometheus/immich]
-      processors: [memory_limiter, resourcedetection, resource/common]
-      exporters: [otlp]
+      processors:
+        [memory_limiter, resource_detection, resource/common, resource/immich]
+      exporters: [otlp_grpc]
