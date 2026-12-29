@@ -23,8 +23,8 @@ services:
     cap_add: []
     pids_limit: 256
     cpus: "3.0"
-    # Leave room for session workers alongside Roam's browser bundle build.
-    mem_limit: "3G"
+
+    mem_limit: "6G" # NOTE: For session workers and speech-to-speech plugin
     ulimits:
       nofile:
         soft: 4096
