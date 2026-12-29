@@ -5,7 +5,7 @@ model_list: []
 files_settings:
   - custom_llm_provider: openai
     api_base: os.environ/FILES_API_BASE_URL
-    api_key: os.environ/FILES_GATEWAY_TOKEN
+    api_key: os.environ/FILES_API_GATEWAY_TOKEN
 
 general_settings:
   # OIDC access tokens act as the Internal User named by `sub`; master and

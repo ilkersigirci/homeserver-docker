@@ -132,7 +132,7 @@ services:
       GENERIC_USERINFO_ENDPOINT: https://pocketid.$BASE_DOMAINNAME/api/oidc/userinfo
       ## Files and Vector Stores
       FILES_API_BASE_URL: $FILES_API_BASE_URL
-      FILES_GATEWAY_TOKEN: $FILES_GATEWAY_TOKEN
+      FILES_API_GATEWAY_TOKEN: $FILES_API_GATEWAY_TOKEN
       ##### CUSTOM IMAGE #####
       # OAuth 2.0 resource server (litellm native JWT auth)
       JWT_PUBLIC_KEY_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration

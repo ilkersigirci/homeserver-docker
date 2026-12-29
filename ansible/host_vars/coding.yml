@@ -24,7 +24,7 @@ env_vars_mapping:
     item: "Homeserver.coding"
   FILES_API_BASE_URL:
     item: "Homeserver.coding"
-  FILES_GATEWAY_TOKEN:
+  FILES_API_GATEWAY_TOKEN:
     item: "Homeserver.coding"
   FORGEJO_REPO_READ_TOKEN:
     item: "git.coding-forgejo"
