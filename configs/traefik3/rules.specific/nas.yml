@@ -1,0 +1,10 @@
+http:
+  routers:
+    # Answer 503 instead of 404 while LGTM restarts, so gRPC clients retry.
+    grafana-lgtm-rpc-unavailable-rtr:
+      rule: "Host(`grafana-rpc.{{env "DOMAINNAME"}}`)"
+      priority: 1
+      entryPoints:
+        - websecure
+      tls: {}
+      service: unavailable-svc

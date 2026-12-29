@@ -180,7 +180,7 @@ exporters:
       enabled: true
       initial_interval: 1s
       max_interval: 30s
-      # The gateway host is regularly off for days.
+      # Keep retrying queued telemetry throughout a gateway outage.
       max_elapsed_time: 0s
 
 extensions:

@@ -4,8 +4,6 @@ homeserver_manage_checkout: false
 env_vars_mapping:
   ARCANE_AGENT_TOKEN:
     item: "Homeserver.coding"
-  CROWDSEC_VICTORIAMETRICS_URL:
-    item: "Homeserver.coding"
   DEGOOG_SETTINGS_PASSWORDS:
     item: "Homeserver.coding"
   DIR_NOTES:
@@ -33,16 +31,10 @@ env_vars_mapping:
     field: "REPO_READ_TOKEN"
   # GOTIFY_DOCO_CD_APPRISE_URL:
   #   item: "gotify.remoteserver"
-  GRAFANA_CLIENT_ID:
-    item: "pocketid.ilker"
-  GRAFANA_CLIENT_SECRET:
-    item: "pocketid.ilker"
   HATCHET_CLIENT_ID:
     item: "pocketid.ilker"
   HATCHET_CLIENT_SECRET:
     item: "pocketid.ilker"
-  HATCHET_HOST_IP:
-    item: "Homeserver.coding"
   LANGFLOW_CLIENT_ID:
     item: "pocketid.ilker"
   LANGFLOW_CLIENT_SECRET:
@@ -96,10 +88,6 @@ env_vars_mapping:
   MINIO_CLIENT_SECRET:
     item: "pocketid.ilker"
   NAS_SERVICES_PATH:
-    item: "Homeserver.coding"
-  OTEL_COLLECTOR_GATEWAY_ENDPOINT:
-    item: "Homeserver.coding"
-  OTEL_COLLECTOR_GATEWAY_INSECURE:
     item: "Homeserver.coding"
   READECK_API_TOKEN_ALLROLES:
     item: "readeck.nas"

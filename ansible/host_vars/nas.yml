@@ -8,6 +8,8 @@ env_vars_mapping:
     item: "pocketid.ilker"
   BICHON_ENCRYPT_PASSWORD:
     item: "Homeserver.nas"
+  CROWDSEC_VICTORIAMETRICS_URL:
+    item: "Homeserver.nas"
   DIR_MEDIA:
     item: "Homeserver.nas"
   DIR_NAS_JET:
@@ -22,6 +24,12 @@ env_vars_mapping:
     item: "Homeserver.nas"
   FILESTASH_ADMIN_PASSWORD_BCRYPT:
     item: "drive.nas"
+  GRAFANA_CLIENT_ID:
+    item: "pocketid.ilker"
+  GRAFANA_CLIENT_SECRET:
+    item: "pocketid.ilker"
+  HATCHET_HOST_IP:
+    item: "Homeserver.nas"
   IMMICH_API_KEY:
     item: "photos.nas.ilker"
   IMMICH_CLIENT_ID:
@@ -56,6 +64,10 @@ env_vars_mapping:
     item: "pocketid.ilker"
   OPENWEBUI_WEBUI_SECRET_KEY:
     item: "Homeserver.coding"
+  OTEL_COLLECTOR_GATEWAY_ENDPOINT:
+    item: "Homeserver.nas"
+  OTEL_COLLECTOR_GATEWAY_INSECURE:
+    item: "Homeserver.nas"
   READECK_CLIENT_ID:
     item: "pocketid.ilker"
   READECK_CLIENT_SECRET:

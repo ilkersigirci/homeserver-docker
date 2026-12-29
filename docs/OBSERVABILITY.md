@@ -3,16 +3,19 @@
 ## Topology
 
 Each machine sends telemetry to its own agent. All agents forward to Grafana
-LGTM on `coding`. Set the gateway in the vault. On `coding`, use the LGTM
-service's internal gRPC endpoint. On other hosts, use the TLS gRPC route on
-`coding`. [LGTM service and routes](../apps/grafana-lgtm.yml)
+LGTM on `nas`. Set the shared gateway in the vault to the NAS TLS gRPC route.
+Override it on `nas` with the service's internal gRPC endpoint.
+[LGTM service and routes](../apps/grafana-lgtm.yml)
+
+Register the Grafana login callback in Pocket ID using the Grafana root URL
+with `/login/generic_oauth` appended. Hatchet stays on `coding`, so the NAS
+must be able to reach its [metrics port](../apps/hatchet.yml).
 
 Traefik and LiteLLM wait for their local collector at Compose startup. Its
 healthcheck validates the local configuration, so a gateway outage does not
-block startup. The agent queues accepted telemetry on disk and retries until the
-gateway returns, because `coding` is regularly off for days. An outage loses
-data only when the queue fills, or when replayed data is older than Loki's
-default limit or the
+block startup. The agent queues accepted telemetry on disk and retries until
+the gateway returns. Data can be lost if the queue fills or if replayed data
+exceeds Loki's default age limit or the
 [Prometheus window](../configs/grafana-lgtm/prometheus/default.yaml).
 [Collector service](../apps/otel-collector-agent.yml) and
 [export settings](../configs/otel-collector/otelcol-agent-config.yaml)
