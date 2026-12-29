@@ -1,0 +1,7 @@
+{
+  "name": "homeserver-pi-roam",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  }
+}

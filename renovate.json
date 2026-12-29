@@ -97,6 +97,7 @@
         "Dockerfiles/Jupyter/**",
         "Dockerfiles/LiteLLM/**",
         "Dockerfiles/Marimo/**",
+        "Dockerfiles/PiRoam/**",
         "Dockerfiles/ProxmoxBackupClient/**",
         "Dockerfiles/SpiceDBPlayground/**"
       ],
@@ -235,6 +236,16 @@
       ]
     },
     {
+      "description": "Use Pi Roam as the Pi Roam custom image release driver",
+      "matchManagers": ["npm"],
+      "matchDatasources": ["npm"],
+      "matchFileNames": ["Dockerfiles/PiRoam/package.json"],
+      "matchPackageNames": ["@earendil-works/pi-roam"],
+      "enabled": true,
+      "sourceUrl": "https://github.com/earendil-works/pi",
+      "changelogUrl": "https://github.com/earendil-works/pi/releases"
+    },
+    {
       "description": "Use Proxmox Backup Client as the Proxmox Backup Client custom image release driver",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["deb"],
@@ -291,7 +302,9 @@
         "Dockerfiles/Jupyter/pyproject.toml",
         "Dockerfiles/Jupyter/uv.lock",
         "Dockerfiles/Marimo/pyproject.toml",
-        "Dockerfiles/Marimo/uv.lock"
+        "Dockerfiles/Marimo/uv.lock",
+        "Dockerfiles/PiRoam/package.json",
+        "Dockerfiles/PiRoam/package-lock.json"
       ],
       "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false
@@ -361,6 +374,15 @@
       "matchPackageNames": ["ghcr.io/ilkersigirci/homeserver-marimo"],
       "sourceUrl": "https://github.com/marimo-team/marimo",
       "changelogUrl": "https://github.com/marimo-team/marimo/releases"
+    },
+    {
+      "description": "Use Pi releases for homeserver Pi Roam image changelogs",
+      "matchManagers": ["docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["apps/pi-roam.yml"],
+      "matchPackageNames": ["ghcr.io/ilkersigirci/homeserver-pi-roam"],
+      "sourceUrl": "https://github.com/earendil-works/pi",
+      "changelogUrl": "https://github.com/earendil-works/pi/releases"
     },
     {
       "description": "Use Proxmox Backup Client releases for homeserver Proxmox Backup Client image changelogs",

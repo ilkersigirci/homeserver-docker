@@ -1,0 +1,68 @@
+services:
+  pi-roam:
+    # Build locally until the first public GHCR digest is available (docs/RUNNING.md).
+    build: $REPO_PATH/Dockerfiles/PiRoam
+    container_name: pi-roam
+    restart: $RESTART_POLICY_PROGRAMMING
+    init: true
+    profiles:
+      - programming
+    networks:
+      - t3_proxy
+    expose:
+      - 8799
+    # Roam needs a passwd entry for this UID. The image's node user is UID 1000.
+    user: $PUID:$PGID
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,uid=$PUID,gid=$PGID,mode=1777
+      - /run:rw,noexec,nosuid,nodev,size=1m,uid=$PUID,gid=$PGID,mode=0700
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add: []
+    pids_limit: 256
+    cpus: "3.0"
+    # Leave room for session workers alongside Roam's browser bundle build.
+    mem_limit: "3G"
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+    volumes:
+      - $REPO_PATH/appdata/pi-roam:/home/node
+    environment:
+      TZ: $TZ
+      PI_ROAM_PUBLIC_HOST: roam.$DOMAINNAME
+      PI_ROAM_MODEL: openai/gpt-5.4-mini
+      AIGATEWAY_BASE_URL: $AIGATEWAY_BASE_URL
+      AIGATEWAY_API_KEY: $AIGATEWAY_API_KEY
+      CLAUDE_CODE_OAUTH_TOKEN: $CLAUDE_CODE_OAUTH_TOKEN
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8799/"]
+      interval: 2m
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
+    labels:
+      traefik.enable: "true"
+      ## HTTP Routers
+      traefik.http.routers.pi-roam-rtr.entrypoints: "websecure"
+      traefik.http.routers.pi-roam-rtr.rule: "Host(`roam.$DOMAINNAME`)"
+      ## Middlewares
+      traefik.http.routers.pi-roam-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      ## HTTP Services
+      traefik.http.routers.pi-roam-rtr.service: "pi-roam-svc"
+      traefik.http.services.pi-roam-svc.loadbalancer.server.port: "8799"
+      ####### HOMEPAGE #######
+      homepage.group: "Programming"
+      homepage.name: "Pi Roam"
+      homepage.href: "https://roam.$DOMAINNAME"
+      homepage.target: "_blank"
+      homepage.description: "Pi coding agent and apps"
+      ####### GLANCE #######
+      glance.name: "Pi Roam"
+      glance.url: "https://roam.$DOMAINNAME"
+      glance.description: "Pi coding agent and apps"

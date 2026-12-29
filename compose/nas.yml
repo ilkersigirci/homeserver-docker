@@ -58,6 +58,7 @@ include:
   - ../apps/grafana-lgtm.yml
   #### PROGRAMMING ####
   - ../apps/open-webui.yml
+  - ../apps/pi-roam.yml
   - ../apps/searxng.yml
   #### READING ####
   - ../apps/linkwarden.yml

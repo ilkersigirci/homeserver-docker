@@ -8,6 +8,8 @@ env_vars_mapping:
     item: "pocketid.ilker"
   BICHON_ENCRYPT_PASSWORD:
     item: "Homeserver.nas"
+  CLAUDE_CODE_OAUTH_TOKEN:
+    item: "claude.work"
   CROWDSEC_VICTORIAMETRICS_URL:
     item: "Homeserver.nas"
   DIR_MEDIA:

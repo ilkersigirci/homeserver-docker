@@ -1,0 +1,44 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Build Pi Roam Image
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - Dockerfiles/PiRoam/**
+  pull_request:
+    paths:
+      - Dockerfiles/PiRoam/**
+      - .github/workflows/custom-images-build.yml
+      - .github/workflows/custom-images-pi-roam.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/custom-images-build.yml
+    with:
+      name: PiRoam
+      context: Dockerfiles/PiRoam
+      repository: homeserver-pi-roam
+      publish: false
+
+  publish:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/custom-images-build.yml
+    with:
+      name: PiRoam
+      context: Dockerfiles/PiRoam
+      repository: homeserver-pi-roam
+      publish: true
