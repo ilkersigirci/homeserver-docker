@@ -1,7 +1,6 @@
 services:
   pi-roam:
-    # Build locally until the first public GHCR digest is available (docs/RUNNING.md).
-    build: $REPO_PATH/Dockerfiles/PiRoam
+    image: ghcr.io/ilkersigirci/homeserver-pi-roam:1.12.0@sha256:8aef795f3e1e7d55b244e2e13a424719ec16e5bd11e28709280a38a746eb7fb6
     container_name: pi-roam
     restart: $RESTART_POLICY_PROGRAMMING
     init: true
