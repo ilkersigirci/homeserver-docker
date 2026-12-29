@@ -23,7 +23,6 @@ services:
     cap_add: []
     pids_limit: 256
     cpus: "3.0"
-
     mem_limit: "6G" # NOTE: For session workers and speech-to-speech plugin
     ulimits:
       nofile:
@@ -51,7 +50,7 @@ services:
       traefik.http.routers.pi-roam-rtr.entrypoints: "websecure"
       traefik.http.routers.pi-roam-rtr.rule: "Host(`roam.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.pi-roam-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.pi-roam-rtr.middlewares: "chain-no-auth-media-devices@file"
       ## HTTP Services
       traefik.http.routers.pi-roam-rtr.service: "pi-roam-svc"
       traefik.http.services.pi-roam-svc.loadbalancer.server.port: "8799"
