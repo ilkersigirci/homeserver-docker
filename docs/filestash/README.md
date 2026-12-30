@@ -27,10 +27,10 @@ loads CSS on startup, so restart after editing a stylesheet and reload the
 browser.
 
 Use the [Drive palette](../../configs/filestash/themes/Drive.css) as the
-starting point for a new theme. Keep the shared colors on both selectors.
-The [admin stylesheet](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/admin.css)
-uses them for the console and sign-in screen. Keep file layout rules scoped
-to the file manager and preserve the row heights used by virtual scrolling.
+starting point for a new theme. Keep the palette shared across the connection
+chooser, file manager, dialogs and [admin console](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/admin.css).
+Keep layout rules scoped to each view and preserve the row heights used by
+virtual scrolling.
 Only install trusted themes because they also style admin controls.
 Use `git add -f` for new stylesheets.
 

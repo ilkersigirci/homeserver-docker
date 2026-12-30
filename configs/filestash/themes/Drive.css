@@ -1,6 +1,15 @@
-/* Share the palette without changing editors or share dialogs. */
+:root {
+  --drive-accent: light-dark(#0b57d0, #a5c8ff);
+}
+
+/* Keep the Drive palette out of editors and public share prompts. */
+#app .component_page_connect,
 #app .component_filemanager_shell:has(.file-manager-header),
+body:has(.file-manager-header)
+  :is(component-modal, component-notification, [is="component_upload_queue"]),
 :root:has(#theme-admin) :is(#app, component-modal) {
+  color-scheme: light dark;
+  --home-label: "Drive";
   --canvas: #f6f8fc;
   --bg-color: #fff;
   --color: #202124;
@@ -9,7 +18,7 @@
   --panel: #edf2fa;
   --hover: #e6edf7;
   --selection: #c2e3ff;
-  --accent: #0b57d0;
+  --accent: var(--drive-accent);
   --primary: #1a73e8;
   --on-accent: white;
   --danger: #b3261e;
@@ -27,7 +36,6 @@
     --panel: #292f37;
     --hover: #343c48;
     --selection: #174875;
-    --accent: #a5c8ff;
     --on-accent: #082349;
     --danger: #ffb4ab;
   }
@@ -38,8 +46,7 @@
 }
 
 #app .component_filemanager_shell:has(.file-manager-header) {
-  --home-label: "Drive";
-  color-scheme: light dark;
+  --close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M6 6L18 18M6 18L18 6'/%3E%3C/svg%3E");
   --folder-color: light-dark(#4984e6, #8ab4f8);
   --file-blue: light-dark(#3873d7, #94baff);
   --file-green: light-dark(#168056, #7dd5ab);
@@ -53,11 +60,128 @@
   padding: 76px 16px 16px 0;
 }
 
+#app .component_page_connect {
+  display: flex;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  [data-bind="component_forkme"],
+  [data-bind="component_poweredby"] {
+    display: none;
+  }
+  /* The native resize handler sets a fixed top offset on this container. */
+  [data-bind="centerthis"] {
+    margin: auto;
+    width: min(432px, 100%);
+    padding: 0 !important;
+  }
+  [data-bind="component_form"] > .component_page_connection_form {
+    padding: clamp(20px, 5vw, 36px);
+    background: var(--bg-color);
+    border-radius: 28px;
+    box-shadow: 0 2px 12px #1017240d;
+    &::before {
+      content: var(--home-label);
+      display: block;
+      text-align: center;
+      padding-top: 60px;
+      margin-bottom: 28px;
+      font-size: 30px;
+      letter-spacing: -1px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 32'%3E%3Cpath fill='%231557ca' d='M1 5a4 4 0 0 1 4-4h9l5 5h12a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4Z'/%3E%3Cpath fill='%23bedaff' d='M5 9h26v12H5z'/%3E%3Cpath fill='%234285f4' d='M1 16a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4Z'/%3E%3C/svg%3E")
+        center top / 52px no-repeat;
+    }
+  }
+  .box,
+  form {
+    background: none;
+    padding: 0;
+    margin: 0;
+    box-shadow: none;
+  }
+  .buttons {
+    background: var(--panel);
+    border-radius: 28px;
+    padding: 4px;
+    margin-bottom: 24px;
+    button {
+      border: none;
+      box-shadow: none;
+      background: transparent;
+      color: var(--color);
+      text-transform: capitalize;
+      min-width: max-content;
+      padding-inline: 12px;
+      &:hover {
+        background: var(--hover);
+      }
+      &.active {
+        background: var(--selection);
+        font-weight: 600;
+      }
+    }
+  }
+  button {
+    min-height: 44px;
+    border-radius: 24px;
+    font: 500 15px system-ui;
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -3px;
+    }
+  }
+  form button.emphasis {
+    background: var(--accent);
+    color: var(--on-accent);
+    margin: 0;
+    text-transform: lowercase;
+    &::first-letter {
+      text-transform: uppercase;
+    }
+    &:hover {
+      filter: brightness(0.94);
+    }
+    &:focus-visible {
+      outline-color: var(--on-accent);
+    }
+  }
+}
+
+/* Filestash renders page loaders as inline SVG and file loaders as images. */
+#app component-loader .component_loader > svg {
+  display: none;
+}
+#app component-loader:not([inlined]) .component_loader {
+  top: 50%;
+  margin-top: -18px;
+}
+#app component-loader .component_loader::before,
+#app .component_loader img[alt="loading"],
+#modal-box .component_share img[alt="loading"],
+#app .component_thing > img[alt="loading"] {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'/%3E");
+  display: inline-block;
+  color-scheme: light dark;
+  background: var(--drive-accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none' stroke='black' stroke-width='3.5'%3E%3Ccircle cx='18' cy='18' r='15' opacity='.16'/%3E%3Cpath stroke-linecap='round' d='M18 3a15 15 0 0 1 13 22.5'/%3E%3C/svg%3E")
+    center / min(36px, 100%) no-repeat;
+  filter: none;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: drive-spin 850ms linear infinite;
+  }
+}
+@keyframes drive-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
 /* Mask the native icons in place so controls keep their labels and hit areas. */
 #app .file-manager-header ~ :is(aside, div) {
   :is(
     :is(.component_sidebar, [data-bind="clear"]) img[alt="close"],
     :is(.list, .component_sidebar) img[alt="directory"],
+    .component_newitem img.component_icon,
     .empty img[alt="empty_folder"],
     .list img[alt="file"]:not(.thumbnail),
     .breadcrumb
@@ -142,7 +266,7 @@
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6H20M4 12H15M4 18H10'/%3E%3C/svg%3E");
   }
   [data-bind="clear"] img[alt="close"] {
-    --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M6 6L18 18M6 18L18 6'/%3E%3C/svg%3E");
+    --glyph: var(--close);
     --glyph-size: 18px;
     --ink: var(--color);
     width: 18px;
@@ -277,58 +401,167 @@
 #app .file-manager-header ~ div [is="component_submenu"]::before {
   display: none;
 }
-#app .file-manager-header ~ div .component_submenu .action {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  background: none;
-}
-#app .file-manager-header ~ div .component_submenu .action button {
-  border: 0;
-  background: transparent;
-  border-radius: 20px;
-  color: var(--color);
-  text-transform: none;
-  font:
-    500 14px/20px system-ui,
-    sans-serif;
-  padding: 9px 14px;
-  cursor: pointer;
-  letter-spacing: normal;
-}
-#app .file-manager-header ~ div .component_submenu .action.right button {
-  padding: 8px;
-  min-width: 40px;
-  min-height: 40px;
-}
-#app .file-manager-header ~ div .component_submenu .action button:hover {
-  filter: none;
-  background: var(--hover);
-}
-#app
-  .file-manager-header
-  ~ div
-  .component_submenu
-  button:is([data-action="new-folder"], [data-action="move"]) {
-  color: var(--on-accent);
-  background: var(--accent);
-  padding-inline: 20px;
-  order: -1;
-  &:hover {
-    background: var(--accent);
-    filter: brightness(0.94);
+#app .file-manager-header ~ div .component_submenu {
+  .action {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    background: none;
+    button {
+      border: 0;
+      background: transparent;
+      border-radius: 20px;
+      color: var(--color);
+      text-transform: none;
+      font:
+        500 14px/20px system-ui,
+        sans-serif;
+      cursor: pointer;
+      letter-spacing: normal;
+      min-width: 40px;
+      min-height: 40px;
+      padding: 8px;
+      &:hover {
+        filter: none;
+        background: var(--hover);
+      }
+    }
+  }
+  .action.left button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    vertical-align: middle;
+    &::before {
+      content: "";
+      background: currentColor;
+      mask: var(--tool) center / contain no-repeat;
+      width: 20px;
+      height: 20px;
+    }
+  }
+  .action.left button[data-action="new-folder"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4V20M4 12H20'/%3E%3C/svg%3E");
+    order: -1;
+    background: var(--panel);
+    border-radius: 14px;
+    color: var(--accent);
+    &:hover {
+      background: var(--selection);
+    }
+  }
+  [data-action="new-file"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H5V21H19V8L14 3V8H19M12 11V17M9 14H15'/%3E%3C/svg%3E");
+  }
+  [data-action="upload"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 16V20H19V16M12 15V4M7 9L12 4 17 9'/%3E%3C/svg%3E");
+  }
+  [data-action="move"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5H10L12 7H21V19H3ZM8 13H16M13 10L16 13 13 16'/%3E%3C/svg%3E");
+  }
+  [data-action="share"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8A4 4 0 1 1 5 8A4 4 0 1 1 13 8ZM2 20V18Q2 15 9 15Q16 15 16 18V20ZM16 9H22M19 6V12'/%3E%3C/svg%3E");
+  }
+  [data-action="download"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 17V20H19V17M12 4V15M7 10L12 15 17 10'/%3E%3C/svg%3E");
+  }
+  [data-action="rename"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16L16 4Q17.5 2.5 19 4L20 5Q21.5 6.5 20 8L8 20L3 21ZM14 6L18 10'/%3E%3C/svg%3E");
+  }
+  [data-action="tag"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4H12L21 13 13 21 3 11ZM8 8H8.2'/%3E%3C/svg%3E");
+  }
+  [data-action="delete"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'/%3E%3C/svg%3E");
+    order: 2;
+  }
+  @media (max-width: 720px) {
+    &:not(:has([data-bind="clear"])) .action.left button {
+      padding-inline: var(--tool-padding, 8px);
+      &::before {
+        content: none;
+      }
+    }
+  }
+  &:has([data-bind="clear"]) {
+    background: var(--panel);
+    border-radius: 24px;
+    margin-inline: var(--gutter);
+    padding-inline: 4px;
+    width: auto;
+    justify-content: flex-start;
+    .action.right {
+      order: -1;
+    }
+    [data-bind="clear"] {
+      gap: 4px;
+      padding-inline: 8px;
+      flex-direction: row-reverse;
+    }
+    .action.left {
+      flex-wrap: nowrap;
+      gap: 0;
+    }
+    .action button:hover {
+      background: color-mix(in srgb, var(--color) 10%, transparent);
+    }
+    [data-action="delete"]:hover {
+      color: var(--danger);
+    }
+    @media (max-width: 960px) {
+      .action.left button {
+        /* Keep native button names for screen readers. */
+        font-size: 0;
+        gap: 0;
+        padding: 10px;
+      }
+    }
   }
 }
-#app .file-manager-header ~ div [data-action="new-folder"]::before {
-  content: "+ ";
-}
-#app .file-manager-header ~ div [data-action="delete"] {
-  order: 2;
-}
-#app .file-manager-header ~ div .component_submenu .action [data-bind="clear"] {
-  gap: 4px;
-  padding-inline: 12px;
-  background: var(--selection);
+#app .file-manager-header ~ div .component_newitem {
+  .box {
+    align-items: center;
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    border-radius: 14px;
+    padding: 0 4px 0 12px;
+    margin: 0 0 10px;
+  }
+  .file-details {
+    min-width: 0;
+  }
+  input[type="text"] {
+    font: 16px system-ui;
+    background: transparent;
+    color: var(--color);
+    border: none;
+    outline: none;
+    padding: 8px;
+    box-sizing: border-box;
+  }
+  .component_action {
+    margin: 0;
+    padding: 0;
+    &::before {
+      content: none;
+    }
+  }
+  .component_icon {
+    top: 0;
+    --ink: var(--accent);
+    &[alt="file"] {
+      --glyph: var(--document);
+    }
+    &[alt="trash"] {
+      --glyph: var(--close);
+      --ink: var(--light);
+      width: 40px;
+      height: 40px;
+      cursor: pointer;
+    }
+  }
 }
 /* Keep Filestash's fixed row heights for virtual scrolling. */
 #app .file-manager-header ~ div .list > .component_thing {
@@ -356,7 +589,8 @@
   .component_filename {
     color: var(--color);
   }
-  .view-grid img:is([alt="directory"], [alt="file"]):not(.thumbnail) {
+  .view-grid
+    img:is([alt="directory"], [alt="file"], [alt="loading"]):not(.thumbnail) {
     --glyph-size: 68px;
     position: absolute;
     inset: 33px 0 auto;
@@ -488,6 +722,10 @@
 }
 #app .file-manager-header ~ div .list > .component_thing.selected {
   background: var(--selection);
+  &.view-list {
+    border-radius: 10px;
+    border-color: transparent;
+  }
 }
 #app .file-manager-header ~ div .selectionOverlay {
   display: none;
@@ -527,6 +765,9 @@
     height: 40px;
     padding: 0;
     transition: opacity 100ms;
+    @media (hover: none) {
+      background: transparent;
+    }
     .indicator {
       inset: 12px;
       width: auto;
@@ -577,11 +818,214 @@
     padding: 64px 5px 5px;
     --gutter: 10px;
   }
-  #app
-    .file-manager-header
-    ~ div
-    .component_submenu
-    [data-action="new-folder"]::before {
-    content: none;
+}
+
+@media (max-width: 350px) {
+  #app .component_filemanager_shell:has(.file-manager-header) {
+    --gutter: 6px;
+    --tool-padding: 4px;
+  }
+}
+
+/* Filestash attaches dialogs and the transfer queue beside the app. */
+body:has(.file-manager-header) {
+  #modal-box {
+    background: #10172466;
+    ::selection {
+      color: var(--color);
+      background: var(--selection);
+    }
+    > div {
+      box-sizing: border-box;
+      width: min(420px, 94vw);
+      max-width: none;
+      max-height: 90dvh;
+      overflow-y: auto;
+      padding: 24px;
+      background: var(--bg-color);
+      color: var(--color);
+      border-radius: 24px;
+      box-shadow: 0 10px 36px #0e234132;
+    }
+    .popup--content {
+      font-size: 16px;
+    }
+    label[for],
+    h2 {
+      font: 500 20px/1.35 system-ui;
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+    }
+    input:not([type="checkbox"], [type="radio"], [readonly]) {
+      background: var(--panel);
+      color: var(--color);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      height: 44px;
+      padding: 10px 12px;
+      font-size: 16px;
+      &:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      &::placeholder {
+        color: var(--light);
+      }
+    }
+    .buttons {
+      margin: 0;
+      justify-content: flex-end;
+      gap: 8px;
+      button {
+        margin: 22px 0 0;
+        background: none;
+        width: auto;
+        padding: 10px 20px;
+        border-radius: 24px;
+        color: var(--accent);
+        font: 500 14px/20px system-ui;
+        &:hover {
+          background: var(--hover);
+        }
+      }
+      [type="button"] {
+        text-transform: lowercase;
+        &::first-letter {
+          text-transform: uppercase;
+        }
+      }
+      [type="submit"] {
+        color: var(--on-accent);
+        background: var(--accent);
+        &:hover {
+          filter: brightness(0.94);
+        }
+      }
+    }
+    &:has(#modal-delete-input) [type="submit"] {
+      background: var(--danger);
+      color: var(--bg-color);
+    }
+    .tag,
+    .link-type button {
+      box-shadow: none;
+      background: var(--panel);
+      color: var(--color);
+      border-radius: 20px;
+      text-shadow: none;
+      font: 500 14px/20px system-ui;
+      letter-spacing: normal;
+      &:hover {
+        background: var(--hover);
+      }
+      &.active {
+        background: var(--selection);
+        color: var(--color);
+      }
+    }
+    .tag {
+      align-items: center;
+      padding: 6px 8px 6px 12px;
+    }
+    .link-type {
+      gap: 4px;
+      margin: 16px 0;
+    }
+    .link-type button {
+      padding: 10px 0;
+      margin: 0;
+    }
+    .component_share {
+      h2.pointer {
+        font-size: 16px;
+        align-items: center;
+      }
+      /* The native animation freezes the height before optional fields open. */
+      .share--content.restrictions:not(.hidden) {
+        height: auto !important;
+        max-height: none;
+        margin-top: 12px;
+      }
+      .component_supercheckbox > label {
+        font-style: normal;
+        padding-block: 5px;
+      }
+      .shared-link {
+        margin: 16px 0 0;
+        padding: 4px 10px;
+        background: var(--panel);
+        color: var(--color);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        align-items: center;
+        input {
+          min-width: 0;
+          font: 14px system-ui;
+        }
+        button {
+          background: transparent;
+          padding: 6px;
+        }
+      }
+      .link-details {
+        border-color: var(--border);
+      }
+      .component_checkbox input:not(:checked) + span {
+        background: transparent;
+        border: 1.5px solid var(--light);
+      }
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    #modal-box .component_share img:not([alt="loading"]),
+    .component_upload img {
+      filter: brightness(0) invert(0.86);
+    }
+  }
+  .component_upload {
+    border: 1px solid var(--border);
+    background: light-dark(var(--bg-color), #323943);
+    color: var(--color);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 4px 22px #10172440;
+    width: min(420px, 100%);
+    .count_block {
+      display: inline-flex;
+      align-items: baseline;
+    }
+    .file_row:not([data-status="running"]) .speed,
+    &:not(:has([data-status="running"])) h3 span {
+      display: none;
+    }
+    h2 {
+      font: 500 16px/24px system-ui;
+      padding: 14px 18px;
+      margin: 0;
+    }
+    h3 {
+      padding: 8px 18px;
+      background: var(--panel);
+      color: var(--accent);
+      font-size: 14px;
+    }
+    .stats_content {
+      font-size: 14px;
+      padding-block: 12px;
+    }
+  }
+  component-notification
+    .component_notification
+    .component_notification--container {
+    width: auto;
+    max-width: min(440px, 100%);
+    box-sizing: border-box;
+    gap: 16px;
+    background: var(--color);
+    color: var(--bg-color);
+    border-radius: 12px;
+    box-shadow: 0 4px 16px #10172433;
+    &.error {
+      background: var(--danger);
+    }
   }
 }
