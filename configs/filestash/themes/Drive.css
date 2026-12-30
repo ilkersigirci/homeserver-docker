@@ -1,6 +1,6 @@
-/* Keep the editor, share dialogs and admin console on their native themes. */
-#app .component_filemanager_shell:has(.file-manager-header) {
-  --home-label: "Drive";
+/* Share the palette without changing editors or share dialogs. */
+#app .component_filemanager_shell:has(.file-manager-header),
+:root:has(#theme-admin) :is(#app, component-modal) {
   --canvas: #f6f8fc;
   --bg-color: #fff;
   --color: #202124;
@@ -12,25 +12,35 @@
   --accent: #0b57d0;
   --primary: #1a73e8;
   --on-accent: white;
-  --gutter: 24px;
-  padding: 76px 16px 16px 0;
+  --danger: #b3261e;
   color: var(--color);
   background: var(--canvas);
   font:
     14px/1.45 system-ui,
     sans-serif;
+  @media (prefers-color-scheme: dark) {
+    --canvas: #121416;
+    --bg-color: #1d2024;
+    --color: #e3e7ed;
+    --light: #b9c2d0;
+    --border: #393e46;
+    --panel: #292f37;
+    --hover: #343c48;
+    --selection: #174875;
+    --accent: #a5c8ff;
+    --on-accent: #082349;
+    --danger: #ffb4ab;
+  }
 }
-body.dark-mode #app .component_filemanager_shell:has(.file-manager-header) {
-  --canvas: #121416;
-  --bg-color: #1d2024;
-  --color: #e3e7ed;
-  --light: #b9c2d0;
-  --border: #393e46;
-  --panel: #292f37;
-  --hover: #343c48;
-  --selection: #174875;
-  --accent: #a5c8ff;
-  --on-accent: #082349;
+
+:root:has(#theme-admin) {
+  color-scheme: light dark;
+}
+
+#app .component_filemanager_shell:has(.file-manager-header) {
+  --home-label: "Drive";
+  --gutter: 24px;
+  padding: 76px 16px 16px 0;
 }
 
 #app .file-manager-header ~ aside .component_sidebar {

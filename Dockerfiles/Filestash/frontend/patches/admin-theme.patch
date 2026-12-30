@@ -1,0 +1,15 @@
+The backoffice has its own entry point and skips the file manager's CSS
+hook. Load only the theme plugin's stylesheet on privileged pages.
+
+Remove when Filestash supports a dedicated admin theme hook. Check a
+direct admin link, the sign-in screen and the stock theme after upgrades.
+
+diff --git a/public/index.backoffice.html b/public/index.backoffice.html
+--- a/public/index.backoffice.html
++++ b/public/index.backoffice.html
+@@ -7,4 +7,5 @@
+         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+         <link rel="stylesheet" href="./admin/assets/css/designsystem.css">
++        <link id="theme-admin" rel="stylesheet" href="./admin/theme.css">
+         <link rel="icon" href="favicon.ico">
+         <title>Admin Console</title>
