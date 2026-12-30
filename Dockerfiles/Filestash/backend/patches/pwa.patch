@@ -1,0 +1,42 @@
+Filestash serves a manifest as plain text but never links it from the
+file manager. Advertise it and request fullscreen when launched from
+the Android home screen. Include the HTML in the ETag so browsers with
+a cached page see the link even when the upstream build ID is unchanged.
+
+Remove when upstream links the manifest, serves it with the correct media
+type and supports fullscreen launch. Verify installation from a nested
+folder and launch the app from the Android home screen.
+
+diff --git a/public/index.frontoffice.html b/public/index.frontoffice.html
+index 8914079..9710075 100644
+--- a/public/index.frontoffice.html
++++ b/public/index.frontoffice.html
+@@ -12,4 +12,5 @@
+         <meta charset="UTF-8">
+         <base href="{{ .base }}">
++        <link rel="manifest" href="manifest.json">
+         {{- range .bundle }}
+         <link rel="modulepreload" href="{{ . }}" />
+diff --git a/server/pkg/frontend/static.go b/server/pkg/frontend/static.go
+index 8aba205..edb4b83 100644
+--- a/server/pkg/frontend/static.go
++++ b/server/pkg/frontend/static.go
+@@ -100,3 +100,4 @@
+ func ManifestHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
++	res.Header().Set("Content-Type", "application/manifest+json")
+ 	res.WriteHeader(http.StatusOK)
+ 	res.Write([]byte(fmt.Sprintf(`{
+@@ -118,5 +119,5 @@
+     "background_color": "#f2f3f5",
+     "orientation": "any",
+-    "display": "standalone",
++    "display": "fullscreen",
+     "start_url": "/"
+ }`, Config.Get("general.name"), Config.Get("general.name"))))
+@@ -252,5 +253,5 @@
+ 			"feature_nyan":  LICENSE == "agpl" || os.Getenv("FEATURE_NYAN") == "true",
+ 		}
+-		calculatedEtag := QuickHash(base+BUILD_REF+LICENSE+sign, 10)
++		calculatedEtag := QuickHash(base+BUILD_REF+LICENSE+sign+string(b), 10)
+ 		head.Set("ETag", calculatedEtag)
+ 		if etag := req.Header.Get("If-None-Match"); etag == calculatedEtag {
