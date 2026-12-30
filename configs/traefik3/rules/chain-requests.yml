@@ -1,0 +1,21 @@
+http:
+  middlewares:
+    # The bouncer key gates both client IP restoration and CrowdSec.
+    # Keep rate limiting active on hosts without a key.
+    chain-requests:
+      chain:
+        middlewares:
+{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
+          - middlewares-cf-real-ip
+          - middlewares-crowdsec-bouncer
+{{end}}
+          - middlewares-rate-limit
+
+    chain-public-requests:
+      chain:
+        middlewares:
+{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
+          - middlewares-cf-real-ip
+          - middlewares-crowdsec-bouncer
+{{end}}
+          - middlewares-rate-limit-public-app

@@ -52,7 +52,7 @@ services:
       traefik.http.routers.readeck-rtr.rule: "Host(`readeck.$DOMAINNAME`)"
       ## Middlewares
       # Readeck sets a nonce-based CSP that permits its Pocket ID form redirect.
-      traefik.http.routers.readeck-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.readeck-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.readeck-rtr.service: "readeck-svc"
       traefik.http.services.readeck-svc.loadbalancer.server.port: "8000"

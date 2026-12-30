@@ -131,7 +131,7 @@ services:
       traefik.http.routers.hatchet-rtr.entrypoints: "websecure"
       traefik.http.routers.hatchet-rtr.rule: "Host(`hatchet.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.hatchet-rtr.middlewares: "chain-no-auth-relaxed@file" # NOTE: For task input loading
+      traefik.http.routers.hatchet-rtr.middlewares: "chain-no-auth-no-proxy-csp@file" # NOTE: For task input loading
       ## HTTP Services
       traefik.http.routers.hatchet-rtr.service: "hatchet-svc"
       traefik.http.services.hatchet-svc.loadbalancer.server.port: "8888"

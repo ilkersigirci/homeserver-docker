@@ -65,7 +65,7 @@ services:
       traefik.http.routers.zed-web-rtr.entrypoints: "websecure"
       traefik.http.routers.zed-web-rtr.rule: "Host(`zed.$DOMAINNAME`)"
       ## Authenticate first, then replace any client Authorization header with Zed's token.
-      traefik.http.routers.zed-web-rtr.middlewares: "chain-tinyauth-original@file,zed-web-auth@docker"
+      traefik.http.routers.zed-web-rtr.middlewares: "chain-tinyauth-same-origin@file,zed-web-auth@docker"
       traefik.http.middlewares.zed-web-auth.headers.customrequestheaders.Authorization: "Bearer $ZED_WEB_TOKEN"
       ## HTTP Services
       traefik.http.routers.zed-web-rtr.service: "zed-web-svc"

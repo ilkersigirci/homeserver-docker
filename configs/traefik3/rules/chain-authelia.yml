@@ -2,22 +2,11 @@ http:
   middlewares:
     chain-authelia:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers
-          - middlewares-authelia
+        middlewares: [chain-requests, middlewares-secure-headers, middlewares-authelia]
 
-    chain-authelia-relaxed:
+    chain-authelia-no-proxy-csp: &no-proxy-csp
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers-relaxed
-          - middlewares-authelia
+        middlewares: [chain-requests, headers-app, middlewares-authelia]
+
+    # Keep old Docker labels working until the hosts have rolled out.
+    chain-authelia-relaxed: *no-proxy-csp

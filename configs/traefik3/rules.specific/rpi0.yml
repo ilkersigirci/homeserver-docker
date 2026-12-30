@@ -11,7 +11,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: openwrt-svc
 
     gpu-rtr:
@@ -19,7 +19,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: gpu-svc
 
     nas-rtr:
@@ -27,7 +27,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: nas-svc
 
     pbs-rtr:
@@ -35,7 +35,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: pbs-svc
 
     aile-rtr:
@@ -43,7 +43,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: aile-svc
 
     home-assistant-rtr:
@@ -59,7 +59,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: watchyourlan-svc
 
     watchyourlan-assets-rtr:
@@ -67,7 +67,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: watchyourlan-assets-svc
 
   services:

@@ -5,7 +5,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: marimo-local-svc
 
     marimo-local-agent-rtr:
@@ -13,7 +13,7 @@ http:
       entryPoints:
         - marimoagent
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: marimo-agent-svc@docker
       tls:
         options: tls-max@file
@@ -23,7 +23,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: homeserver-api-svc
 
     homeserver-api-ui-rtr:
@@ -31,7 +31,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: homeserver-api-ui-svc
 
     lgos-aigateway-rtr:
@@ -39,7 +39,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: lgos-aigateway-svc
       observability:
         tracing: true # LGOS request path
@@ -49,7 +49,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: lgos-chainlit-svc
       observability:
         tracing: true # LGOS request path
@@ -60,7 +60,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: lgos-openwebui-svc
       observability:
         tracing: true # LGOS request path

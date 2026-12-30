@@ -47,7 +47,7 @@ services:
       traefik.http.routers.pinchflat-rtr.entrypoints: "websecure"
       traefik.http.routers.pinchflat-rtr.rule: "Host(`pinchflat.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.pinchflat-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.pinchflat-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.pinchflat-rtr.service: "pinchflat-svc"
       traefik.http.services.pinchflat-svc.loadbalancer.server.port: "8945"

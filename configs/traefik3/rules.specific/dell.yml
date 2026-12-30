@@ -11,7 +11,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: proxmox-svc
 
     watchyourlan-rtr:
@@ -19,7 +19,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: watchyourlan-svc
 
     watchyourlan-assets-rtr:
@@ -27,7 +27,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: watchyourlan-assets-svc
 
   services:

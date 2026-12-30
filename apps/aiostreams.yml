@@ -62,7 +62,7 @@ services:
       traefik.http.routers.aiostreams-rtr.entrypoints: "websecure"
       traefik.http.routers.aiostreams-rtr.rule: "Host(`aiostreams.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.aiostreams-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.aiostreams-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.aiostreams-rtr.service: "aiostreams-svc"
       traefik.http.services.aiostreams-svc.loadbalancer.server.port: "3000"

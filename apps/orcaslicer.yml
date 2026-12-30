@@ -49,7 +49,7 @@ services:
       traefik.http.routers.orcaslicer-rtr.rule: "Host(`orcaslicer.$DOMAINNAME`)"
       ## Middlewares
       # Selkies uses WebAssembly and workers for the remote desktop.
-      traefik.http.routers.orcaslicer-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.orcaslicer-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.orcaslicer-rtr.service: "orcaslicer-svc"
       traefik.http.services.orcaslicer-svc.loadbalancer.server.port: "3000"

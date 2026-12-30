@@ -223,7 +223,7 @@ services:
         || PathRegexp(`^/(deepgram|fal_ai|langfuse|vllm|mistral|typesafe|openrouter|nvidia_nim|groq|voyage|cursor|milvus)(/|$$)`)
         || PathRegexp(`^/(openai_passthrough|tinyfish|toolset|watsonx|health|metrics)(/|$$)`))
       traefik.http.routers.litellm-gateway-rtr.priority: "200"
-      traefik.http.routers.litellm-gateway-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.litellm-gateway-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       traefik.http.routers.litellm-gateway-rtr.service: "litellm-gateway-svc"
       ## HTTP Services
       traefik.http.services.litellm-gateway-svc.loadbalancer.server.port: "4000"
@@ -292,7 +292,7 @@ services:
       traefik.http.routers.litellm-backend-rtr.entrypoints: "websecure"
       traefik.http.routers.litellm-backend-rtr.rule: "Host(`litellm.$DOMAINNAME`)"
       traefik.http.routers.litellm-backend-rtr.priority: "10"
-      traefik.http.routers.litellm-backend-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.litellm-backend-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       traefik.http.routers.litellm-backend-rtr.service: "litellm-backend-svc"
       ## HTTP Services
       traefik.http.services.litellm-backend-svc.loadbalancer.server.port: "4001"
@@ -333,7 +333,7 @@ services:
         Host(`litellm.$DOMAINNAME`) && (Path(`/`) || Path(`/favicon.ico`) || Path(`/ui`) || PathPrefix(`/ui/`)
         || PathPrefix(`/_next/`) || PathPrefix(`/litellm-asset-prefix/`) || PathPrefix(`/assets/`) || PathRegexp(`/(index|__next\.[^/]+)\.txt$$`))
       traefik.http.routers.litellm-ui-rtr.priority: "100"
-      traefik.http.routers.litellm-ui-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.litellm-ui-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       traefik.http.routers.litellm-ui-rtr.service: "litellm-ui-svc"
       ## HTTP Services
       traefik.http.services.litellm-ui-svc.loadbalancer.server.port: "3000"

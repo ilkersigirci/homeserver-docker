@@ -1,99 +1,78 @@
 http:
   middlewares:
-    # Use only on permanent HTTPS hosts: browsers cache this for 2 years and reject certificate-error bypasses.
-    # includeSubDomains expands coverage; preload requires separate browser-list submission.
+    # Use only on permanent HTTPS hosts. Preloading also needs browser-list submission.
     middlewares-hsts:
-      headers:
+      headers: &hsts
         stsSeconds: 63072000
         stsIncludeSubdomains: true
         stsPreload: true
         forceSTSHeader: true
 
-    middlewares-secure-headers-original:
+    middlewares-secure-headers:
+      chain:
+        middlewares: [headers-standard, csp-web]
+
+    headers-standard:
+      headers: &standard
+        <<: *hsts
+        hostsProxyHeaders: [X-Forwarded-Host]
+        sslRedirect: true
+        sslForceHost: true
+        sslProxyHeaders:
+          X-Forwarded-Proto: https
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: strict-origin-when-cross-origin
+        permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), vr=(), magnetometer=(), gyroscope=(), speaker=(self)"
+        customResponseHeaders: &private
+          X-Robots-Tag: "none,noarchive,nosnippet,notranslate,noimageindex"
+          server: ""
+        customRequestHeaders:
+          X-Forwarded-Proto: https
+
+    # Preserve application CSP (including nonces), or its absence. These routes
+    # also have a shorter HSTS lifetime and allow sign-in popups.
+    headers-app:
+      headers: &app
+        <<: *standard
+        stsSeconds: 31536000
+        permissionsPolicy: &devices-off "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        customResponseHeaders:
+          <<: *private
+          Cross-Origin-Opener-Policy: same-origin-allow-popups
+
+    # Only the device policy changes. The browser still asks the user for access.
+    headers-media-devices:
       headers:
-        # CORS is handled by route-specific middlewares (for example pocket-id-cors).
-        # accessControlAllowMethods:
-        #   - GET
-        #   - OPTIONS
-        #   - PUT
-        # accessControlMaxAge: 100
-        hostsProxyHeaders:
-          - "X-Forwarded-Host"
-        stsSeconds: 63072000
-        stsIncludeSubdomains: true
-        stsPreload: true
-        # forceSTSHeader: true # This is a good thing but it can be tricky. Enable after everything works.
+        <<: *app
+        permissionsPolicy: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
+
+    # Leave X-Content-Type-Options to the upstream, including its absence.
+    headers-upstream-nosniff:
+      headers:
+        <<: *app
+        contentTypeNosniff: false
+
+    # Limit framing and referrers to the same origin.
+    headers-same-origin:
+      headers:
+        <<: *hsts
+        forceSTSHeader: false
+        hostsProxyHeaders: [X-Forwarded-Host]
         customFrameOptionsValue: SAMEORIGIN
         contentTypeNosniff: true
         browserXssFilter: true
-        referrerPolicy: "same-origin"
+        referrerPolicy: same-origin
         permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), vr=()"
         customResponseHeaders:
-          X-Robots-Tag: "none,noarchive,nosnippet,notranslate,noimageindex," # disable search engines from indexing home server
-          server: "" # hide server info from visitors
+          <<: *private
+          X-Robots-Tag: "none,noarchive,nosnippet,notranslate,noimageindex,"
 
-    middlewares-secure-headers:
+    # Block framing while leaving CSP and referrer policy to the upstream.
+    headers-deny-framing:
       headers:
-        hostsProxyHeaders:
-          - "X-Forwarded-Host"
-        sslRedirect: true
-        sslForceHost: true
-        sslProxyHeaders:
-          X-Forwarded-Proto: https
-        stsSeconds: 63072000  # 2 years HSTS
-        stsIncludeSubdomains: true
-        stsPreload: true
-        forceSTSHeader: true  # Enable this for better security. This is a good thing but it can be tricky. Enable after everything works.
-        # customFrameOptionsValue: SAMEORIGIN
+        <<: *hsts
         contentTypeNosniff: true
-        browserXssFilter: true
-        referrerPolicy: "strict-origin-when-cross-origin"  # More secure referrer policy
-        permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), vr=(), magnetometer=(), gyroscope=(), speaker=(self)"
-        customResponseHeaders:
-          X-Robots-Tag: "none,noarchive,nosnippet,notranslate,noimageindex"
-          server: ""  # Hide server info
-          # Additional security headers
-          # Cross-Origin-Embedder-Policy: "require-corp"
-          # Cross-Origin-Opener-Policy: "same-origin"
-          # Cross-Origin-Resource-Policy: "same-origin"
-          # Content-Security-Policy: "default-src 'self'; frame-src 'self' https://*.{{env "BASE_DOMAINNAME"}}; frame-ancestors 'self' https://*.{{env "BASE_DOMAINNAME"}};"
-          Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; child-src 'self'; frame-src 'self' https://*.{{env "BASE_DOMAINNAME"}}; worker-src 'self'; frame-ancestors 'self' https://*.{{env "BASE_DOMAINNAME"}}; form-action 'self'; base-uri 'self'; manifest-src 'self';"
-        customRequestHeaders:
-          X-Forwarded-Proto: https
-
-    # Alternative headers for applications that need more flexibility
-    middlewares-secure-headers-relaxed:
-      headers: &headers-relaxed
-        hostsProxyHeaders:
-          - "X-Forwarded-Host"
-        sslRedirect: true
-        sslForceHost: true
-        sslProxyHeaders:
-          X-Forwarded-Proto: https
-        stsSeconds: 31536000  # 1 year HSTS
-        stsIncludeSubdomains: true
-        stsPreload: true
-        forceSTSHeader: true
-        # customFrameOptionsValue: SAMEORIGIN
-        contentTypeNosniff: true
-        browserXssFilter: true
-        referrerPolicy: "strict-origin-when-cross-origin"
-        permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-        customResponseHeaders:
-          X-Robots-Tag: "none,noarchive,nosnippet,notranslate,noimageindex"
-          server: ""
-          Cross-Origin-Opener-Policy: "same-origin-allow-popups"
-        customRequestHeaders:
-          X-Forwarded-Proto: https
-
-    # Relaxed headers with camera and microphone access; no CSP, so an app can send its own.
-    middlewares-secure-headers-media-devices:
-      headers:
-        <<: *headers-relaxed
-        permissionsPolicy: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
-
-    # Specific headers for Arcane (disables nosniff)
-    middlewares-secure-headers-arcane:
-      headers:
-        <<: *headers-relaxed
-        contentTypeNosniff: false
+        frameDeny: true
+        permissionsPolicy: *devices-off
+        customResponseHeaders: *private

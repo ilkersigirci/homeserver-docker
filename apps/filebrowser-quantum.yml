@@ -62,8 +62,8 @@ services:
       traefik.http.routers.filebrowser-share-rtr.entrypoints: "websecure"
       traefik.http.routers.filebrowser-share-rtr.rule: "Host(`share.$DOMAINNAME`) && (Path(`/public/share`) || PathPrefix(`/public/share/`) || Path(`/public/api`) || PathPrefix(`/public/api/`) || Path(`/public/static`) || PathPrefix(`/public/static/`))"
       ## Middlewares
-      traefik.http.routers.filebrowser-rtr.middlewares: "chain-tinyauth-relaxed@file"
-      traefik.http.routers.filebrowser-share-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.filebrowser-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
+      traefik.http.routers.filebrowser-share-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.filebrowser-rtr.service: "filebrowser-svc"
       traefik.http.routers.filebrowser-share-rtr.service: "filebrowser-svc"
@@ -149,7 +149,7 @@ services:
       traefik.http.routers.euro-office-documentserver-rtr.entrypoints: "websecure"
       traefik.http.routers.euro-office-documentserver-rtr.rule: "Host(`office.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.euro-office-documentserver-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.euro-office-documentserver-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.euro-office-documentserver-rtr.service: "euro-office-documentserver-svc"
       traefik.http.services.euro-office-documentserver-svc.loadbalancer.server.port: "80"

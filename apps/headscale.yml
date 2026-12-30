@@ -148,8 +148,8 @@ services:
       traefik.http.routers.headplane-rtr.entrypoints: "websecure"
       traefik.http.routers.headplane-rtr.rule: "Host(`headscale.$DOMAINNAME`) && PathPrefix(`/admin`)"
       ## Middlewares
-      # traefik.http.routers.headplane-rtr.middlewares: chain-tinyauth-relaxed@file
-      traefik.http.routers.headplane-rtr.middlewares: "chain-no-auth-relaxed@file" # NOTE: For WASM SSH in the UI.
+      # traefik.http.routers.headplane-rtr.middlewares: chain-tinyauth-no-proxy-csp@file
+      traefik.http.routers.headplane-rtr.middlewares: "chain-no-auth-no-proxy-csp@file" # NOTE: For WASM SSH in the UI.
       ## HTTP Services
       traefik.http.routers.headplane-rtr.service: "headplane-svc"
       traefik.http.services.headplane-svc.loadbalancer.server.port: "3000"

@@ -64,7 +64,7 @@ services:
       traefik.http.routers.marimo-rtr.entrypoints: "websecure"
       traefik.http.routers.marimo-rtr.rule: "Host(`marimo.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.marimo-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.marimo-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.marimo-rtr.service: "marimo-svc"
       traefik.http.services.marimo-svc.loadbalancer.server.port: "8080"
@@ -142,7 +142,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.marimo-agent-rtr.entrypoints: "marimoagent"
       traefik.http.routers.marimo-agent-rtr.rule: "Host(`marimo.$DOMAINNAME`) && Path(`/message`)"
-      traefik.http.routers.marimo-agent-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.marimo-agent-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       traefik.http.routers.marimo-agent-rtr.service: "marimo-agent-svc"
       traefik.http.routers.marimo-agent-rtr.tls: "true"
       traefik.http.routers.marimo-agent-rtr.tls.options: "tls-max@file"

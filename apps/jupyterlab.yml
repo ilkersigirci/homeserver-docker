@@ -53,7 +53,7 @@ services:
       traefik.http.routers.jupyterlab-rtr.entrypoints: "websecure"
       traefik.http.routers.jupyterlab-rtr.rule: "Host(`jupyterlab.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.jupyterlab-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.jupyterlab-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.jupyterlab-rtr.service: "jupyterlab-svc"
       traefik.http.services.jupyterlab-svc.loadbalancer.server.port: "8888"

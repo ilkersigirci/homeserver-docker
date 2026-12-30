@@ -202,7 +202,7 @@ services:
       traefik.http.routers.hypothesis-rtr.entrypoints: "websecure"
       traefik.http.routers.hypothesis-rtr.rule: "Host(`hypothesis.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.hypothesis-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.hypothesis-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.hypothesis-rtr.service: "hypothesis-svc"
       traefik.http.services.hypothesis-svc.loadbalancer.server.port: "5000"

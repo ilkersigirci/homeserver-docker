@@ -45,7 +45,7 @@ services:
       traefik.http.routers.edentext-rtr.rule: "Host(`edentext.$DOMAINNAME`)"
       ## Middlewares
       # The editor uses WebAssembly, blob workers, and optional browser-side AI requests.
-      traefik.http.routers.edentext-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.edentext-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.edentext-rtr.service: "edentext-svc"
       traefik.http.services.edentext-svc.loadbalancer.server.port: "80"

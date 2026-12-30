@@ -1,7 +1,35 @@
 http:
   middlewares:
+    # Both the Docker router and the public file router need the same CORS policy.
     chain-pocket-id:
       chain:
-        middlewares:
-          - pocket-id-cors
-          - chain-no-auth
+        middlewares: [pocket-id-api-cors, chain-no-auth]
+
+    pocket-id-api-cors:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        accessControlAllowHeaders:
+          - Accept
+          - Accept-Language
+          - Content-Language
+          - Content-Type
+          - Authorization
+          - Origin
+          - Cache-Control
+          - Pragma
+          - X-Requested-With
+        accessControlExposeHeaders:
+          - Content-Length
+          - Content-Type
+        accessControlAllowOriginList:
+          - "https://api.{{env "DOMAINNAME"}}"
+        accessControlAllowCredentials: true
+        accessControlMaxAge: 86400
+        addVaryHeader: true
+        hostsProxyHeaders:
+          - "X-Forwarded-Host"
+        customRequestHeaders:
+          X-Forwarded-Proto: https

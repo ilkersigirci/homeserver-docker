@@ -174,16 +174,13 @@ services:
         Host(`drive.$DOMAINNAME`) && !PathPrefix(`/public/`) && !Path(`/api/files/cat`) &&
         !(Method(`GET`) && (PathPrefix(`/s/$FILESTASH_ARTIFACTS_SHARE_ID/`) ||
         PathPrefix(`/s/$FILESTASH_PUBLISH_SHARE_ID/`)))
-      # Serve raw files with the same authentication as Drive. The Office
-      # page policy permits inline scripts and would override Filestash's CSP.
+      traefik.http.routers.filestash-rtr.middlewares: "csp-drive@file,chain-tinyauth-base@file"
+      traefik.http.routers.filestash-rtr.service: "filestash-svc"
+      # Keep Drive authentication on raw files without the UI's script permissions.
       traefik.http.routers.filestash-files-rtr.entrypoints: "websecure"
       traefik.http.routers.filestash-files-rtr.rule: "Host(`drive.$DOMAINNAME`) && Path(`/api/files/cat`)"
       traefik.http.routers.filestash-files-rtr.service: "filestash-svc"
-      traefik.http.routers.filestash-files-rtr.middlewares: "filestash-files-csp,chain-tinyauth@file"
-      traefik.http.middlewares.filestash-files-csp.headers.customResponseHeaders.Content-Security-Policy: >-
-        default-src 'none'; script-src 'none'; style-src 'unsafe-inline';
-        img-src 'self' data:; media-src 'self'; font-src data:;
-        frame-ancestors 'self'; form-action 'none'; base-uri 'none';
+      traefik.http.routers.filestash-files-rtr.middlewares: "csp-raw-files@file,chain-tinyauth-base@file"
       # The site handler accepts a query-string share in preference to
       # its path. Pin this host to the reader share and discard credentials.
       traefik.http.routers.filestash-sites-rtr.entrypoints: "websecure"
@@ -191,7 +188,7 @@ services:
         Host(`sites.$DOMAINNAME`) && (Method(`GET`) || Method(`HEAD`)) &&
         !QueryRegexp(`share`, `.*`) && !QueryRegexp(`authorization`, `.*`)
       traefik.http.routers.filestash-sites-rtr.service: "filestash-svc"
-      traefik.http.routers.filestash-sites-rtr.middlewares: "filestash-sites-private,filestash-sites-headers,chain-no-auth@file,filestash-sites-directory,filestash-sites-path"
+      traefik.http.routers.filestash-sites-rtr.middlewares: "filestash-sites-private,filestash-sites-headers,csp-sandboxed-site@file,chain-no-auth-base@file,filestash-sites-directory,filestash-sites-path"
       traefik.http.middlewares.filestash-sites-private.ipallowlist.sourcerange: "$LOCAL_IPS"
       # A directory URL must end in a slash for index.html and relative assets.
       traefik.http.middlewares.filestash-sites-directory.redirectregex.regex: '^(https://[^/]+/[a-z0-9-]+)([?].*)?$$'
@@ -201,36 +198,7 @@ services:
       traefik.http.middlewares.filestash-sites-headers.headers.customRequestHeaders.Authorization: ""
       traefik.http.middlewares.filestash-sites-headers.headers.customResponseHeaders.Cache-Control: "private, no-store"
       traefik.http.middlewares.filestash-sites-headers.headers.customResponseHeaders.Referrer-Policy: "no-referrer"
-      # Each interactive document gets an opaque origin. Keep dependencies
-      # local and embed report data so no outbound fetch is required.
-      traefik.http.middlewares.filestash-sites-headers.headers.customResponseHeaders.Content-Security-Policy:
-        >-
-        sandbox allow-scripts;
-        default-src 'none';
-        script-src 'self' 'unsafe-inline';
-        style-src 'self' 'unsafe-inline';
-        img-src 'self' data: blob:;
-        font-src 'self' data:;
-        media-src 'self' blob:;
-        frame-ancestors 'none';
-        form-action 'none';
-        base-uri 'none';
-      ## Middlewares
-      traefik.http.routers.filestash-rtr.middlewares: "filestash-wopi-csp,chain-tinyauth@file"
-      traefik.http.middlewares.filestash-wopi-csp.headers.customResponseHeaders.Content-Security-Policy:
-        >-
-        default-src 'self';
-        script-src 'self' 'unsafe-inline' data:;
-        style-src 'self' 'unsafe-inline';
-        img-src 'self' data: https:;
-        font-src 'self' data:;
-        object-src 'none';
-        frame-src 'self' https://*.$DOMAINNAME;
-        frame-ancestors 'self' https://*.$DOMAINNAME;
-        form-action 'self' https://office.$DOMAINNAME;
-        base-uri 'self';
       ## HTTP Services
-      traefik.http.routers.filestash-rtr.service: "filestash-svc"
       traefik.http.services.filestash-svc.loadbalancer.server.port: "8334"
       ####### TINYAUTH #######
       tinyauth.apps.filestash.config.domain: "drive.$DOMAINNAME"

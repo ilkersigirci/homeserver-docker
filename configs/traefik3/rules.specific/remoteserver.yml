@@ -23,7 +23,7 @@ http:
       entryPoints:
         - websecure
       middlewares:
-        - chain-no-auth-relaxed
+        - chain-no-auth-no-proxy-csp
       service: immich-public-proxy-svc
 
     public-catchall-rtr:

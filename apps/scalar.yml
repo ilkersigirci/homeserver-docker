@@ -63,7 +63,7 @@ services:
       traefik.http.routers.scalar-rtr.entrypoints: "websecure"
       traefik.http.routers.scalar-rtr.rule: "Host(`scalar.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.scalar-rtr.middlewares: "chain-tinyauth-relaxed@file"
+      traefik.http.routers.scalar-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.scalar-rtr.service: "scalar-svc"
       traefik.http.services.scalar-svc.loadbalancer.server.port: "8080"

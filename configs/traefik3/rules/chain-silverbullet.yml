@@ -1,28 +1,31 @@
 http:
   middlewares:
+    # SilverBullet uses the same rate limit for its app and authenticated manifest.
     chain-silverbullet-no-auth:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-silverbullet-headers
+        middlewares: [chain-requests, headers-deny-framing]
 
     chain-silverbullet-tinyauth:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-silverbullet-headers
-          - middlewares-tinyauth
+        middlewares: [chain-silverbullet-no-auth, middlewares-tinyauth]
 
     chain-silverbullet-manifest:
       chain:
-        middlewares:
-          - middlewares-silverbullet-manifest-identity
-          - middlewares-silverbullet-fullscreen
+        middlewares: [silverbullet-manifest-uncompressed, silverbullet-manifest-fullscreen]
+
+    # The rewrite plugin skips compressed responses. Only buffer the manifest.
+    silverbullet-manifest-uncompressed:
+      headers:
+        customRequestHeaders:
+          Accept-Encoding: identity
+
+    # SilverBullet hardcodes both display modes. Remove the rewrite and its
+    # identity encoding request when fullscreen can be configured in the app.
+    silverbullet-manifest-fullscreen:
+      plugin:
+        rewritebody:
+          rewrites:
+            - regex: '"display"\s*:\s*"standalone"'
+              replacement: '"display":"fullscreen"'
+            - regex: '"window-controls-overlay"'
+              replacement: '"fullscreen"'

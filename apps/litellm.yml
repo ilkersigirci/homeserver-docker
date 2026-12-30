@@ -143,7 +143,7 @@ services:
       ## HTTP Routers
       traefik.http.routers.litellm-rtr.entrypoints: "websecure"
       traefik.http.routers.litellm-rtr.rule: "Host(`litellm.$DOMAINNAME`)"
-      traefik.http.routers.litellm-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.litellm-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       traefik.http.routers.litellm-rtr.service: "litellm-svc"
       traefik.http.routers.litellm-rtr.observability.tracing: "true"
       ## HTTP Services

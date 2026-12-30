@@ -100,7 +100,7 @@ services:
       traefik.http.routers.immich-server-rtr.entrypoints: "websecure"
       traefik.http.routers.immich-server-rtr.rule: "Host(`photos.$DOMAINNAME`)"
       ## Middlewares
-      traefik.http.routers.immich-server-rtr.middlewares: "chain-tinyauth-relaxed@file" # NOTE: relaxed needed for `Map` tab to work
+      traefik.http.routers.immich-server-rtr.middlewares: "chain-tinyauth-no-proxy-csp@file" # Allow the map to load tiles from external providers.
       ## HTTP Services
       traefik.http.routers.immich-server-rtr.service: "immich-server-svc"
       traefik.http.services.immich-server-svc.loadbalancer.server.port: "2283"

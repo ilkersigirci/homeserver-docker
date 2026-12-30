@@ -68,7 +68,7 @@ services:
       traefik.http.routers.adguardhome-rtr.entrypoints: "websecure"
       traefik.http.routers.adguardhome-rtr.rule: "Host(`adguardhome.$DOMAINNAME`)" # Admin UI only; DoH is disabled (tailnet clients use plain DNS inside WireGuard)
       ## Middlewares
-      traefik.http.routers.adguardhome-rtr.middlewares: "chain-no-auth-relaxed@file"
+      traefik.http.routers.adguardhome-rtr.middlewares: "chain-no-auth-no-proxy-csp@file"
       ## HTTP Services
       traefik.http.routers.adguardhome-rtr.service: "adguardhome-svc"
       traefik.http.services.adguardhome-svc.loadbalancer.server.port: "80" # Admin UI port

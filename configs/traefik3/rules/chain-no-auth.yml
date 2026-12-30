@@ -2,33 +2,20 @@ http:
   middlewares:
     chain-no-auth:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          # - middlewares-origin-allow-cloudflare-trusted
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit-public-app
-          - middlewares-secure-headers
+        middlewares: [chain-public-requests, middlewares-secure-headers]
 
-    chain-no-auth-relaxed:
+    # Pair the base with exactly one explicit csp-* profile on the router.
+    chain-no-auth-base:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          # - middlewares-origin-allow-cloudflare-trusted
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit-public-app
-          - middlewares-secure-headers-relaxed
+        middlewares: [chain-public-requests, headers-standard]
+
+    chain-no-auth-no-proxy-csp: &no-proxy-csp
+      chain:
+        middlewares: [chain-public-requests, headers-app]
 
     chain-no-auth-media-devices:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          # - middlewares-origin-allow-cloudflare-trusted
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit-public-app
-          - middlewares-secure-headers-media-devices
+        middlewares: [chain-public-requests, headers-media-devices]
+
+    # File rules reload before Docker labels. Remove once old labels are retired.
+    chain-no-auth-relaxed: *no-proxy-csp

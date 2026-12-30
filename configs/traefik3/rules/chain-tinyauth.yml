@@ -2,88 +2,43 @@ http:
   middlewares:
     chain-tinyauth:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers
-          - middlewares-tinyauth
+        middlewares: [chain-requests, middlewares-secure-headers, middlewares-tinyauth]
 
-    chain-tinyauth-headers:
+    # Pair the base with exactly one explicit csp-* profile on the router.
+    chain-tinyauth-base:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers
-          - middlewares-tinyauth-headers
+        middlewares: [chain-requests, headers-standard, middlewares-tinyauth]
 
-    chain-tinyauth-relaxed:
+    chain-tinyauth-no-proxy-csp: &no-proxy-csp
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers-relaxed
-          - middlewares-tinyauth
-
-    chain-tinyauth-headers-relaxed:
-      chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers-relaxed
-          - middlewares-tinyauth-headers
+        middlewares: [chain-requests, headers-app, middlewares-tinyauth]
 
     chain-tinyauth-media-devices:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers-media-devices
-          - middlewares-tinyauth
+        middlewares: [chain-requests, headers-media-devices, middlewares-tinyauth]
 
-    chain-tinyauth-original:
+    chain-tinyauth-same-origin: &same-origin
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers-original
-          - middlewares-tinyauth
+        middlewares: [chain-requests, headers-same-origin, middlewares-tinyauth]
 
+    # Keep the nosniff exception scoped to Arcane.
     chain-tinyauth-arcane:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-secure-headers-arcane
-          - middlewares-tinyauth
+        middlewares: [chain-requests, headers-upstream-nosniff, middlewares-tinyauth]
 
     chain-tinyauth-hsts:
       chain:
-        middlewares:
-{{if env "CROWDSEC_TRAEFIK_BOUNCER_API_KEY"}}
-          - middlewares-cf-real-ip
-          - middlewares-crowdsec-bouncer
-{{end}}
-          - middlewares-rate-limit
-          - middlewares-hsts
-          - middlewares-tinyauth
+        middlewares: [chain-requests, middlewares-hsts, middlewares-tinyauth]
+
+    chain-tinyauth-headers:
+      chain:
+        middlewares: [chain-requests, middlewares-secure-headers, middlewares-tinyauth-headers]
+
+    chain-tinyauth-headers-no-proxy-csp: &identity-no-proxy-csp
+      chain:
+        middlewares: [chain-requests, headers-app, middlewares-tinyauth-headers]
+
+    # File rules reload before Docker labels. Remove aliases once old labels are retired.
+    chain-tinyauth-relaxed: *no-proxy-csp
+    chain-tinyauth-headers-relaxed: *identity-no-proxy-csp
+    chain-tinyauth-original: *same-origin

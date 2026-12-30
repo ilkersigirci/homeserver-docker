@@ -117,6 +117,23 @@ h2 {font-size:27px; font-weight:600; line-height:1.18; letter-spacing:-.048em; o
 .chip .icon:last-child {margin-left:auto; width:14px; color:#758ca2}
 .chip:hover .icon,.chip:hover {color:var(--green)}
 #back {font-size:13px; color:var(--green)}
+.intro a {color:var(--green); white-space:nowrap; margin-left:6px}
+#permissions {margin-top:18px; scroll-margin-top:14px}
+#permissions .tools {flex-wrap:wrap; gap:12px; padding:18px}
+#permissions h2 {font-size:19px; letter-spacing:-.025em}
+#permissions p {color:var(--muted); font-size:13px}
+#permissions .find {flex:1; min-width:160px; max-width:330px}
+#permissions select {font:inherit; font-size:14px; color:var(--ink); background:#19222f; border:1px solid #344254; border-radius:9px; padding:8px; min-height:38px}
+#routeCount {color:var(--green); font:13px var(--mono); white-space:nowrap}
+#routeList {max-height:440px; overflow:auto}
+table {border-spacing:0; width:100%; text-align:left; font-size:14px}
+th,td {padding:11px 18px; overflow-wrap:anywhere}
+th {position:sticky; top:0; color:var(--muted); font-weight:500; background:#19222f}
+td {border-bottom:1px solid var(--line)}
+td span {display:block; font:12px/1.6 var(--mono); color:var(--muted)}
+td.extra {color:var(--green)}
+tbody tr:hover {background:#18212c}
+#noRoutes {text-align:center; padding:28px}
 footer {color:#93a3b7; font-size:12px; padding:19px 2px 26px}
 [hidden] {display:none!important}
 @media (max-width:1160px) {
@@ -159,6 +176,17 @@ footer {color:#93a3b7; font-size:12px; padding:19px 2px 26px}
   .note {padding:14px 12px}
   #details {padding:18px 16px}
   .intro p {font-size:13px}
+  #permissions .tools {padding:14px}
+  #permissions .row {flex-wrap:wrap; width:100%}
+  #permissions .find {max-width:none; flex-basis:100%}
+  #routeCount {margin-left:auto}
+  #routeList {max-height:65vh}
+  thead {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
+  tbody tr {display:grid; grid-template-columns:1fr auto; gap:4px; padding:12px 14px; border-bottom:1px solid var(--line)}
+  td {padding:0; border:0; font-size:13px}
+  td:nth-child(2) {color:var(--muted)}
+  td:nth-child(n+3) {grid-column:1 / -1; display:flex; justify-content:space-between; gap:12px; text-align:right}
+  td:nth-child(n+3)::before {content:attr(data-label); color:var(--muted); flex:none}
   footer {flex-direction:column; align-items:flex-start!important}
 }
 </style>
@@ -175,7 +203,7 @@ footer {color:#93a3b7; font-size:12px; padding:19px 2px 26px}
 </header>
 <main class="wrap">
   <div class="intro row">
-    <div><h1>Homelab map</h1><p>Choose a flow or select a host to explore its apps.</p></div>
+    <div><h1>Homelab map</h1><p>Choose a flow or select a host to explore its apps. <a href="#permissions">Browser permissions ↓</a></p></div>
     <div class="stats">
       <div class="stat"><b id="hostCount"></b><small>Hosts</small></div>
       <div class="stat"><b id="appCount"></b><small>Apps</small></div>
@@ -211,11 +239,37 @@ footer {color:#93a3b7; font-size:12px; padding:19px 2px 26px}
       <div id="list"></div>
     </aside>
   </div>
+  <section class="box" id="permissions" aria-labelledby="permissionsTitle">
+    <div class="tools">
+      <div>
+        <h2 id="permissionsTitle">Browser permissions</h2>
+        <p>Configured HTTP routes. Apps can supply their own policy when Traefik leaves it unset.</p>
+      </div>
+      <div class="row">
+        <label class="find"><span data-icon="search"></span><input id="routeSearch" type="search" aria-label="Search routes" placeholder="Search routes" autocomplete="off"></label>
+        <select id="routeFilter" aria-label="Filter browser permissions">
+          <option value="all">All routes</option>
+          <option value="devices">Camera &amp; mic</option>
+          <option value="custom">Custom CSP</option>
+          <option value="upstream">No proxy CSP</option>
+          <option value="web">Default CSP</option>
+        </select>
+        <output id="routeCount" aria-live="polite"></output>
+      </div>
+    </div>
+    <div id="routeList" role="region" aria-label="Route policies" tabindex="0">
+      <table aria-labelledby="permissionsTitle">
+        <thead><tr><th>App / router</th><th>Host</th><th>Header preset</th><th>Traefik CSP</th><th>Camera &amp; mic</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="noRoutes" hidden>No matching routes</p>
+    </div>
+  </section>
   <footer class="row"><span>Compose snapshot · <time></time></span><span>One placement counts one app on one host.</span></footer>
 </main>
 <script>
 "use strict";
-const { hosts, date } = /* INVENTORY */;
+const { hosts, date, routes } = /* INVENTORY */;
 const allHosts = Object.keys(hosts);
 const apps = [...new Set(Object.values(hosts).flat())].sort();
 const onHosts = app => allHosts.filter(name => hosts[name].includes(app));
@@ -265,7 +319,7 @@ const modes = {
 };
 const map = $("#map");
 const lines = $("#lines");
-const input = $("input");
+const input = $(".search input");
 const motion = $("#motion");
 let mode = "telemetry", selection = "nas", filter = null;
 let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -417,7 +471,8 @@ $(".search").addEventListener("focusout",e=>{
   if (!e.currentTarget.contains(e.relatedTarget)) $("#matches").hidden=true;
 });
 document.addEventListener("keydown",e=>{
-  if (e.key==="/" && e.target!==input) {e.preventDefault();input.focus();return}
+  if (e.key==="/" && !e.target.matches("input")) {e.preventDefault();input.focus();return}
+  if (e.target===routeSearch) return;
   if (e.key==="Escape") {
     if (!$("#matches").hidden) closeSearch();
     else if (filter) { filter=null;render() }
@@ -431,6 +486,38 @@ document.addEventListener("keydown",e=>{
   }
   if (e.key==="Enter" && e.target===input) $("#matches button")?.click();
 });
+const routeSearch = $("#routeSearch"), routeFilter = $("#routeFilter");
+const customCsp = csp => csp && csp !== "csp-web";
+const priority = row => row[5]?.length ? 0 : customCsp(row[3]) ? 1 : row[3] ? 3 : 2;
+routes.sort((a,b) => priority(a) - priority(b));
+function showRoutes() {
+  const query = routeSearch.value.trim().toLowerCase();
+  const body = $("#routeList tbody");
+  const headings = $("#routeList thead tr").cells;
+  body.replaceChildren();
+  for (const [host, app, router, csp, preset, devices] of routes) {
+    const matches = {all:true, devices:devices?.length, custom:customCsp(csp), upstream:!csp, web:csp==="csp-web"};
+    if (!matches[routeFilter.value]) continue;
+    let access = devices ? "Blocked" : "Unset";
+    if (devices?.length) access = devices.length === 2 ? "Same origin" : devices[0] + " only";
+    const values = [app || "Host rule", host, preset || "Unset", csp || "Unset", access];
+    if (![...values,router,...(devices || [])].join(" ").toLowerCase().includes(query)) continue;
+    const row = body.insertRow();
+    values.forEach((value,i) => {
+      const cell = row.insertCell();
+      cell.dataset.label = headings[i].textContent;
+      cell.textContent = value;
+    });
+    row.cells[0].appendChild(document.createElement("span")).textContent = router;
+    if (customCsp(csp)) row.cells[3].className = "extra";
+    if (devices?.length) row.cells[4].className = "extra";
+  }
+  $("#routeList").scrollTop = 0;
+  $("#noRoutes").hidden = !!body.rows.length;
+  $("#routeCount").textContent = body.rows.length + " / " + routes.length;
+}
+routeSearch.oninput = routeFilter.onchange = showRoutes;
+showRoutes();
 updateMotion();
 render();
 </script>
