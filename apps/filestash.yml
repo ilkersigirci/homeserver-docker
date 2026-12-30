@@ -78,10 +78,7 @@ services:
     networks:
       - t3_proxy
     ports:
-      # Store each complete IP:host-port:container-port mapping. A missing
-      # IP alone would silently publish SSH on every interface.
-      - "$FILESTASH_SFTP_LAN_BIND"
-      - "$FILESTASH_SFTP_TAILSCALE_BIND"
+      - "2222:2222"
     user: $PUID:$PGID
     read_only: true
     tmpfs:

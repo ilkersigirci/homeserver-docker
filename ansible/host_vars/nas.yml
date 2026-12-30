@@ -48,10 +48,6 @@ env_vars_mapping:
     item: "drive.nas"
   FILESTASH_SECRET_KEY:
     item: "drive.nas"
-  FILESTASH_SFTP_LAN_BIND:
-    item: "drive.nas"
-  FILESTASH_SFTP_TAILSCALE_BIND:
-    item: "drive.nas"
   FILESTASH_SFTP_USER:
     item: "drive.nas"
   FILESTASH_SMB_HOST:
