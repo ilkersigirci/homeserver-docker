@@ -25,27 +25,27 @@ env_vars_mapping:
   DOMAINNAME:
     item: "Homeserver.nas"
   FILESTASH_ARTIFACTS_SHARE_ID:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_CLIENT_ID:
     item: "pocketid.ilker"
   FILESTASH_CLIENT_SECRET:
     item: "pocketid.ilker"
   FILESTASH_LOCAL_BACKEND_SECRET:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_PUBLISH_PASSWORD:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_PUBLISH_SHARE_ID:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_SECRET_KEY:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_SFTP_USER:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_SMB_HOST:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_SMB_PASSWORD:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   FILESTASH_SMB_USERNAME:
-    item: "drive.nas"
+    item: "Homeserver.nas"
   GRAFANA_CLIENT_ID:
     item: "pocketid.ilker"
   GRAFANA_CLIENT_SECRET:
