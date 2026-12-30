@@ -28,13 +28,14 @@ COPY backend/tests/wopi_test.go server/plugin/plg_editor_wopi/
 COPY backend/tests/shares_test.go server/plugin/plg_application_shares/
 COPY backend/tests/transfers_test.go server/plugin/plg_middleware_transfer/
 COPY backend/tests/openid_test.go server/plugin/plg_authenticate_openid/
+COPY backend/tests/otel_test.go server/plugin/plg_tracer_opentelemetry/
 
 # The image plugins link static archives with GNU ld's -l:filename syntax.
 ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"
 RUN --mount=type=cache,target=/root/.cache/go-build \
     go test -tags fts5 ./server/pkg/config ./server/plugin/plg_authenticate_openid ./server/plugin/plg_backend_local \
     ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
-    ./server/plugin/plg_middleware_transfer
+    ./server/plugin/plg_middleware_transfer ./server/plugin/plg_tracer_opentelemetry
 
 ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
 COPY frontend/src/ public/assets/

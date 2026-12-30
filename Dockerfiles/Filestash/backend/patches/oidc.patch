@@ -1,12 +1,12 @@
 Filestash's authentication callback receives only maps. Pass the login
 cookie to the OpenID plugin separately from the form and use its verified
-storage choice. After the backend connects, mark the encrypted session's
-origin for sso-only.patch and issue the native admin cookie only for
-verified group members. Clear admin access on account switches. Stock
-logout already clears both cookies.
+storage choice. Keep only the verified login name alongside the encrypted
+session's origin for sso-only.patch. Extended sessions would copy every
+claim into the cookie. Grant the native admin cookie to verified group
+members and clear admin access on account switches.
 
 Remove these hooks when Filestash supports a request-aware callback,
-group-based admin sessions and Secure cookies on HTTPS. Test both login
+group-based admin sessions, a request identity and Secure cookies. Test login
 modes and account switching. Retire the Go dependencies with the plugin
 and its signed-token tests.
 
@@ -127,7 +127,7 @@ index 34d628e..02db855 100644
  				c.SameSite = http.SameSiteNoneMode
  				c.Partitioned = true
 diff --git a/server/pkg/session/handler_auth_direct.go b/server/pkg/session/handler_auth_direct.go
-index 1a87a0a..220c81b 100644
+index 1a87a0a..631fddc 100644
 --- a/server/pkg/session/handler_auth_direct.go
 +++ b/server/pkg/session/handler_auth_direct.go
 @@ -14,4 +14,5 @@ import (
@@ -136,21 +136,22 @@ index 1a87a0a..220c81b 100644
 +	"github.com/mickael-kerjean/filestash/server/pkg/admin"
  	"github.com/mickael-kerjean/filestash/server/pkg/files"
  	"github.com/mickael-kerjean/filestash/server/pkg/journal"
-@@ -65,4 +66,6 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
+@@ -65,4 +66,7 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
  	}
  
 +	// Direct login parameters are client input, never an authentication method.
 +	delete(session, "filestash_auth")
++	delete(session, "filestash_user")
  	s, err := json.Marshal(session)
  	if err != nil {
-@@ -78,4 +81,5 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
+@@ -78,4 +82,5 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
  	}
  	token.Inject(res, req, obfuscate)
 +	admin.SetSession(res, false)
  	if Config.Get("features.protection.iframe").String() != "" {
  		res.Header().Set("Bearer", obfuscate)
 diff --git a/server/pkg/session/handler_auth_idp.go b/server/pkg/session/handler_auth_idp.go
-index f952866..4f4d0bc 100644
+index f952866..1ab9f10 100644
 --- a/server/pkg/session/handler_auth_idp.go
 +++ b/server/pkg/session/handler_auth_idp.go
 @@ -17,4 +17,5 @@ import (
@@ -200,20 +201,23 @@ index f952866..4f4d0bc 100644
 +		Log.Warning("session::authMiddleware action=callback_error err=missing_label")
  	}
  	if decodedState, err := base64.StdEncoding.DecodeString(state); err == nil {
-@@ -287,7 +297,11 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
+@@ -287,7 +297,14 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
  
  	// Step4: persist connection with a cookie
 +	if openID {
 +		session["filestash_auth"] = "openid"
++		// Only the callback is verified. Browser state can fill missing template values.
++		session["filestash_user"] = pluginCallback["filestash_user"]
 +	}
  	s, err := json.Marshal(session)
 +	delete(session, "filestash_auth")
++	delete(session, "filestash_user")
  	if err != nil {
 -		Log.Debug("session::authMiddleware 'session marshal error %+v'", session)
 +		Log.Debug("session::authMiddleware 'session marshal error %s'", err)
  		SendErrorResult(res, ErrNotValid)
  		return
-@@ -299,4 +313,8 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
+@@ -299,4 +316,8 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
  		return
  	}
 +	if _, err := admin.SetSession(res, isAdmin); err != nil {

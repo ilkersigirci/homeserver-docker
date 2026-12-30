@@ -2,14 +2,19 @@ The stock authlock plugin only blocks direct storage login. Hide the
 password and setup screens and disable the site index's Basic challenge.
 Reject sessions without an OpenID login and enforce cookie expiry on the
 server. The SSH gateway uses the SDK over loopback. Scoped shares keep
-their own access rules.
+their own access rules. Keep the verified login name on the request so
+it cannot affect storage IDs or attribute a share visit to its owner.
 
 MCP decrypts bearer tokens independently. Reuse the native session check
 at connection time and on each operation. Shares cannot authorize MCP.
+Pass the checked app to runTool so the tracer can identify the granting
+account without decoding the token again or tracing long-lived streams.
 
 Remove the UI and session guards when authlock covers admin and restored
-sessions. Drop the MCP changes when it checks the same credentials as
-Drive. Test upgrades with old cookies, MCP, SFTP and a published share.
+sessions. Drop the MCP checks when upstream validates the same credentials
+as Drive, and the runTool hook when it emits native tool spans. Retire the
+context key when Filestash exposes the authenticated user to middleware.
+Test old cookies, MCP, SFTP and a published share.
 
 diff --git a/server/pkg/admin/token.go b/server/pkg/admin/token.go
 index fc18ed3..ac4f99a 100644
@@ -80,11 +85,13 @@ index 8aba205..36040d9 100644
  	if filepath.Ext(filepath.Base(url)) != "" {
  		req.URL.Path = strings.TrimPrefix(TrimBase(req.URL.Path), "/admin/")
 diff --git a/server/pkg/session/from.go b/server/pkg/session/from.go
-index 393d088..3b266cc 100644
+index 393d088..883d312 100644
 --- a/server/pkg/session/from.go
 +++ b/server/pkg/session/from.go
-@@ -3,7 +3,9 @@ package session
+@@ -2,8 +2,11 @@ package session
+ 
  import (
++	"context"
  	"encoding/json"
 +	"net"
  	"net/http"
@@ -93,18 +100,28 @@ index 393d088..3b266cc 100644
 +	"github.com/mickael-kerjean/filestash/server/pkg/config"
  	. "github.com/mickael-kerjean/filestash/server/pkg/core"
  	"github.com/mickael-kerjean/filestash/server/pkg/env"
-@@ -28,4 +30,5 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+@@ -11,4 +14,7 @@ import (
+ )
+ 
++// OpenIDUsernameKey carries the verified display name for the current request only.
++type OpenIDUsernameKey struct{}
++
+ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+ 	var (
+@@ -28,4 +34,6 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
  			Log.Debug("pkg::session::from action=token_unmarshal source=share error=%q", err)
  		}
 +		delete(session, "filestash_auth")
++		delete(session, "filestash_user")
  		session["path"] = ctx.Share.Path
  		return session, err
-@@ -46,11 +49,29 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+@@ -46,11 +54,33 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
  		return session, err
  	}
 +	// Drop server-only metadata before Filestash computes the storage ID.
-+	method := session["filestash_auth"]
++	method, user := session["filestash_auth"], session["filestash_user"]
 +	delete(session, "filestash_auth")
++	delete(session, "filestash_user")
 +	lifetime := 365 * 24 * time.Hour
 +	if config.SSOOnly() {
 +		switch method {
@@ -130,10 +147,13 @@ index 393d088..3b266cc 100644
  		Log.Warning("pkg::session::from action=cookie_old time=%q", t.Format(time.RFC3339))
 -		return session, ErrNotAuthorized
 +		return nil, ErrNotAuthorized
++	}
++	if method == "openid" && user != "" {
++		ctx.Context = context.WithValue(req.Context(), OpenIDUsernameKey{}, user)
  	}
  	return session, err
 diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go
-index 68918d9..ee688b2 100644
+index 68918d9..dfbb7ff 100644
 --- a/server/plugin/plg_handler_mcp/handler.go
 +++ b/server/plugin/plg_handler_mcp/handler.go
 @@ -2,5 +2,4 @@ package plg_handler_mcp
@@ -154,7 +174,7 @@ index 68918d9..ee688b2 100644
  func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  	token := ExtractToken(r)
 -	if token == "" {
-+	backend, err := getBackend(r, token)
++	app, err := getBackend(r, token)
 +	if err != nil {
  		Log.Debug("plg_handler_mcp::sse msg=invalid_token")
  		w.Header().Set("Content-Type", "application/json")
@@ -165,7 +185,7 @@ index 68918d9..ee688b2 100644
 -		userSession.HomeDir, _ = GetHome(b, "/")
 -		userSession.CurrDir = ToString(userSession.HomeDir, "/")
 -	}
-+	userSession.HomeDir, _ = GetHome(backend, "/")
++	userSession.HomeDir, _ = GetHome(app.Backend, "/")
 +	userSession.CurrDir = ToString(userSession.HomeDir, "/")
  
  	w.Header().Set("Content-Type", "text/event-stream")
@@ -173,16 +193,30 @@ index 68918d9..ee688b2 100644
  		select {
  		case request := <-userSession.Chan:
 -			b, err := getBackend(userSession.Token)
-+			b, err := getBackend(r, userSession.Token)
++			app, err := getBackend(r, userSession.Token)
  			if err != nil {
  				if err == ErrNotAuthorized {
-@@ -227,15 +225,10 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -83,5 +81,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 				break
+ 			}
+-			userSession.Backend = b
++			userSession.Backend = app.Backend
+ 
+ 			switch request.Method {
+@@ -167,5 +165,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 							Message: fmt.Sprintf("Unknown tool: %s", request.Params["name"]),
+ 						})
+-					} else if res, err := tool.Run(request.Params, &userSession); err != nil {
++					} else if res, err := runTool(app, tool, request.Params, &userSession); err != nil {
+ 						SendMessage(w, request.ID, ToolResponse{
+ 							Content: []TextContent{{"text", err.Error()}},
+@@ -227,15 +225,12 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  }
  
 -func getBackend(token string) (IBackend, error) {
 -	str, err := DecryptString(SECRET_KEY_DERIVATE_FOR_USER, token)
 -	if err != nil {
-+func getBackend(r *http.Request, token string) (IBackend, error) {
++func getBackend(r *http.Request, token string) (*App, error) {
 +	ctx := &App{Context: r.Context(), Authorization: token}
 +	params, err := session.FromRequest(r, ctx)
 +	if err != nil || len(params) == 0 {
@@ -195,7 +229,9 @@ index 68918d9..ee688b2 100644
 -	return NewBackend(&App{
 -		Context: context.Background(),
 -	}, session)
-+	return NewBackend(ctx, params)
++	ctx.Session = params
++	ctx.Backend, err = NewBackend(ctx, params)
++	return ctx, err
  }
 diff --git a/server/plugin/plg_handler_mcp/handler_auth.go b/server/plugin/plg_handler_mcp/handler_auth.go
 index 73d3966..145caec 100644

@@ -114,6 +114,30 @@ reads the allowlist at login and ignores entries with OpenSSH options.
 For immediate revocation, remove the key and restart Filestash to close
 existing sessions.
 
+## Activity and slow operations
+
+The [Filestash dashboard](../../configs/grafana-lgtm/grafana/provisioning/dashboards/OTEL/Filestash.json)
+counts operations recorded by the
+[tracing plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_tracer_opentelemetry/).
+Expand **Inspect traces** to filter the displayed rows by account or source.
+Web includes shared reads, which remain anonymous. SFTP identifies the
+SSH account shared by the allowed keys. MCP identifies the account that
+granted access to the client.
+
+If a web or MCP account is blank, check that the provider includes
+`preferred_username` in the signed ID token. Sign in again and reauthorize
+existing MCP clients. This display name is visible to Tempo readers and
+can change or be reused. Reserve it for troubleshooting.
+
+To investigate SFTP, open a gateway trace and inspect its nested file
+requests. A failed stat check can precede a successful upload.
+
+If HTTP traffic appears but file operations are missing, list a folder
+in Drive and check Tempo before troubleshooting
+[metric generation](../../configs/grafana-lgtm/tempo/default.yaml).
+Tracing is best effort. The plugin drops spans if its queue fills so a
+[collector outage](../OBSERVABILITY.md#topology) cannot stall transfers.
+
 ## Private artifact sites
 
 The [NAS router](../../apps/filestash.yml) serves static reports on a

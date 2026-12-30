@@ -1,0 +1,1282 @@
+{
+  "title": "Filestash",
+  "uid": "filestash-otel",
+  "description": "Compare completed Web, SFTP and MCP operations. Counts are estimates from recorded server spans. Expand Inspect traces for accounts and individual timings.",
+  "schemaVersion": 42,
+  "version": 1,
+  "editable": false,
+  "tags": ["filestash", "opentelemetry", "tempo"],
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "refresh": "1m",
+  "panels": [
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Web operations",
+      "description": "Estimated file API requests including shared reads, thumbnails, ranges and upload chunks. Excludes static assets, watch streams and SFTP.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0,
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum(increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"[A-Z]+ /api/files/.+\"}[$__range])) or 0 * sum(increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\"}[$__range])))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Web"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "SFTP operations",
+      "description": "Estimated count for the selected interval. SSH gateway operations including directory listings and file checks. Excludes login attempts. A transfer can include several operations.",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "decimals": 0,
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum(increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"SFTP (List|Stat|Get|Put|Remove|Rename|Mkdir|Rmdir)\"}[$__range])) or 0 * sum(increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\"}[$__range])))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "SFTP"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "MCP tool calls",
+      "description": "Estimated count for the selected interval. Registered tools called by MCP clients. Excludes connection setup, keepalives and tool discovery.",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "decimals": 0,
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "round(sum(increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"MCP .+\"}[$__range])) or 0 * sum(increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\"}[$__range])))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "MCP"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Operations per minute",
+      "description": "One server span per file request, gateway operation or registered tool call. Internal HTTP calls and storage calls are excluded.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Web"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SFTP"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MCP"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"[A-Z]+ /api/files/.+\"}[$__rate_interval])) * 60",
+          "instant": false,
+          "range": true,
+          "legendFormat": "Web"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"SFTP (List|Stat|Get|Put|Remove|Rename|Mkdir|Rmdir)\"}[$__rate_interval])) * 60",
+          "instant": false,
+          "range": true,
+          "legendFormat": "SFTP"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"MCP .+\"}[$__rate_interval])) * 60",
+          "instant": false,
+          "range": true,
+          "legendFormat": "MCP"
+        }
+      ],
+      "maxDataPoints": 400
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Most frequent operations",
+      "description": "Up to eight operations by estimated count. Bars scale to the most frequent operation. Open the tooltip on an operation for its trace name. Reads include previews and partial requests. Uploads can span multiple requests.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Operation" },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "GET /api/files/ls": { "text": "List folder" },
+                      "GET /api/files/cat": { "text": "Read file" },
+                      "HEAD /api/files/cat": { "text": "Check file info" },
+                      "POST /api/files/cat": { "text": "Write file" },
+                      "PATCH /api/files/cat": { "text": "Update file" },
+                      "POST /api/files/save": { "text": "Save file" },
+                      "PATCH /api/files/save": { "text": "Upload chunk" },
+                      "HEAD /api/files/save": { "text": "Check upload" },
+                      "GET /api/files/search": { "text": "Search" },
+                      "POST /api/files/mkdir": { "text": "Create folder" },
+                      "POST /api/files/touch": { "text": "Create file" },
+                      "POST /api/files/mv": { "text": "Move or rename" },
+                      "POST /api/files/rm": { "text": "Delete" },
+                      "GET /api/files/zip": { "text": "Download ZIP" },
+                      "POST /api/files/unzip": { "text": "Extract ZIP" },
+                      "SFTP List": { "text": "List folder" },
+                      "SFTP Stat": { "text": "Check file info" },
+                      "SFTP Get": { "text": "Read file" },
+                      "SFTP Put": { "text": "Write file" },
+                      "SFTP Mkdir": { "text": "Create folder" },
+                      "SFTP Rename": { "text": "Move or rename" },
+                      "SFTP Remove": { "text": "Delete file" },
+                      "SFTP Rmdir": { "text": "Delete folder" },
+                      "MCP ls": { "text": "List folder" },
+                      "MCP cat": { "text": "Read file" },
+                      "MCP pwd": { "text": "Get current folder" },
+                      "MCP cd": { "text": "Change folder" },
+                      "MCP save": { "text": "Save file" },
+                      "MCP mkdir": { "text": "Create folder" },
+                      "MCP touch": { "text": "Create file" },
+                      "MCP mv": { "text": "Move or rename" },
+                      "MCP rm": { "text": "Delete" }
+                    }
+                  }
+                ]
+              },
+              { "id": "custom.tooltip.field", "value": "span_name" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Source" },
+            "properties": [
+              { "id": "custom.width", "value": 84 },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "SFTP": { "text": "SFTP", "color": "green" },
+                      "MCP": { "text": "MCP", "color": "purple" },
+                      "GET": { "text": "Web", "color": "blue" },
+                      "HEAD": { "text": "Web", "color": "blue" },
+                      "POST": { "text": "Web", "color": "blue" },
+                      "PATCH": { "text": "Web", "color": "blue" }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Count" },
+            "properties": [
+              { "id": "unit", "value": "locale" },
+              { "id": "decimals", "value": 0 },
+              { "id": "min", "value": 0 },
+              {
+                "id": "color",
+                "value": { "mode": "fixed", "fixedColor": "text" }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": { "type": "gauge", "mode": "basic" }
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "span_name" },
+            "properties": [{ "id": "custom.hidden", "value": true }]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [{ "displayName": "Count", "desc": true }]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(8, round(sum by (span_name) (increase(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\"}[$__range])))) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "span_name",
+            "format": "regexp",
+            "regExp": "/^(?<Operation>(?<Source>[A-Z]+) .+)$/"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true },
+            "indexByName": { "Operation": 0, "Source": 1, "Value": 2 },
+            "renameByName": { "Value": "Count" }
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "File actions · p95 (16.384 s cap)",
+      "description": "Listing, metadata changes and other non-transfer actions by operation. At low volumes, open a trace for the individual duration.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\",span_name!~\"${transfers:raw}\"}[$__rate_interval]))) > 0",
+          "instant": false,
+          "range": true,
+          "legendFormat": "{{span_name}}"
+        }
+      ],
+      "maxDataPoints": 400
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Content requests · p95 (16.384 s cap)",
+      "description": "Server time per stream, range, thumbnail, archive or tool request. SFTP uses the nested file handler because gateway reads finish opening before the bytes move. Latency above the last finite bucket is capped. Inspect a trace for exact timing.",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "gradientMode": "opacity",
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${transfers:raw}\",span_name!~\"SFTP .+\"}[$__rate_interval]))) > 0",
+          "instant": false,
+          "range": true,
+          "legendFormat": "{{span_name}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"filestash\",span_kind=\"SPAN_KIND_INTERNAL\",span_name=~\"(GET|POST) /api/files/cat\"}[$__rate_interval]))) > 0",
+          "instant": false,
+          "range": true,
+          "legendFormat": "SFTP · {{span_name}}"
+        }
+      ],
+      "maxDataPoints": 400
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "Inspect traces",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 11,
+          "type": "table",
+          "title": "Recent operations",
+          "description": "Filter the ten most recent matching traces by source or account. Web shows the signed-in user, MCP the user who granted access, and SFTP the SSH account shared by authorized keys. Shared links and older sessions have no user attribution.",
+          "gridPos": {
+            "x": 0,
+            "y": 21,
+            "w": 24,
+            "h": 10
+          },
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^[Nn]ame$"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Operation"
+                  },
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Open trace in Tempo",
+                        "url": "",
+                        "internal": {
+                          "datasourceUid": "tempo",
+                          "datasourceName": "Tempo",
+                          "query": {
+                            "query": "${__data.fields.traceIdHidden}",
+                            "queryType": "traceId"
+                          },
+                          "panelsState": {
+                            "trace": {
+                              "spanId": "${__data.fields.spanID}"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "filestash.backend"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Backend"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Span ID"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "user.name"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Account"
+                  },
+                  {
+                    "id": "custom.filterable",
+                    "value": true
+                  },
+                  {
+                    "id": "noValue",
+                    "value": "—"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "filestash.source"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Source"
+                  },
+                  {
+                    "id": "custom.filterable",
+                    "value": true
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "web": {
+                            "text": "Web"
+                          },
+                          "share": {
+                            "text": "Shared link"
+                          },
+                          "sftp": {
+                            "text": "SFTP"
+                          },
+                          "mcp": {
+                            "text": "MCP"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "cellHeight": "sm",
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Start time",
+                "desc": true
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "queryType": "traceql",
+              "query": "{ resource.service.name = \"filestash\" && kind = server && name =~ \"${operations:raw}\" } | select(name,span.filestash.source,span.user.name,span.filestash.backend) with (most_recent=true)",
+              "tableType": "spans",
+              "limit": 10
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "service.name": true,
+                  "service.namespace": true,
+                  "traceName": true,
+                  "Trace Name": true,
+                  "traceService": true,
+                  "Trace Service": true,
+                  "kind": true,
+                  "status": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "type": "table",
+          "title": "Errors and slow actions",
+          "description": "Server or storage errors and non-transfer actions over one second. For a storage call, open the trace to see its parent account and source.",
+          "gridPos": {
+            "x": 0,
+            "y": 31,
+            "w": 24,
+            "h": 10
+          },
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^[Nn]ame$"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Operation"
+                  },
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Open trace in Tempo",
+                        "url": "",
+                        "internal": {
+                          "datasourceUid": "tempo",
+                          "datasourceName": "Tempo",
+                          "query": {
+                            "query": "${__data.fields.traceIdHidden}",
+                            "queryType": "traceId"
+                          },
+                          "panelsState": {
+                            "trace": {
+                              "spanId": "${__data.fields.spanID}"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "status"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Reason"
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "error": {
+                            "text": "Error"
+                          },
+                          "unset": {
+                            "text": "Slow"
+                          },
+                          "ok": {
+                            "text": "Slow"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Span ID"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "user.name"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Account"
+                  },
+                  {
+                    "id": "custom.filterable",
+                    "value": true
+                  },
+                  {
+                    "id": "noValue",
+                    "value": "—"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "filestash.source"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Source"
+                  },
+                  {
+                    "id": "custom.filterable",
+                    "value": true
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "web": {
+                            "text": "Web"
+                          },
+                          "share": {
+                            "text": "Shared link"
+                          },
+                          "sftp": {
+                            "text": "SFTP"
+                          },
+                          "mcp": {
+                            "text": "MCP"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "cellHeight": "sm",
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Start time",
+                "desc": true
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "queryType": "traceql",
+              "query": "{ resource.service.name = \"filestash\" && (kind = server || kind = client) && (status = error || (duration > 1s && name !~ \"${transfers:raw}\")) } | select(name,span.filestash.source,span.user.name,status) with (most_recent=true)",
+              "tableType": "spans",
+              "limit": 10
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "service.name": true,
+                  "service.namespace": true,
+                  "traceName": true,
+                  "Trace Name": true,
+                  "traceService": true,
+                  "Trace Service": true,
+                  "kind": true
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "row",
+      "title": "HTTP traffic and operation errors",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "HTTP requests",
+          "description": "Estimated requests across Drive, raw files and private sites. New counters can miss their first events.",
+          "gridPos": {
+            "x": 0,
+            "y": 22,
+            "w": 6,
+            "h": 4
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "locale",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              },
+              "decimals": 0,
+              "noValue": "No samples"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": ["lastNotNull"],
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "round(sum(increase(traefik_router_requests_total{host_name=\"nas\",service=\"filestash-svc@docker\",router=~\"filestash(-files|-sites)?-rtr@docker\"}[$__range])))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "HTTP requests"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "HTTP 5xx (est.)",
+          "description": "Includes proxy errors before requests reach Filestash. A new counter can miss its first errors, so zero does not rule out isolated failures.",
+          "gridPos": {
+            "x": 6,
+            "y": 22,
+            "w": 6,
+            "h": 4
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "locale",
+              "color": {
+                "mode": "thresholds"
+              },
+              "decimals": 0,
+              "noValue": "No samples",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": ["lastNotNull"],
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "round(sum(increase(traefik_router_requests_total{host_name=\"nas\",service=\"filestash-svc@docker\",router=~\"filestash(-files|-sites)?-rtr@docker\",code=~\"5..\"}[$__range])) or 0 * sum(increase(traefik_router_requests_total{host_name=\"nas\",service=\"filestash-svc@docker\",router=~\"filestash(-files|-sites)?-rtr@docker\"}[$__range])))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "HTTP 5xx"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "HTTP bytes in",
+          "description": "HTTP request bytes recorded at Traefik. Includes API traffic and excludes SFTP.",
+          "gridPos": {
+            "x": 12,
+            "y": 22,
+            "w": 6,
+            "h": 4
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "purple"
+              },
+              "decimals": 1,
+              "noValue": "No samples"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": ["lastNotNull"],
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(traefik_router_requests_bytes_total{host_name=\"nas\",service=\"filestash-svc@docker\",router=~\"filestash(-files|-sites)?-rtr@docker\"}[$__range]))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "HTTP bytes in"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "HTTP bytes out",
+          "description": "HTTP response bytes recorded at Traefik. Includes page assets, files and private sites. Excludes SFTP.",
+          "gridPos": {
+            "x": 18,
+            "y": 22,
+            "w": 6,
+            "h": 4
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "green"
+              },
+              "decimals": 1,
+              "noValue": "No samples"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "reduceOptions": {
+              "calcs": ["lastNotNull"],
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(traefik_router_responses_bytes_total{host_name=\"nas\",service=\"filestash-svc@docker\",router=~\"filestash(-files|-sites)?-rtr@docker\"}[$__range]))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "HTTP bytes out"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "HTTP requests per minute",
+          "description": "Each request belongs to one router. Drive includes the interface, API and uploads.",
+          "gridPos": {
+            "x": 0,
+            "y": 26,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "gradientMode": "opacity",
+                "showPoints": "auto",
+                "spanNulls": false
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "filestash-rtr@docker"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Drive"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "filestash-files-rtr@docker"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Raw files"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "filestash-sites-rtr@docker"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Private sites"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (router) (rate(traefik_router_requests_total{host_name=\"nas\",service=\"filestash-svc@docker\",router=~\"filestash(-files|-sites)?-rtr@docker\"}[$__rate_interval])) * 60",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{router}}"
+            }
+          ],
+          "maxDataPoints": 400
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "Operation errors per minute",
+          "description": "Server errors across Web, SFTP and MCP. A missing file during an SFTP Stat check can precede a successful upload. Inspect the trace before treating a failed check as a failed transfer.",
+          "gridPos": {
+            "x": 12,
+            "y": 26,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "orange"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "gradientMode": "opacity",
+                "showPoints": "auto",
+                "spanNulls": false,
+                "axisSoftMax": 1
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "(sum(rate(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\",status_code=\"STATUS_CODE_ERROR\"}[$__rate_interval])) or 0 * sum(rate(traces_spanmetrics_calls_total{service=\"filestash\",span_kind=\"SPAN_KIND_SERVER\",span_name=~\"${operations:raw}\"}[$__rate_interval]))) * 60",
+              "instant": false,
+              "range": true,
+              "legendFormat": "Errors"
+            }
+          ],
+          "maxDataPoints": 400
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "constant",
+        "name": "operations",
+        "query": "[A-Z]+ /api/files/.+|SFTP (List|Stat|Get|Put|Remove|Rename|Mkdir|Rmdir)|MCP .+",
+        "hide": 2,
+        "skipUrlSync": true
+      },
+      {
+        "type": "constant",
+        "name": "transfers",
+        "query": "(GET|POST|PATCH) /api/files/(cat|save|zip|unzip)|SFTP (Get|Put)|MCP (cat|save)",
+        "hide": 2,
+        "skipUrlSync": true
+      }
+    ]
+  }
+}

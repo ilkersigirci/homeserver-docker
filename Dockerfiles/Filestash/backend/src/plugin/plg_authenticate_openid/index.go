@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	. "github.com/mickael-kerjean/filestash/server/common"
@@ -175,10 +176,16 @@ func (p *OpenID) Callback(form, params map[string]string, w http.ResponseWriter)
 	// Check actual array elements before Filestash flattens lists for templates.
 	group := os.Getenv("FILESTASH_OIDC_ADMIN_GROUP")
 	groups, _ := claims["groups"].([]any)
-	result := make(map[string]string, len(claims)+4)
+	result := make(map[string]string, len(claims)+5)
 	for k, v := range claims {
 		result[k] = NewStringFromInterface(v)
 	}
+	// Keep the display name separate from storage credentials and template values.
+	user, _ := claims["preferred_username"].(string)
+	if len(user) > 128 || strings.IndexFunc(user, unicode.IsControl) >= 0 {
+		user = ""
+	}
+	result["filestash_user"] = strings.TrimSpace(user)
 	result["next"] = flow.Next
 	result["filestash_label"] = flow.Label
 	result["filestash_state"] = flow.BackendState
