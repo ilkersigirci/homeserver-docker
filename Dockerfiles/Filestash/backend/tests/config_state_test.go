@@ -82,6 +82,7 @@ func TestSSOOnly(t *testing.T) {
 	env.CONFIG_PATH = t.TempDir()
 	t.Setenv("FILESTASH_SECRET_KEY", "abcdefghijklmnop")
 	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	t.Setenv("FILESTASH_SESSION_TIMEOUT", "")
 	t.Setenv("ADMIN_PASSWORD", "")
 	const settings = `{
 		"middleware":{
@@ -110,6 +111,20 @@ func TestSSOOnly(t *testing.T) {
 	if !cfg.Get("features.protection.auth_lock").Bool() {
 		t.Fatal("authlock disabled")
 	}
+	if cfg.Get("general.cookie_timeout").Int() != 24*60 {
+		t.Fatal("expected a one-day session by default")
+	}
+	t.Setenv("FILESTASH_SESSION_TIMEOUT", "1h30m")
+	if data, err := LoadConfig(); err != nil || gjson.GetBytes(data, "general.cookie_timeout").Int() != 90 {
+		t.Fatal("session duration must be converted to minutes")
+	}
+	for _, value := range []string{"0", "-1m", "90s", "24"} {
+		t.Setenv("FILESTASH_SESSION_TIMEOUT", value)
+		if _, err := LoadConfig(); err == nil {
+			t.Fatalf("accepted invalid session timeout %q", value)
+		}
+	}
+	t.Setenv("FILESTASH_SESSION_TIMEOUT", "")
 	t.Setenv("FILESTASH_SSO_ONLY", "typo")
 	if _, err := LoadConfig(); err == nil {
 		t.Fatal("invalid SSO mode must fail closed")

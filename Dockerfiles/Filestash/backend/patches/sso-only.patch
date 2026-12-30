@@ -36,7 +36,7 @@ index fc18ed3..ac4f99a 100644
  func NewAdminToken() AdminToken {
 +	lifetime := 24 * time.Hour
 +	if config.SSOOnly() {
-+		lifetime = time.Hour // match the admin cookie
++		lifetime = config.SessionTimeout()
 +	}
  	return AdminToken{
  		Claim:  ADMIN_CLAIM,
@@ -126,7 +126,7 @@ index 393d088..883d312 100644
 +	if config.SSOOnly() {
 +		switch method {
 +		case "openid":
-+			lifetime = time.Duration(config.Config.Get("general.cookie_timeout").Int()) * time.Minute
++			lifetime = config.SessionTimeout()
 +		case "sftp":
 +			// Only the in-process gateway calls the SDK over loopback.
 +			host, _, err := net.SplitHostPort(req.RemoteAddr)

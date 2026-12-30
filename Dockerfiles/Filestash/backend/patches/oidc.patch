@@ -3,7 +3,9 @@ cookie to the OpenID plugin separately from the form and use its verified
 storage choice. Keep only the verified login name alongside the encrypted
 session's origin for sso-only.patch. Extended sessions would copy every
 claim into the cookie. Grant the native admin cookie to verified group
-members and clear admin access on account switches.
+members and clear admin access on account switches. In SSO-only mode
+both cookies expire together so the file manager can use the native
+admin session check for navigation.
 
 Remove these hooks when Filestash supports a request-aware callback,
 group-based admin sessions, a request identity and Secure cookies. Test login
@@ -66,7 +68,7 @@ index ffb6c51..01003f7 100644
 +
  	// Step 1: Deliberatly make the request slower to make hacking attempt harder for the attacker
  	time.Sleep(1500 * time.Millisecond)
-@@ -68,10 +73,27 @@ func AdminSessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Reque
+@@ -68,10 +73,31 @@ func AdminSessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Reque
  
  	// Step 3: Send response to the client
 -	body, _ := json.Marshal(NewAdminToken())
@@ -94,11 +96,16 @@ index ffb6c51..01003f7 100644
 +	if err != nil {
 +		return "", err
 +	}
++	maxAge := 60 * 60
++	if SSOOnly() {
++		maxAge = int(SessionTimeout() / time.Second)
++	}
  	http.SetCookie(res, &http.Cookie{
  		Name:     COOKIE_NAME_ADMIN,
-@@ -79,11 +101,9 @@ func AdminSessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Reque
+@@ -79,11 +105,9 @@ func AdminSessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Reque
  		Path:     COOKIE_PATH_ADMIN,
- 		MaxAge:   60 * 60, // valid for 1 hour
+-		MaxAge:   60 * 60, // valid for 1 hour
++		MaxAge:   maxAge,
 +		HttpOnly: true,
 +		Secure:   Config.Get("general.force_ssl").Bool(),
  		SameSite: http.SameSiteStrictMode,

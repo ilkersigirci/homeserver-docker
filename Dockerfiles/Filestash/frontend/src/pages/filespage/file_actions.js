@@ -8,7 +8,8 @@ import { toHref } from "../../lib/skeleton/router.js";
 import { forwardURLParams } from "../../lib/path.js";
 import { get as getConfig } from "../../model/config.js";
 import notification from "../../components/notification.js";
-import cache from "./cache.js";
+import { isAdmin$ } from "../adminpage/model_admin_session.js";
+import cache, { currentShare } from "./cache.js";
 import { getPermission, calculatePermission } from "./model_acl.js";
 import { getState$, setState } from "./state_config.js";
 import { expandSelection, clearSelection } from "./state_selection.js";
@@ -54,7 +55,29 @@ export default function installFileActions(toolbar, selectionLength$) {
   header.querySelector("button").onclick = refresh;
   shell.prepend(header);
 
+  // Only the verified group can receive an admin session in SSO-only mode.
+  // The console has its own router, so use a regular same-window link.
+  if (getConfig("sso_only") && !currentShare()) {
+    const admin = createElement(`
+      <a class="file-manager-admin" href="${toHref("/admin/storage")}" aria-label="Admin console">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5Z"/><path d="m8 12 3 3 5-6"/>
+        </svg>
+        Admin
+      </a>`);
+    effect(
+      isAdmin$().pipe(
+        rxjs.catchError(() => rxjs.of(false)),
+        rxjs.tap((allowed) => {
+          if (allowed === true) header.append(admin);
+          else admin.remove();
+        }),
+      ),
+    );
+  }
+
   const input = header.querySelector("input");
+  if (window.innerWidth < 410) input.placeholder = "Search";
   const search = getConfig("enable_search");
   input.parentElement.hidden = !search;
   input.onfocus = () => setAction(null);

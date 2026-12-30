@@ -1,9 +1,11 @@
 Filestash hardcodes the admin routes and sidebar. Register Shares and
-Transfers here and let the menu wrap on phones. Both pages use the native
+Transfers here and let the menu wrap on phones. Keep the back arrow visible
+in fullscreen, where there is no browser toolbar. Both pages use the native
 admin session and work independently of file manager extensions.
 
 Remove each entry when upstream provides its page or a navigation hook.
-Check direct navigation, expired sessions and the mobile menu.
+Drop the header changes when the mobile menu offers a labeled way back
+to files. Check direct navigation, expired sessions and the mobile menu.
 
 diff --git a/public/assets/boot/router_backoffice.js b/public/assets/boot/router_backoffice.js
 index 0654aa8..159ea96 100644
@@ -20,13 +22,26 @@ diff --git a/public/assets/pages/adminpage/decorator_sidemenu.css b/public/asset
 index 5fea57b..1a28508 100644
 --- a/public/assets/pages/adminpage/decorator_sidemenu.css
 +++ b/public/assets/pages/adminpage/decorator_sidemenu.css
-@@ -92,4 +92,5 @@
+@@ -59,5 +59,11 @@
+ @media screen and (max-width: 760px) {
++    .component_menu_sidebar .header {
++        display: flex;
++    }
+     .component_menu_sidebar .header svg.arrow_left {
+-        display: none;
++        position: static;
++        margin-left: 0;
++        padding: 0;
++        width: 24px;
+     }
+ }
+@@ -92,4 +98,5 @@
  
      .component_menu_sidebar {
 +        box-sizing: border-box;
          width: 100%;
          height: initial;
-@@ -103,4 +104,6 @@
+@@ -103,4 +110,6 @@
          align-items: center;
          padding-left: 10px;
 +        flex-wrap: wrap;
@@ -37,6 +52,11 @@ diff --git a/public/assets/pages/adminpage/decorator_sidemenu.js b/public/assets
 index 8ff67aa..a18723b 100644
 --- a/public/assets/pages/adminpage/decorator_sidemenu.js
 +++ b/public/assets/pages/adminpage/decorator_sidemenu.js
+@@ -19,3 +19,3 @@ export default function(ctrl, opts = {}) {
+                 <div class="component_menu_sidebar no-select">
+-                    <a class="header" href="">
++                    <a class="header" href="" aria-label="Back to files" title="Back to files">
+                         <svg class="arrow_left" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 @@ -36,4 +36,14 @@ export default function(ctrl, opts = {}) {
                              </a>
                          </li>

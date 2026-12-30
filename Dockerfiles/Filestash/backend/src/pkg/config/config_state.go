@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/mickael-kerjean/filestash/server/pkg/env"
 	"github.com/mickael-kerjean/filestash/server/pkg/utils"
@@ -26,6 +27,10 @@ func SSOOnly() bool {
 	return os.Getenv("FILESTASH_SSO_ONLY") == "true"
 }
 
+func SessionTimeout() time.Duration {
+	return time.Duration(Config.Get("general.cookie_timeout").Int()) * time.Minute
+}
+
 func LoadConfig() ([]byte, error) {
 	data, err := os.ReadFile(utils.GetAbsolutePath(env.CONFIG_PATH, "config.json"))
 	if err != nil {
@@ -39,6 +44,18 @@ func LoadConfig() ([]byte, error) {
 	key := os.Getenv("FILESTASH_SECRET_KEY")
 	if len(key) != 16 {
 		return nil, fmt.Errorf("FILESTASH_SECRET_KEY must be 16 bytes")
+	}
+	// Filestash stores its cookie timeout as a whole number of minutes.
+	timeout := 24 * time.Hour
+	if value := os.Getenv("FILESTASH_SESSION_TIMEOUT"); value != "" {
+		timeout, err = time.ParseDuration(value)
+		if err != nil || timeout <= 0 || timeout%time.Minute != 0 {
+			return nil, fmt.Errorf("FILESTASH_SESSION_TIMEOUT must be a positive whole-minute duration, e.g. 8h or 90m")
+		}
+	}
+	data, err = sjson.SetBytes(data, "general.cookie_timeout", int(timeout/time.Minute))
+	if err != nil {
+		return nil, err
 	}
 	switch os.Getenv("FILESTASH_SSO_ONLY") {
 	case "true":

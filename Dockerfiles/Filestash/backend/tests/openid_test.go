@@ -25,9 +25,23 @@ func TestSSOOnlyAdmin(t *testing.T) {
 	t.Setenv("FILESTASH_SSO_ONLY", "false")
 	previous := admin.NewAdminToken()
 	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	config.InitSecretDerivate("0123456789abcdef")
+	config.Config.Get("general.cookie_timeout").Set(125)
+	before := time.Now()
 	current := admin.NewAdminToken()
-	if previous.IsAdmin() || !current.IsAdmin() || time.Until(current.Expire) > time.Hour {
+	if previous.IsAdmin() || !current.IsAdmin() {
 		t.Fatal("enabling SSO must require a fresh admin session")
+	}
+	const lifetime = 125 * time.Minute
+	if current.Expire.Before(before.Add(lifetime)) || current.Expire.After(time.Now().Add(lifetime)) {
+		t.Fatal("admin token must expire with the storage session")
+	}
+	login := httptest.NewRecorder()
+	if _, err := admin.SetSession(login, true); err != nil {
+		t.Fatal(err)
+	}
+	if cookies := login.Result().Cookies(); len(cookies) != 1 || cookies[0].MaxAge != int(lifetime/time.Second) {
+		t.Fatal("admin cookie must expire with the storage session")
 	}
 	w := httptest.NewRecorder()
 	admin.AdminSessionAuthenticate(nil, w, httptest.NewRequest("POST", "/admin/api/session", nil))

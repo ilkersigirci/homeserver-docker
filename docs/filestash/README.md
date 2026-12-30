@@ -53,8 +53,10 @@ The [OpenID plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_authentic
 reads claims from the signed ID token. Include any mapped attributes and
 a `groups` array in that token. An exact match with the group configured
 in [Compose](../../apps/filestash.yml) opens a Filestash admin session.
-Membership changes apply at the next sign-in. Choose **Sign in with OpenID**
-to renew an expired admin session.
+In SSO-only mode, use **Admin** beside Refresh to open the console, then
+the back arrow to return to files. Shared links omit this shortcut.
+Both sessions use the same timeout. Sign out and back in to pick up
+membership changes or a new timeout.
 
 The home page and admin sign-in both use the local connection. Map it
 and every other connection at `/login` to OpenID so the chooser has no

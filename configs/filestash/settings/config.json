@@ -1,7 +1,6 @@
 {
   "general": {
     "force_ssl": true,
-    "cookie_timeout": 720,
     "editor": "base",
     "logout": "/login",
     "display_hidden": true
