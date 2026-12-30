@@ -1,0 +1,63 @@
+Use plg_widget_recent's indexed SQLite store for both lists. The
+browser endpoint replaces the virtual folder and its optional AI search.
+Serialize writes, retain all stars and remove only the requested path.
+Upstream's range delete also removes unrelated entries.
+
+Drop each change when upstream handles the corresponding case, or
+remove with the index.go overlay when retiring the shortcut endpoint.
+
+diff --git a/server/plugin/plg_widget_recent/config.go b/server/plugin/plg_widget_recent/config.go
+--- a/server/plugin/plg_widget_recent/config.go
++++ b/server/plugin/plg_widget_recent/config.go
+@@ -4,15 +4,4 @@
+ 	. "github.com/mickael-kerjean/filestash/server/common"
+ )
+-
+-func init() {
+-	Hooks.Register.Onload(func() {
+-		PluginEnable()
+-		PluginFolderName()
+-		PluginEnableAI()
+-		PluginEndpoint()
+-		PluginModel()
+-		PluginAPIKey()
+-	})
+-}
+
+ var PluginEnable = func() bool {
+diff --git a/server/plugin/plg_widget_recent/db.go b/server/plugin/plg_widget_recent/db.go
+--- a/server/plugin/plg_widget_recent/db.go
++++ b/server/plugin/plg_widget_recent/db.go
+@@ -24,4 +24,5 @@
+ 		return err
+ 	}
++	db.SetMaxOpenConns(1)
+ 	_, err = db.Exec(`
+ 		CREATE TABLE IF NOT EXISTS recent (
+diff --git a/server/plugin/plg_widget_recent/service.go b/server/plugin/plg_widget_recent/service.go
+--- a/server/plugin/plg_widget_recent/service.go
++++ b/server/plugin/plg_widget_recent/service.go
+@@ -17,5 +17,4 @@
+ 		WHERE backend = ? AND user = ?
+ 		ORDER BY last_accessed DESC
+-		LIMIT 100
+ 	`, backendID, user)
+ 	if err != nil {
+@@ -50,5 +49,5 @@
+ 	`, backendID, user, path, time.Now().UnixMilli(), size)
+ 	if err != nil {
+-		Log.Warning("plg_widget_recent::store path=%s err=%s", path, err.Error())
++		Log.Warning("plg_widget_recent::store err=%s", err.Error())
+ 		return err
+ 	}
+@@ -93,8 +92,8 @@
+ func RemoveRecent(backendID string, user string, path string) error {
+ 	_, err := db.Exec(`
+-		DELETE FROM recent WHERE backend = ? AND user = ? AND path > ?
++		DELETE FROM recent WHERE backend = ? AND user = ? AND path = ?
+ 	`, backendID, user, path)
+ 	if err != nil {
+-		Log.Warning("plg_widget_recent::remove path=%s err=%s", path, err.Error())
++		Log.Warning("plg_widget_recent::remove err=%s", err.Error())
+ 		return err
+ 	}

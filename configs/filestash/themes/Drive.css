@@ -2,8 +2,11 @@
   --drive-accent: light-dark(#0b57d0, #a5c8ff);
 }
 
-/* Keep the Drive palette out of editors and public share prompts. */
+/* Keep the palette on the viewer controls, outside the document itself. */
 #app .component_page_connect,
+#app
+  .component_filemanager_shell:has(.component_page_viewerpage)
+  :is(component-breadcrumb, .component_sidebar, .component_menubar),
 #app .component_filemanager_shell:has(.file-manager-header),
 body:has(.file-manager-header)
   :is(component-modal, component-notification, [is="component_upload_queue"]),
@@ -45,7 +48,11 @@ body:has(.file-manager-header)
   color-scheme: light dark;
 }
 
-#app .component_filemanager_shell:has(.file-manager-header) {
+#app
+  .component_filemanager_shell:has(
+    .file-manager-header,
+    .component_page_viewerpage
+  ) {
   --close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M6 6L18 18M6 18L18 6'/%3E%3C/svg%3E");
   --folder-color: light-dark(#4984e6, #8ab4f8);
   --file-blue: light-dark(#3873d7, #94baff);
@@ -57,7 +64,73 @@ body:has(.file-manager-header)
   --document: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM8 12H16A1 1 0 0 1 16 14H8A1 1 0 0 1 8 12ZM8 16H13A1 1 0 0 1 13 18H8A1 1 0 0 1 8 16Z'/%3E%3C/svg%3E");
   --folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 7Q2 4 5 4H9L12 6.5H19Q22 6.5 22 9.5V17Q22 20 19 20H5Q2 20 2 17ZM4 8.8H19.8Q19.7 8 18.5 8H11L8.5 5.8H5.6Q4 5.8 4 7.4Z'/%3E%3C/svg%3E");
   --gutter: 24px;
+}
+#app .component_filemanager_shell:has(.file-manager-header) {
   padding: 76px 16px 16px 0;
+}
+
+#app .component_filemanager_shell:has(.component_page_viewerpage) {
+  component-breadcrumb {
+    .breadcrumb .ul {
+      padding-block: 6px;
+      align-items: center;
+    }
+    .component_path-element .label {
+      color: var(--color);
+      opacity: 1;
+    }
+  }
+  main {
+    border: none;
+  }
+  &:has(.component_menubar:not(.hidden)) .breadcrumb {
+    [aria-current="location"],
+    .component_path-element:nth-last-child(2) .component_separator {
+      display: none;
+    }
+  }
+  .component_menubar {
+    background: var(--bg-color);
+    box-shadow: 0 1px var(--border);
+    .container > span {
+      align-items: center;
+      min-height: 48px;
+      padding-inline: 10px;
+    }
+    .titlebar {
+      font:
+        500 15px/20px system-ui,
+        sans-serif;
+      letter-spacing: normal;
+    }
+    .action-item {
+      padding: 0;
+      gap: 2px;
+      .component_icon {
+        padding: 10px;
+        border-radius: 50%;
+        filter: brightness(0.38);
+        @media (prefers-color-scheme: dark) {
+          filter: brightness(1.3);
+        }
+        &:hover {
+          background: var(--hover);
+        }
+      }
+    }
+  }
+  :is(
+    .component_pdfviewer,
+    .component_videoplayer,
+    .component_image_container:not(.fullscreen)
+  ) {
+    color-scheme: light dark;
+    background: light-dark(#edf2fa, #121416);
+  }
+  .component_image_container:not(.fullscreen) img.photo {
+    box-shadow: 0 2px 12px #10172420;
+    border-radius: 6px;
+  }
 }
 
 #app .component_page_connect {
@@ -177,7 +250,12 @@ body:has(.file-manager-header)
 }
 
 /* Mask the native icons in place so controls keep their labels and hit areas. */
-#app .file-manager-header ~ :is(aside, div) {
+#app
+  .component_filemanager_shell:has(
+    .file-manager-header,
+    .component_page_viewerpage
+  )
+  > :is(aside, div) {
   :is(
     :is(.component_sidebar, [data-bind="clear"]) img[alt="close"],
     :is(.list, .component_sidebar) img[alt="directory"],
@@ -307,7 +385,13 @@ body:has(.file-manager-header)
     }
   }
 }
-#app .file-manager-header ~ aside .component_sidebar {
+#app
+  .component_filemanager_shell:has(
+    .file-manager-header,
+    .component_page_viewerpage
+  )
+  aside
+  .component_sidebar {
   padding: 0 8px 20px 16px;
   scrollbar-width: thin;
   h3 {
@@ -434,7 +518,7 @@ body:has(.file-manager-header)
     gap: 8px;
     padding: 10px 12px;
     vertical-align: middle;
-    &::before {
+    &:not(:has(svg))::before {
       content: "";
       background: currentColor;
       mask: var(--tool) center / contain no-repeat;
@@ -442,21 +526,8 @@ body:has(.file-manager-header)
       height: 20px;
     }
   }
-  .action.left button[data-action="new-folder"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4V20M4 12H20'/%3E%3C/svg%3E");
-    order: -1;
-    background: var(--panel);
-    border-radius: 14px;
-    color: var(--accent);
-    &:hover {
-      background: var(--selection);
-    }
-  }
-  [data-action="new-file"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H5V21H19V8L14 3V8H19M12 11V17M9 14H15'/%3E%3C/svg%3E");
-  }
-  [data-action="upload"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 16V20H19V16M12 15V4M7 9L12 4 17 9'/%3E%3C/svg%3E");
+  [data-action="star"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linejoin='round' stroke-width='1.8'%3E%3Cpath d='m12 3 2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 18l-5.8 3 1.1-6.5-4.8-4.6 6.6-1Z'/%3E%3C/svg%3E");
   }
   [data-action="move"] {
     --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5H10L12 7H21V19H3ZM8 13H16M13 10L16 13 13 16'/%3E%3C/svg%3E");
@@ -477,12 +548,16 @@ body:has(.file-manager-header)
     --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'/%3E%3C/svg%3E");
     order: 2;
   }
-  @media (max-width: 720px) {
-    &:not(:has([data-bind="clear"])) .action.left button {
-      padding-inline: var(--tool-padding, 8px);
-      &::before {
-        content: none;
-      }
+  .action.left button[data-action="new"] {
+    --panel: light-dark(#c2e7ff, #004a77);
+    --accent: light-dark(#001d35, #c2e7ff);
+    margin-right: 6px;
+    svg {
+      width: 26px;
+      height: 26px;
+    }
+    &:hover {
+      background: light-dark(#adddff, #035787);
     }
   }
   &:has([data-bind="clear"]) {
@@ -512,12 +587,44 @@ body:has(.file-manager-header)
     }
     @media (max-width: 960px) {
       .action.left button {
-        /* Keep native button names for screen readers. */
+        /* Leave room for seven actions and the selection count on small phones. */
         font-size: 0;
         gap: 0;
-        padding: 10px;
+        min-width: clamp(32px, (100vw - 90px) / 7, 40px);
+        padding: 10px 6px;
       }
     }
+  }
+}
+#app .file-actions-menu {
+  [data-action="new-folder"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM12 10V17M8.5 13.5H15.5'/%3E%3C/svg%3E");
+  }
+  [data-action="new-file"] {
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H5V21H19V8L14 3V8H19M12 11V17M9 14H15'/%3E%3C/svg%3E");
+  }
+  [data-action="upload"] {
+    margin-top: 6px;
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -4px 6px auto;
+      border-top: 1px solid var(--border);
+    }
+    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 16V20H19V16M12 15V4M7 9L12 4 17 9'/%3E%3C/svg%3E");
+  }
+  :is(
+    [data-action="new-file"],
+    [data-action="new-folder"],
+    [data-action="upload"]
+  )::before {
+    content: "";
+    width: 20px;
+    height: 20px;
+    margin-right: 14px;
+    background: currentColor;
+    mask: var(--tool) center / contain no-repeat;
   }
 }
 #app .file-manager-header ~ div .component_newitem {
@@ -808,6 +915,17 @@ body:has(.file-manager-header)
   outline: 2px solid var(--accent) !important;
   outline-offset: -2px;
 }
+#app .file-actions-menu.shortcuts .shortcut a.file::before {
+  width: 22px;
+  clip-path: none;
+  background: var(--file-blue);
+  mask: var(--document) center / contain no-repeat;
+}
+#app
+  .component_filemanager_shell
+  .file-actions-menu.shortcuts
+  .shortcut
+  a.folder::before,
 #app .move-picker .move-folders button:not([data-more])::before {
   background: var(--folder-color);
   mask: var(--folder) center / contain no-repeat;
@@ -823,7 +941,6 @@ body:has(.file-manager-header)
 @media (max-width: 350px) {
   #app .component_filemanager_shell:has(.file-manager-header) {
     --gutter: 6px;
-    --tool-padding: 4px;
   }
 }
 

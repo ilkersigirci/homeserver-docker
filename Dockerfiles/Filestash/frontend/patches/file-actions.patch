@@ -1,11 +1,18 @@
 Drag and drop cannot move a selection into an arbitrary folder on touch
 screens. Attach Move and Upload to Filestash's toolbar, share its selection
 count for this page only and let the header own search so clearing a
-selection cannot open another search box.
+selection cannot open another search box. Record viewer opens here so
+thumbnail and range requests cannot flood Recent.
+
+Clearing a selection adds a live permission subscription each time. A
+later refresh can redraw the original buttons over New or the selection.
+Keep one subscription and listen only to the latest set of buttons.
 
 Remove when the stock file manager provides a multi-item destination
 picker, accessible per-file actions and persistent search on desktop
-and mobile. Check these with the default Filestash styles.
+and mobile. Remove the viewer hook when upstream records opens directly.
+Retire the subscription fix when a permission refresh after deselection
+keeps the active toolbar. Check with the default Filestash styles.
 
 diff --git a/public/assets/pages/filespage/ctrl_submenu.js b/public/assets/pages/filespage/ctrl_submenu.js
 index c91c786..7f592b3 100644
@@ -28,7 +35,21 @@ index c91c786..7f592b3 100644
 +    installFileActions($page, getSelectionLength$);
      componentRight(createRender(qs($page, ".action.right")), { getSelectionLength$ });
  
-@@ -327,6 +329,6 @@ function componentRight(render, { getSelectionLength$ }) {
+@@ -73,5 +75,4 @@
+ function componentLeft(render, { $scroll, getSelectionLength$ }) {
+-    effect(getSelectionLength$.pipe(
+-        rxjs.filter((l) => l === 0),
+-        rxjs.mergeMap(() => getPermission()),
++    effect(rxjs.combineLatest(getSelectionLength$, getPermission()).pipe(
++        rxjs.filter(([length]) => length === 0),
+         rxjs.map(() => render(createFragment(`
+@@ -88,4 +89,4 @@ function componentLeft(render, { $scroll, getSelectionLength$ }) {
+         `))),
+-        rxjs.mergeMap(($page) => rxjs.merge(
++        rxjs.switchMap(($page) => rxjs.merge(
+             onClick(qs($page, `[data-action="new-file"]`)).pipe(rxjs.mapTo("NEW_FILE")),
+             onClick(qs($page, `[data-action="new-folder"]`)).pipe(rxjs.mapTo("NEW_FOLDER")),
+@@ -327,6 +328,6 @@ function componentRight(render, { getSelectionLength$ }) {
                  }),
              ),
 -            // feature: search box
@@ -37,9 +58,23 @@ index c91c786..7f592b3 100644
 +            document.querySelector(".file-manager-search") ? rxjs.EMPTY : rxjs.merge(
                  rxjs.merge(
                      onClick(qs($page, `[data-action="search"]`)),
-@@ -410,4 +412,5 @@ export function init() {
+@@ -410,4 +411,5 @@ export function init() {
          loadCSS(import.meta.url, "../../css/designsystem_dropdown.css"),
          loadCSS(import.meta.url, "./ctrl_submenu.css"),
 +        loadCSS(import.meta.url, "./file_actions.css"),
          loadCSS(import.meta.url, "./modal_share.css"),
          loadCSS(import.meta.url, "./modal_tag.css"),
+diff --git a/public/assets/pages/ctrl_viewerpage.js b/public/assets/pages/ctrl_viewerpage.js
+--- a/public/assets/pages/ctrl_viewerpage.js
++++ b/public/assets/pages/ctrl_viewerpage.js
+@@ -8,3 +8,4 @@
+ import WithShell, { init as initShell } from "../components/decorator_shell_filemanager.js";
+ import { init as initMenubar } from "./viewerpage/component_menubar.js";
++import { remember } from "./filespage/shortcuts.js";
+ import { init as initCache } from "./filespage/cache.js";
+@@ -71,4 +72,5 @@
+         rxjs.mergeMap(([opener, opts]) => rxjs.from(loadModuleWithMemory(opener)).pipe(rxjs.switchMap(async(module) => {
+             module.default(createRender($page), { ...opts, acl$: options(), getFilename, getDownloadUrl });
++            remember(getCurrentPath());
+         }))),
+         rxjs.catchError(ctrlError()),

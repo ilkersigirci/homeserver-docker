@@ -32,4 +32,9 @@ page. The custom binary reports its own build revision. Verify the source
 archive checksum and review the [backend](backend/patches/) and
 [frontend](frontend/patches/) patches against their removal criteria.
 Check the [Filestash build history](https://github.com/ilkersigirci/homeserver-docker/actions/workflows/custom-images-filestash.yml) after pushing changes.
+Wait for the [browser checks](frontend/smoke.py) before rolling out an
+image. They run after publication against the published digest. A failure
+leaves that image in the registry. To reproduce it on a Linux Docker host,
+follow the Chromium step in the workflow and pass the local image name
+to the script. It uses disposable storage and a separate login.
 See the [NAS guide](../../docs/filestash/README.md) for deployment and recovery.

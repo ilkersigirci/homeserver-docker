@@ -14,6 +14,7 @@ import { getPermission, calculatePermission } from "./model_acl.js";
 import { getState$, setState } from "./state_config.js";
 import { expandSelection, clearSelection } from "./state_selection.js";
 import { setAction } from "./state_newthing.js";
+import { showShortcuts, star } from "./shortcuts.js";
 
 function button(label, action) {
   const el = document.createElement("button");
@@ -21,6 +22,49 @@ function button(label, action) {
   el.textContent = label;
   el.onclick = action;
   return el;
+}
+
+function positionMenu(menu, x, y) {
+  menu.style.left =
+    Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + "px";
+  menu.style.top =
+    Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + "px";
+}
+
+// Native popovers handle light dismiss, Escape and focus return.
+function menuButton(shell, name, label, icon) {
+  const trigger = button(label);
+  trigger.dataset.action = name;
+  trigger.title = label;
+  trigger.insertAdjacentHTML(
+    "afterbegin",
+    `
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="${icon}"/>
+    </svg>`,
+  );
+  const panel = createElement(
+    '<div class="file-actions-menu" popover="auto"></div>',
+  );
+  panel.setAttribute("aria-label", label);
+  panel.id = "file-menu-" + name;
+  trigger.setAttribute("popovertarget", panel.id);
+  if (name !== "new") panel.classList.add("shortcuts");
+  panel.ontoggle = async ({ newState }) => {
+    if (newState !== "open") return;
+    const { left, bottom } = trigger.getBoundingClientRect();
+    if (name !== "new") {
+      const loading = showShortcuts(panel, name);
+      positionMenu(panel, left, bottom + 6);
+      await loading;
+      if (!panel.matches(":popover-open")) return;
+    }
+    positionMenu(panel, left, bottom + 6);
+    panel.querySelector("button, a")?.focus({ preventScroll: true });
+  };
+  shell.append(panel);
+  onDestroy(() => panel.remove());
+  return { trigger, panel };
 }
 
 export default function installFileActions(toolbar, selectionLength$) {
@@ -82,8 +126,8 @@ export default function installFileActions(toolbar, selectionLength$) {
   input.parentElement.hidden = !search;
   input.onfocus = () => setAction(null);
   input.oninput = () => {
-    clearSelection();
     setState("search", input.value);
+    clearSelection();
   };
 
   const move = button("Move");
@@ -94,6 +138,35 @@ export default function installFileActions(toolbar, selectionLength$) {
     shell.querySelector("#mobilefileupload").click(),
   );
   upload.dataset.action = "upload";
+  const { trigger: create, panel: createMenu } = menuButton(
+    shell,
+    "new",
+    "New",
+    "M12 3v18M3 12h18",
+  );
+  createMenu.onclick = () => createMenu.hidePopover();
+  const shortcuts = currentShare()
+    ? []
+    : [
+        menuButton(
+          shell,
+          "starred",
+          "Starred",
+          "m12 3 2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 18l-5.8 3 1.1-6.5-4.8-4.6 6.6-1Z",
+        ),
+        menuButton(
+          shell,
+          "recent",
+          "Recent",
+          "M3 12a9 9 0 1 0 9-9 9 9 0 0 0-8 5M3 3v5h5M12 7v5l3 2",
+        ),
+      ];
+  const addStar = button("Star", () => {
+    star(expandSelection()[0].path);
+    clearSelection();
+  });
+  addStar.dataset.action = "star";
+  addStar.title = "Add to Starred";
   const menu = createElement(
     '<div class="file-actions-menu" popover="auto"></div>',
   );
@@ -119,9 +192,21 @@ export default function installFileActions(toolbar, selectionLength$) {
       .pipe(
         rxjs.tap(([selected, permissions, state]) => {
           input.value = state.search || "";
-          if (!selected && calculatePermission(currentPath(), "upload")) {
-            if (!upload.isConnected) actions.append(upload);
-          } else upload.remove();
+          // Move the native commands, including their handlers, into New.
+          const folder = actions.querySelector('[data-action="new-folder"]');
+          if (!selected && folder) {
+            const file = actions.querySelector('[data-action="new-file"]');
+            createMenu.replaceChildren();
+            for (const command of [folder, file, upload]) {
+              if (calculatePermission(currentPath(), command.dataset.action))
+                createMenu.append(command);
+              else command.remove();
+            }
+            if (createMenu.childElementCount) actions.append(create);
+            actions.append(...shortcuts.map((item) => item.trigger));
+          }
+          if (selected === 1 && shortcuts.length && !addStar.isConnected)
+            actions.prepend(addStar);
           // Native range selection assumes one parent directory. Mixed path
           // results from search and tags cannot safely use that assumption.
           if (
@@ -147,7 +232,11 @@ export default function installFileActions(toolbar, selectionLength$) {
     (event) => {
       // Replacing the folder list can move focus back to the document.
       // Keep Escape and Backspace from acting on the file manager below.
-      if (shell.querySelector(".move-picker[open]")) {
+      if (
+        shell.querySelector(
+          ".move-picker[open], .file-actions-menu:popover-open",
+        )
+      ) {
         event.stopImmediatePropagation();
         return;
       }
@@ -216,14 +305,7 @@ export default function installFileActions(toolbar, selectionLength$) {
       );
     }
     menu.showPopover();
-    menu.style.left =
-      Math.max(8, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)) +
-      "px";
-    menu.style.top =
-      Math.max(
-        8,
-        Math.min(event.clientY, innerHeight - menu.offsetHeight - 8),
-      ) + "px";
+    positionMenu(menu, event.clientX, event.clientY);
     menu.firstElementChild?.focus();
   }
   shell.addEventListener("contextmenu", openMenu, options);

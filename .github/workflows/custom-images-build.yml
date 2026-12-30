@@ -4,6 +4,10 @@ name: Build Custom Image
 
 on:
   workflow_call:
+    outputs:
+      digest:
+        description: Digest of the published image
+        value: ${{ jobs.build.outputs.digest }}
     inputs:
       name:
         required: true

@@ -2,8 +2,8 @@ The stock authlock plugin only blocks direct storage login. Hide the
 password and setup screens and disable the site index's Basic challenge.
 Reject sessions without an OpenID login and enforce cookie expiry on the
 server. The SSH gateway uses the SDK over loopback. Scoped shares keep
-their own access rules. Keep the verified login name on the request so
-it cannot affect storage IDs or attribute a share visit to its owner.
+their own access rules. Keep the verified identity on the request so it
+cannot affect storage IDs or attribute a share visit to its owner.
 
 MCP decrypts bearer tokens independently. Reuse the native session check
 at connection time and on each operation. Shares cannot authorize MCP.
@@ -13,7 +13,7 @@ account without decoding the token again or tracing long-lived streams.
 Remove the UI and session guards when authlock covers admin and restored
 sessions. Drop the MCP checks when upstream validates the same credentials
 as Drive, and the runTool hook when it emits native tool spans. Retire the
-context key when Filestash exposes the authenticated user to middleware.
+context keys when Filestash exposes the authenticated user to middleware.
 Test old cookies, MCP, SFTP and a published share.
 
 diff --git a/server/pkg/admin/token.go b/server/pkg/admin/token.go
@@ -100,28 +100,32 @@ index 393d088..883d312 100644
 +	"github.com/mickael-kerjean/filestash/server/pkg/config"
  	. "github.com/mickael-kerjean/filestash/server/pkg/core"
  	"github.com/mickael-kerjean/filestash/server/pkg/env"
-@@ -11,4 +14,7 @@ import (
+@@ -11,4 +14,8 @@ import (
  )
  
 +// OpenIDUsernameKey carries the verified display name for the current request only.
 +type OpenIDUsernameKey struct{}
++type OpenIDAccountKey struct{}
 +
  func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
  	var (
-@@ -28,4 +34,6 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+@@ -28,4 +35,7 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
  			Log.Debug("pkg::session::from action=token_unmarshal source=share error=%q", err)
  		}
 +		delete(session, "filestash_auth")
 +		delete(session, "filestash_user")
++		delete(session, "filestash_account")
  		session["path"] = ctx.Share.Path
  		return session, err
-@@ -46,11 +54,33 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+@@ -46,11 +56,36 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
  		return session, err
  	}
 +	// Drop server-only metadata before Filestash computes the storage ID.
 +	method, user := session["filestash_auth"], session["filestash_user"]
 +	delete(session, "filestash_auth")
 +	delete(session, "filestash_user")
++	account := session["filestash_account"]
++	delete(session, "filestash_account")
 +	lifetime := 365 * 24 * time.Hour
 +	if config.SSOOnly() {
 +		switch method {
@@ -148,8 +152,9 @@ index 393d088..883d312 100644
 -		return session, ErrNotAuthorized
 +		return nil, ErrNotAuthorized
 +	}
-+	if method == "openid" && user != "" {
++	if method == "openid" {
 +		ctx.Context = context.WithValue(req.Context(), OpenIDUsernameKey{}, user)
++		ctx.Context = context.WithValue(ctx.Context, OpenIDAccountKey{}, account)
  	}
  	return session, err
 diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go

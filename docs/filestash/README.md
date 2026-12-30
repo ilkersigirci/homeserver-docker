@@ -34,6 +34,19 @@ virtual scrolling.
 Only install trusted themes because they also style admin controls.
 Use `git add -f` for new stylesheets.
 
+## Starred and Recent
+
+The [Recent widget](../../Dockerfiles/Filestash/backend/src/plugin/plg_widget_recent/)
+stores both lists in Filestash's state directory so the browser and PWA
+share them. Each storage connection has its own lists. OpenID accounts
+are identified by issuer and subject, even when the storage credentials
+are shared. Sign out and back in if an older session cannot load them.
+
+Shortcuts point to paths. After moving or renaming an item, remove the
+old shortcut with **×** and star the new path. Removing a shortcut leaves
+the file alone. Recent tracks viewer opens, including previews that fail
+to load. It is not an audit log.
+
 ## Office documents
 
 Office documents open in Collabora through Filestash's WOPI integration.

@@ -150,6 +150,7 @@ func TestOpenID(t *testing.T) {
 		{"missing issue time", "iat", nil, ""},
 		{"future issue time", "iat", time.Now().Add(time.Hour).Unix(), ""},
 		{"missing subject", "sub", "", ""},
+		{"missing issuer", "iss", "", ""},
 		{"different browser", "nonce", "other", ""},
 		{"wrong issuer", "iss", "https://other.invalid", ""},
 	} {
@@ -177,7 +178,7 @@ func TestOpenID(t *testing.T) {
 			claims := jwt.MapClaims{
 				"iss": issuer, "aud": "drive", "sub": "user", "nonce": q.Get("nonce"),
 				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(), "groups": []string{"admin"},
-				"filestash_admin": "true", "next": "https://other.invalid",
+				"filestash_admin": "true", "filestash_account": "untrusted", "next": "https://other.invalid",
 			}
 			claims[tc.field] = tc.value
 			raw, err = jwt.NewWithClaims(jwt.SigningMethodRS256, claims).SignedString(key)
@@ -204,7 +205,8 @@ func TestOpenID(t *testing.T) {
 				return
 			}
 			if err != nil || got["filestash_label"] != "local" || got["filestash_admin"] != tc.want ||
-				got["next"] != "/admin/shares" || got["sub"] != "user" {
+				got["next"] != "/admin/shares" || got["sub"] != "user" || got["iss"] != issuer ||
+				got["filestash_account"] != utils.Hash(issuer+"\x00user", 32) {
 				t.Fatalf("unexpected login result (%v)", err)
 			}
 		})

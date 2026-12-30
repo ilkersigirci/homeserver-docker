@@ -119,6 +119,34 @@
 #app .file-manager-header ~ div .component_submenu .action.left > * {
   flex: none;
 }
+#app
+  .file-manager-header
+  ~ div
+  .component_submenu
+  .action.left
+  button:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+}
+#app
+  .file-manager-header
+  ~ div
+  .component_submenu
+  .action.left
+  button[data-action="new"] {
+  background: var(--panel);
+  color: var(--accent);
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  font-size: 0;
+  gap: 0;
+}
 #app .file-actions-menu button:hover,
 #app .move-picker button:not(:disabled):hover {
   background: var(--hover);
@@ -178,18 +206,82 @@
 }
 #app .file-actions-menu {
   margin: 0;
-  width: min(186px, 100vw - 16px);
+  width: min(212px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
   padding: 6px;
   border-radius: 14px;
 }
 #app .file-actions-menu button,
 #app .move-folders button {
   display: flex;
+  min-height: 42px;
   width: 100%;
   text-align: left;
   align-items: center;
   overflow-wrap: anywhere;
   border-radius: 9px;
+}
+#app .file-actions-menu.shortcuts {
+  width: min(368px, 100vw - 16px);
+  max-height: min(60dvh, 500px);
+  overscroll-behavior: contain;
+  h3,
+  p {
+    margin: 10px 12px;
+    font:
+      500 14px/20px system-ui,
+      sans-serif;
+  }
+  p {
+    font-weight: 400;
+    color: var(--light);
+  }
+  .shortcut {
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+    &:hover {
+      background: var(--panel);
+    }
+    a {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      flex: 1;
+      color: inherit;
+      padding: 9px 12px;
+      border-radius: inherit;
+      &::before {
+        content: "";
+        height: 21px;
+        width: 18px;
+        grid-row: span 2;
+        align-self: center;
+        border-radius: 3px;
+        background: var(--accent);
+        clip-path: polygon(0 0, 60% 0, 100% 32%, 100% 100%, 0 100%);
+      }
+      &.folder::before {
+        width: 22px;
+        clip-path: none;
+        background: var(--folder) center/contain no-repeat;
+      }
+    }
+    span,
+    small {
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    small {
+      color: var(--light);
+    }
+    button {
+      width: 42px;
+      font-size: 21px;
+      justify-content: center;
+      color: var(--light);
+    }
+  }
 }
 #app .move-picker::backdrop {
   background: #13213766;
@@ -290,7 +382,16 @@
   }
   #app .file-manager-header ~ div .component_submenu .action.left {
     gap: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+  }
+  #app
+    .file-manager-header
+    ~ div
+    .component_submenu
+    .action.left
+    button:has(svg) {
+    font-size: 0;
+    gap: 0;
   }
   #app .file-manager-header ~ div .component_submenu .action.left button,
   #app .move-picker footer button {

@@ -161,7 +161,7 @@ func (p *OpenID) Callback(form, params map[string]string, w http.ResponseWriter)
 	idToken, _ := token.Extra("id_token").(string)
 	verifier := provider.Verifier(&oidc.Config{ClientID: client.ClientID})
 	identity, err := verifier.Verify(ctx, idToken)
-	if err != nil || identity.Subject == "" || identity.Nonce != flow.Nonce ||
+	if err != nil || identity.Issuer == "" || identity.Subject == "" || identity.Nonce != flow.Nonce ||
 		identity.IssuedAt.IsZero() || identity.IssuedAt.After(time.Now().Add(time.Minute)) {
 		return nil, ErrNotAllowed
 	}
@@ -176,7 +176,7 @@ func (p *OpenID) Callback(form, params map[string]string, w http.ResponseWriter)
 	// Check actual array elements before Filestash flattens lists for templates.
 	group := os.Getenv("FILESTASH_OIDC_ADMIN_GROUP")
 	groups, _ := claims["groups"].([]any)
-	result := make(map[string]string, len(claims)+5)
+	result := make(map[string]string, len(claims)+6)
 	for k, v := range claims {
 		result[k] = NewStringFromInterface(v)
 	}
@@ -186,6 +186,8 @@ func (p *OpenID) Callback(form, params map[string]string, w http.ResponseWriter)
 		user = ""
 	}
 	result["filestash_user"] = strings.TrimSpace(user)
+	// Display names can change or collide across accounts sharing a backend.
+	result["filestash_account"] = Hash(identity.Issuer+"\x00"+identity.Subject, 32)
 	result["next"] = flow.Next
 	result["filestash_label"] = flow.Label
 	result["filestash_state"] = flow.BackendState
