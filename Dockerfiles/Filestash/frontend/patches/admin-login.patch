@@ -1,0 +1,46 @@
+The admin cookie can expire while storage is still connected. Offer a
+fresh OpenID login through the mapped local connection and return to
+the requested admin page. Keep password recovery available.
+
+Remove when the admin console offers an identity provider login or
+the deployment no longer uses the local OpenID mapping. Test signing
+in from a direct admin link with an expired admin session.
+
+diff --git a/public/assets/pages/adminpage/ctrl_login.css b/public/assets/pages/adminpage/ctrl_login.css
+index 8c02a4d..d5efcbb 100644
+--- a/public/assets/pages/adminpage/ctrl_login.css
++++ b/public/assets/pages/adminpage/ctrl_login.css
+@@ -2,2 +2,11 @@
+     max-width: 300px;
+ }
++.component_page_adminlogin .admin-sso {
++    display: block;
++    background: var(--dark);
++    color: white;
++    padding: 10px;
++    text-align: center;
++    border-radius: 3px;
++    margin-bottom: 15px;
++}
+diff --git a/public/assets/pages/adminpage/ctrl_login.js b/public/assets/pages/adminpage/ctrl_login.js
+index 6af58eb..02e84f8 100644
+--- a/public/assets/pages/adminpage/ctrl_login.js
++++ b/public/assets/pages/adminpage/ctrl_login.js
+@@ -15,7 +15,8 @@ export default async function(render) {
+         <div class="component_container component_page_adminlogin">
+             <style>${await CSS(import.meta.url, "ctrl_login.css")}</style>
++            <a class="admin-sso">Sign in with OpenID</a>
+             <form>
+                 <div class="input_group">
+-                    <input type="password" name="password" placeholder="Password" class="component_input" autocomplete>
++                    <input type="password" name="password" placeholder="Admin password" class="component_input" autocomplete>
+                     <button class="transparent">
+                         <component-icon name="arrow_right"></component-icon>
+@@ -26,4 +27,7 @@ export default async function(render) {
+     `);
+ 
++    const next = encodeURIComponent(location.pathname);
++    qs($form, ".admin-sso").href = "api/session/auth/?action=redirect&label=local&next=" + next;
++
+     // feature: nice transition
+     render(transition($form, {

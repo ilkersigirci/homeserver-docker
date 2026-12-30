@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Publish a directory of static files to the private Filestash site."""
+
+import argparse
+import base64
+import html
+import http.client
+import os
+import re
+import sys
+from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree
+
+SKILL = Path(__file__).resolve().parents[1]
+DRIVE = "drive.nas.ilkerflix.com"
+SITES = "sites.nas.ilkerflix.com"
+SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+STATIC = {
+    ".html",
+    ".css",
+    ".js",
+    ".json",
+    ".csv",
+    ".txt",
+    ".svg",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".avif",
+    ".gif",
+    ".ico",
+    ".woff",
+    ".woff2",
+    ".pdf",
+    ".webm",
+    ".mp4",
+    ".mp3",
+    ".wav",
+}
+
+
+def credentials():
+    # Read only the two publisher fields from this checkout. Never source
+    # a project's .env or pass the password to a child process.
+    fields = ["FILESTASH_PUBLISH_SHARE_ID", "FILESTASH_PUBLISH_PASSWORD"]
+    env = SKILL.parents[2] / ".env"
+    values = {}
+    if (env.parent / "apps/filestash.yml").is_file() and env.is_file():
+        for line in env.read_text().splitlines():
+            name, _, value = line.partition("=")
+            if name in fields:
+                values[name] = value.strip().strip("\"'")
+    share, password = [os.environ.get(k, values.get(k)) for k in fields]
+    if not share or not password or not re.fullmatch(r"[A-Za-z0-9_-]+", share):
+        sys.exit("Missing Filestash publishing credentials. Check the NAS environment.")
+    token = base64.b64encode(("publish:" + password).encode()).decode()
+    return share, "Basic " + token
+
+
+def request(method, path, data=None, *, check=(200,), auth=None, limit=None):
+    # Keep the two origins separate. Never forward WebDAV credentials on redirects.
+    host = DRIVE if auth else SITES
+    headers = {"Authorization": auth, "Depth": "1"} if auth else {}
+    conn = http.client.HTTPSConnection(host, timeout=30)
+    try:
+        conn.request(method, path, data, headers)
+        res = conn.getresponse()
+        if res.status not in check:
+            sys.exit(
+                f"{host} returned HTTP {res.status} for {method}. Check the share and folder."
+            )
+        if res.status == 404:
+            return None
+        return res.read(limit)
+    finally:
+        conn.close()
+
+
+def files(root):
+    if root.is_symlink() or not (root / "index.html").is_file():
+        sys.exit("Choose a build directory containing index.html.")
+    output = []
+    for file in sorted(root.rglob("*")):
+        name = file.relative_to(root)
+        if file.is_symlink() or any(
+            p.startswith(".") or p == "node_modules" for p in name.parts
+        ):
+            sys.exit(
+                f"Remove hidden files, dependencies or links from the build directory: {name}"
+            )
+        if file.is_dir():
+            continue
+        if not file.is_file() or file.suffix.lower() not in STATIC:
+            sys.exit(f"Unexpected file in the build directory: {name}")
+        output.append(name)
+    # Validate the whole tree before sending any files. Publish the entry point last.
+    output.remove(Path("index.html"))
+    return output + [Path("index.html")]
+
+
+def folders(dav, auth):
+    response = request("PROPFIND", dav, auth=auth, check=(207,))
+    for row in ElementTree.fromstring(response).findall("{DAV:}response"):
+        if row.find(".//{DAV:}collection") is None:
+            continue
+        path = unquote(urlsplit(row.findtext("{DAV:}href")).path)
+        name = path.removeprefix(dav).rstrip("/")
+        if SLUG.fullmatch(name):
+            yield name
+
+
+def catalog(dav, auth):
+    cards = []
+    for name in sorted(folders(dav, auth)):
+        # A report can embed a large dataset. Read only its head for the gallery.
+        page = request("GET", f"/{name}/", check=(200, 404), limit=16384)
+        if page is None:
+            continue
+        title = re.search(rb"<title>(.*?)</title>", page, re.IGNORECASE | re.DOTALL)
+        label = (
+            html.escape(html.unescape(title[1].decode(errors="replace").strip()))
+            if title
+            else name
+        )
+        cards.append(
+            f'<a class="card" href="/{name}/"><span>/{name}/</span><b>{label}</b></a>'
+        )
+    template = (SKILL / "assets" / "index.html").read_text()
+    return template.replace("<!-- cards -->", "\n".join(cards)).encode()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("slug", nargs="?")
+    parser.add_argument("directory", nargs="?", type=Path)
+    parser.add_argument(
+        "--update",
+        action="store_true",
+        help="Replace matching files in an existing artifact",
+    )
+    parser.add_argument(
+        "--reindex", action="store_true", help="Refresh the landing page only"
+    )
+    args = parser.parse_args()
+    if args.reindex:
+        if args.slug or args.directory or args.update:
+            parser.error("Use --reindex on its own")
+    elif not args.directory or not SLUG.fullmatch(args.slug or ""):
+        parser.error("Provide a lowercase hyphenated name and a directory")
+    paths = [] if args.reindex else files(args.directory)
+    share, auth = credentials()
+    dav = f"/s/{share}/"
+
+    def upload(path, content):
+        request("PUT", dav + path, content, auth=auth, check=(200, 201, 204))
+        if request("GET", "/" + path) != content:
+            sys.exit(f"Verification failed for {path}")
+
+    if paths:
+        if (args.slug in folders(dav, auth)) != args.update:
+            sys.exit(
+                "Use --update only for an existing artifact. Choose a new name to keep the old one."
+            )
+        created = set()
+        for path in paths:
+            remote = Path(args.slug) / path
+            for parent in reversed(remote.parents):
+                if parent == Path(".") or parent in created:
+                    continue
+                allowed = (201, 405) if args.update else (201,)
+                request(
+                    "MKCOL", dav + quote(str(parent)) + "/", auth=auth, check=allowed
+                )
+                created.add(parent)
+            upload(quote(str(remote)), (args.directory / path).read_bytes())
+        if (
+            request("GET", f"/{args.slug}/")
+            != (args.directory / "index.html").read_bytes()
+        ):
+            sys.exit("The directory URL did not serve the uploaded index.")
+    upload("index.html", catalog(dav, auth))
+    print(f"https://{SITES}/" + (f"{args.slug}/" if args.slug else ""))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, http.client.HTTPException, ElementTree.ParseError) as error:
+        sys.exit(f"Publishing failed: {error}")

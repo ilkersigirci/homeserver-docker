@@ -1,0 +1,135 @@
+# Filestash
+
+Follow the [custom image guide](../../Dockerfiles/Filestash/README.md)
+to verify the SFTP gateway download or update Filestash. Rebuild only the
+[Filestash service](../../apps/filestash.yml) after changing the image.
+
+## Configuration
+
+The admin console shows read-only settings. Edit
+[config.json](../../configs/filestash/settings/config.json) in Git and
+restart Filestash after deploying it. Keep the middleware parameters as
+JSON objects. The [adapter](../../Dockerfiles/Filestash/backend/src/pkg/config/config_state.go)
+converts them to the strings Filestash expects.
+
+After changing [vault fields](../../ansible/host_vars/nas.yml),
+[sync the environment](../RUNNING.md#deploy-from-coding) and recreate the
+service. Preserve the signing key across deployments and restores so
+sessions and shared links remain valid.
+
+## Themes
+
+Set the instance theme in the vault to a [stylesheet name](../../configs/filestash/themes/)
+without its extension. Choose Filestash for the original styles with the
+same toolbar and Move picker. The [theme plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/)
+loads CSS on startup, so restart after editing a stylesheet and reload the
+browser. Scope selectors to the file manager and preserve the row heights
+used by virtual scrolling. Use `git add -f` for new stylesheets.
+
+## Office documents
+
+Office documents open in Collabora through Filestash's WOPI integration.
+If the editor is unavailable, use **Download** in the file menu to open
+a local copy. If a writable document opens without editing controls,
+check the [WOPI patch](../../Dockerfiles/Filestash/backend/patches/wopi.patch)
+against the actions returned by Collabora's discovery endpoint.
+
+## OpenID Connect
+
+Register a confidential authorization code client with S256 PKCE.
+Append `/api/session/auth/` to the public Filestash origin for the callback,
+including the trailing slash. Restrict access at the provider. Everyone the
+client admits can write to the same NAS mounts, regardless of admin group.
+
+The [OpenID plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_authenticate_openid/)
+reads claims from the signed ID token. Include any mapped attributes and
+a `groups` array in that token. An exact match with the group configured
+in the vault opens a Filestash admin session. Membership changes apply at
+the next sign-in. Choose **Sign in with OpenID** to renew an expired admin
+session. Keep the admin password for recovery.
+
+The home page and admin sign-in both use the local connection. Keep it
+mapped to OpenID. Open `/login` to choose another connection. Signing out
+leaves the provider session active.
+
+When switching providers, update the HTTPS discovery URL and credentials
+in the vault, apply the environment changes and test in a private window.
+Restart Filestash if the provider changes its advertised endpoints.
+Signing key rotation is automatic.
+
+## Transfers
+
+Open **Admin console → Transfers** to monitor or cancel active web,
+shared link and SFTP gateway transfers. The
+[plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_middleware_transfer/)
+counts bytes at the server. Buffered data can still reach the client
+after cancellation. Local overwrites need space for both versions until
+the upload finishes. Other backends may leave partial files.
+
+## Shared links
+
+Open **Admin console → Shares** to review links across storage connections.
+The [local plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_application_shares/)
+uses Filestash's share store. Revoking a link leaves its files intact.
+To change access or expiry, use **Share** on the original file or folder.
+
+The [NAS service](../../apps/filestash.yml) marks both publishing links as
+managed so the admin screen cannot accidentally disable the private sites.
+If rotating one, configure and verify its replacement before revoking the
+old link. The original file manager can still revoke managed links.
+
+## SFTP gateway
+
+Web and SFTP sessions share the local storage mapping. Keep its directory
+absolute and preserve its password template. The local backend otherwise
+repeats the admin password check on every file operation.
+Sign in again after changing the mapping to refresh existing web sessions.
+
+Before first start, create the service's SFTP bind directory with mode
+`0700` owned by the service user. In it, run
+`ssh-keygen -t ed25519 -N '' -f ssh_host_ed25519_key` once and create
+`authorized_keys` with one approved public key per line. Protect both
+the private key and the allowlist with mode `0600`. Back up the host key
+so the server identity survives a restore.
+
+Connect over the LAN or Tailscale using the configured user and published port.
+Verify the fingerprint with `ssh-keygen -lf ssh_host_ed25519_key.pub`
+on the NAS before accepting the host key.
+
+Each listed key grants write access independently of OIDC group membership.
+The [key plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_sftp_keys/)
+reads the allowlist at login and ignores entries with OpenSSH options.
+For immediate revocation, remove the key and restart Filestash to close
+existing sessions.
+
+## Private artifact sites
+
+The [NAS router](../../apps/filestash.yml) serves static reports on a
+separate origin. Anyone on the allowed networks can read every file in
+the site folder. Keep source trees, secrets and private exports outside it.
+The sandbox allows interactive scripts with bundled assets and embedded data.
+
+To restore publishing, recover Filestash's share database and signing key
+together. If the shares are lost, create two non-expiring folder links for
+`jet/media/sites/`. Give the reader only read access. Protect the publisher
+with a separate password and allow reading, editing and uploading.
+Save both IDs and the publishing password in the [mapped vault item](../../ansible/host_vars/nas.yml)
+and recreate Filestash. A new local backend password also requires new shares.
+
+Use the [publishing skill](../skills/publish-artifact/SKILL.md) to upload
+a build and update the gallery. To refresh the map after changing the fleet,
+run the [map builder](../../scripts/filestash/homelab.py) with a new output
+directory and publish that directory over the existing homelab artifact.
+The map reflects Compose includes, even if an app's profile is inactive.
+
+## Recovery
+
+Restore the tracked settings, vault fields and custom image together.
+The stock binary lacks the OpenID plugin and expects a different format
+for the middleware settings. If only the file manager extensions break
+after an upgrade, disable them with the
+[build argument](../../Dockerfiles/Filestash/Dockerfile) and rebuild.
+
+Move uses the active storage backend. Local moves require both paths to
+be on the same filesystem. When a batch stops, check the destination
+before retrying. Object storage may have copied only part of a folder.

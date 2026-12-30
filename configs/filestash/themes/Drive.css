@@ -1,0 +1,252 @@
+/* Keep the editor, share dialogs and admin console on their native themes. */
+#app .component_filemanager_shell:has(.file-manager-header) {
+  --home-label: "Drive";
+  --canvas: #f6f8fc;
+  --bg-color: #fff;
+  --color: #202124;
+  --light: #505968;
+  --border: #dfe3eb;
+  --panel: #edf2fa;
+  --hover: #e6edf7;
+  --selection: #c2e3ff;
+  --accent: #0b57d0;
+  --primary: #1a73e8;
+  --on-accent: white;
+  --gutter: 24px;
+  padding: 76px 16px 16px 0;
+  color: var(--color);
+  background: var(--canvas);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+body.dark-mode #app .component_filemanager_shell:has(.file-manager-header) {
+  --canvas: #121416;
+  --bg-color: #1d2024;
+  --color: #e3e7ed;
+  --light: #b9c2d0;
+  --border: #393e46;
+  --panel: #292f37;
+  --hover: #343c48;
+  --selection: #174875;
+  --accent: #a5c8ff;
+  --on-accent: #082349;
+}
+
+#app .file-manager-header ~ aside .component_sidebar {
+  padding: 0 8px 20px 16px;
+  scrollbar-width: thin;
+}
+#app .file-manager-header ~ aside .component_sidebar h3 {
+  opacity: 1;
+  margin: 14px 0;
+  padding-left: 12px;
+}
+#app .file-manager-header ~ aside .component_sidebar a {
+  padding: 9px 12px;
+  border-radius: 20px;
+  gap: 6px;
+  color: var(--color);
+}
+#app .file-manager-header ~ aside .component_sidebar a > div {
+  text-transform: none;
+}
+#app .file-manager-header ~ aside .component_sidebar a:hover {
+  background: var(--hover);
+}
+#app .file-manager-header ~ aside .component_sidebar a[aria-selected="true"] {
+  background: var(--selection);
+}
+#app .file-manager-header ~ aside [data-bind="your-tags"]:has(.placeholder) {
+  display: none;
+}
+#app .file-manager-header ~ aside + div {
+  min-width: 0;
+  background: var(--bg-color);
+  border-radius: 20px;
+  overflow: hidden;
+}
+#app .file-manager-header ~ div .container {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+#app .file-manager-header ~ div component-breadcrumb,
+#app .file-manager-header ~ div [is="component_filesystem"],
+#app .file-manager-header ~ div [is="component_newitem"],
+#app .file-manager-header ~ div .component_submenu {
+  padding: 0 var(--gutter);
+}
+#app .file-manager-header ~ div .breadcrumb .ul {
+  padding: 11px 0 2px;
+  align-items: center;
+}
+#app .file-manager-header ~ div .component_path-element-wrapper {
+  font-size: 20px;
+}
+#app .file-manager-header ~ div .component_path-element .label {
+  color: var(--color);
+}
+#app .file-manager-header ~ div .component_path-element a.label:hover {
+  background: var(--hover);
+}
+#app .file-manager-header ~ div main {
+  border: none;
+  min-height: 0;
+}
+#app .file-manager-header ~ div .component_page_filespage {
+  background: var(--bg-color);
+  scrollbar-width: thin;
+}
+#app .file-manager-header ~ div [is="component_submenu"] {
+  margin: 0;
+  padding: 10px 0 14px;
+  background: var(--bg-color);
+}
+#app .file-manager-header ~ div [is="component_submenu"]::before {
+  display: none;
+}
+#app .file-manager-header ~ div .component_submenu .action {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  background: none;
+}
+#app .file-manager-header ~ div .component_submenu .action button {
+  border: 0;
+  background: transparent;
+  border-radius: 20px;
+  color: var(--color);
+  text-transform: none;
+  font:
+    500 14px/20px system-ui,
+    sans-serif;
+  padding: 9px 14px;
+  cursor: pointer;
+  letter-spacing: normal;
+}
+#app .file-manager-header ~ div .component_submenu .action.right button {
+  padding: 9px 12px;
+}
+#app .file-manager-header ~ div .component_submenu .action button:hover {
+  background: var(--hover);
+}
+#app
+  .file-manager-header
+  ~ div
+  .component_submenu
+  button:is([data-action="new-folder"], [data-action="move"]) {
+  color: var(--on-accent);
+  background: var(--accent);
+  padding-inline: 20px;
+  order: -1;
+}
+#app .file-manager-header ~ div [data-action="new-folder"]::before {
+  content: "+ ";
+}
+#app .file-manager-header ~ div [data-action="delete"] {
+  order: 2;
+}
+#app .file-manager-header ~ div .component_submenu .action [data-bind="clear"] {
+  background: var(--selection);
+}
+/* Keep Filestash's fixed row heights for virtual scrolling. */
+#app .file-manager-header ~ div .list > .component_thing {
+  color: var(--color);
+  background: var(--bg-color);
+  border-radius: 0;
+  font-size: 14px;
+}
+#app .file-manager-header ~ div .list > .view-list {
+  padding: 10px 42px 10px 44px;
+  border-bottom: 1px solid var(--border);
+  height: 45px;
+}
+#app .file-manager-header ~ div .list > .view-list .component_icon {
+  visibility: visible;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+#app .file-manager-header ~ div .list .component_icon[alt="directory"] {
+  content: var(--folder);
+}
+#app .file-manager-header ~ div .list > .view-grid {
+  border: none;
+  border-radius: 14px;
+  background: var(--panel);
+  overflow: hidden;
+}
+#app .file-manager-header ~ div .list > .view-grid .component_icon {
+  padding: 20px 30px 46px;
+  top: 5px;
+}
+#app .file-manager-header ~ div .list > .view-grid .component_icon.thumbnail {
+  transform: none;
+  padding: 8px 8px 0;
+  height: 118px;
+  border-radius: 16px;
+  background: none;
+}
+#app .file-manager-header ~ div .list > .view-grid .component_filename {
+  opacity: 1;
+  letter-spacing: 0;
+  inset: auto 10px 6px;
+  font-weight: 500;
+}
+#app .file-manager-header ~ div .view-grid .info_extension span {
+  font-size: 12px;
+  color: white;
+  background: #356fe0;
+  text-shadow: none;
+}
+#app
+  .file-manager-header
+  ~ div
+  .view-grid:is([data-path$=".csv" i], [data-path$=".xlsx" i])
+  .info_extension
+  span {
+  background: #138554;
+}
+#app
+  .file-manager-header
+  ~ div
+  .view-grid[data-path$=".pdf" i]
+  .info_extension
+  span {
+  background: #c84030;
+}
+#app .file-manager-header ~ div .list > .component_thing:is(:hover, .hover) {
+  background: var(--hover);
+}
+#app .file-manager-header ~ div .list > .component_thing.selected {
+  background: var(--selection);
+}
+#app .file-manager-header ~ div .selectionOverlay {
+  display: none;
+}
+#app .file-manager-header ~ div .component_thing .component_checkbox {
+  opacity: 1;
+  transform: none;
+}
+#app .file-manager-header ~ div .component_checkbox input ~ .indicator {
+  border-color: var(--light);
+  border-width: 1.5px;
+  background-color: transparent;
+}
+#app .file-manager-header ~ div .component_checkbox input:checked ~ .indicator {
+  border-color: var(--primary);
+  background-color: var(--primary);
+}
+@media (max-width: 720px) {
+  #app .component_filemanager_shell:has(.file-manager-header) {
+    padding: 64px 5px 5px;
+    --gutter: 10px;
+  }
+  #app
+    .file-manager-header
+    ~ div
+    .component_submenu
+    [data-action="new-folder"]::before {
+    content: none;
+  }
+}

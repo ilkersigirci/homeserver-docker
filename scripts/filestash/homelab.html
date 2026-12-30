@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Homelab map</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#0b0f15; --surface:#111720; --line:#27313e; --muted:#a1afc1;
+  --ink:#f2f6fb; --green:#71e5c7; --blue:#87b5ff; --purple:#bd9bff; --sand:#f8c580;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  background:var(--bg); color:var(--ink)
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p {margin:0}
+body {min-height:100vh; background:radial-gradient(70% 30% at 46% 0,#10222980,transparent)}
+button,input {font:inherit; color:inherit; background:none; border:none; padding:0}
+button,a {cursor:pointer; -webkit-tap-highlight-color:transparent}
+button {touch-action:manipulation}
+a {color:inherit; text-decoration:none}
+a:hover {color:var(--green)}
+:focus-visible {outline:2px solid var(--green); outline-offset:3px}
+svg.icon {width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; flex:none}
+.row,header nav,header a,.tools,.legend,.kind,.badge,.find,.stats,.note,.tool,.tab,.chip,.stat,.result {display:flex; align-items:center; gap:9px}
+.row,.tools {justify-content:space-between}
+.wrap {margin:auto; width:min(94%,1560px)}
+header {border-bottom:1px solid #242c36; background:#0b0f15aa}
+header .wrap {height:68px}
+header nav {gap:15px; font-size:14px; font-weight:550}
+header a {color:var(--muted); gap:13px}
+header a svg.icon {color:var(--green); width:29px; height:29px}
+header nav span {color:#4f5c70}
+.search {position:relative; width:min(38%,350px); z-index:6}
+.find {height:38px; border-radius:9px; background:#121923; padding:0 12px; border:1px solid #2a3543; color:var(--muted)}
+.find:focus-within {border-color:var(--green)}
+.find .icon {width:16px}
+input {width:100%; outline:0; font-size:14px; color:var(--ink)}
+input:focus-visible {outline:0}
+input::placeholder {color:#99a6b8}
+kbd {border:1px solid #354252; border-radius:4px; padding:0 6px; font:12px/19px var(--mono)}
+#matches {position:absolute; right:0; width:100%; margin-top:5px; max-height:min(420px,72vh); overflow:auto; background:#151e29; box-shadow:0 20px 60px #0008; padding:6px; border:1px solid #344254; border-radius:12px}
+.result {padding:10px; text-align:left; font-size:14px; width:100%; border-radius:6px}
+.result span {color:var(--muted); margin-left:auto; font-size:12px; white-space:nowrap}
+.result:hover,.result:focus-visible,.chip:hover,.tool:hover {background:#202c3a}
+.result .icon {width:17px; color:var(--green)}
+.intro {padding:32px 0 25px}
+h1 {font-size:clamp(30px,3.5vw,46px); font-weight:620; line-height:1.2; letter-spacing:-.058em}
+small,.label,.kind,.badge {font:11px/1.4 var(--mono); letter-spacing:.065em; text-transform:uppercase; color:var(--muted)}
+.intro p {color:var(--muted); font-size:14px; margin-top:6px}
+.stats {gap:0}
+.stat {padding:2px 24px; border-left:1px solid var(--line); flex-direction:column; align-items:flex-start; gap:0}
+.stat:last-child {padding-right:5px}
+.stat:first-child {border:0}
+.stat b {font-size:27px; font-weight:550; line-height:1.3; letter-spacing:-.035em; font-variant-numeric:tabular-nums}
+.layout {display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,25vw,356px); gap:18px; align-items:stretch}
+.box {border-radius:17px; border:1px solid var(--line); background:var(--surface); overflow:hidden}
+.tools {padding:14px 18px; border-bottom:1px solid var(--line); min-height:63px}
+.tabs {display:flex; gap:4px}
+.tab,.tool {font-size:13px; font-weight:530; color:var(--muted); border-radius:8px; padding:8px 12px}
+.tab svg.icon,.tool svg.icon {width:16px; height:16px}
+.tab:hover,.tool:hover {color:var(--ink)}
+.tab[aria-pressed="true"] {background:#203b3c; color:var(--green)}
+.tool {justify-content:center; padding:8px}
+#map {isolation:isolate; position:relative; height:clamp(440px,52vh,640px);
+  background:radial-gradient(#263241 0.8px,transparent .9px) center/18px 18px, radial-gradient(ellipse at 50% 50%,#13302f70,transparent 55%),#0e141d}
+#map::before {content:""; position:absolute; inset:50% auto auto 50%; width:33%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; border:1px solid #6be1c619; box-shadow:0 0 0 32px #74f2d006,0 0 0 74px #74f2d003; z-index:-1}
+#lines {position:absolute; inset:0; width:100%; height:100%; z-index:-1}
+#lines path {fill:none; stroke-width:1.45; stroke:#3e6d70}
+#lines path.active {stroke:var(--green); stroke-width:2.1}
+#lines circle {fill:#7df6d6; filter:drop-shadow(0 0 4px #5befcf)}
+.paused #lines circle,.filtered #lines circle {display:none}
+.filtered #lines {opacity:.23}
+.node {
+  position:absolute; transform:translate(-50%,-50%); display:flex; align-items:center;
+  text-align:left; gap:11px; padding:14px; width:min(27%,200px); min-height:74px;
+  border:1px solid #354354; border-radius:13px; background:linear-gradient(115deg,#1c2734,#151e29);
+  box-shadow:0 5px 16px #0003; transition:border-color .14s,opacity .16s
+}
+.vps {--tone:var(--purple)}
+.lxc {--tone:var(--blue)}
+.board {--tone:var(--sand)}
+.notebook {--tone:#efa1b8}
+.glyph {display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:10px; background:color-mix(in srgb,var(--tone) 11%,transparent); color:var(--tone)}
+.name {font-weight:560; line-height:1.4; font-size:clamp(13px,1.07vw,16px); letter-spacing:-.02em}
+.count {font:12px/1.6 var(--mono); color:#a9b9cb; display:block}
+.node.hub {background:linear-gradient(125deg,#143831,#11282b); border-color:#448b7e; min-height:85px}
+.hub .glyph {color:var(--green); background:#224940}
+.hub .name {font-size:21px}
+.node[aria-pressed="true"] {border-color:var(--green); box-shadow:0 0 0 3px #68e5c51c,0 4px 35px #32e7c015}
+.node[aria-pressed="true"]::after {content:""; position:absolute; top:-4px; left:calc(50% - 4px); border-radius:100%; width:8px; height:8px; background:var(--green)}
+.node.dim {opacity:.38}
+.node:hover,.node:focus-visible {border-color:var(--green); opacity:1}
+.node.match {border-color:var(--green); background:#16302f}
+.legend {justify-content:center; gap:22px; flex-wrap:wrap; padding:12px; border-block:1px solid var(--line)}
+.kind {font-family:inherit; font-size:12px; letter-spacing:normal; text-transform:none; gap:7px}
+.kind::before {content:""; background:var(--tone); width:8px; height:8px; border-radius:2px}
+.note {align-items:flex-start; padding:18px 22px 20px; gap:13px; min-height:97px}
+.note .icon {color:var(--green); margin-top:2px}
+h3 {font-size:15px; font-weight:570; letter-spacing:-.018em}
+.note p,#details p {font-size:13px; margin-top:4px; line-height:1.6; color:#aab9ca}
+#details {padding:22px 21px; display:flex; flex-direction:column; gap:15px; min-height:0}
+#details .label {color:var(--green)}
+#details .title {display:flex; align-items:center; gap:12px; margin:5px 0 12px}
+#details .glyph {width:42px; height:42px}
+#details .glyph .icon {width:24px; height:24px}
+h2 {font-size:27px; font-weight:600; line-height:1.18; letter-spacing:-.048em; overflow-wrap:anywhere}
+#details .badge {margin-top:5px; text-transform:none; font-size:12px; letter-spacing:0}
+#details p {font-size:14px}
+#details .line {border-top:1px solid var(--line); padding-top:17px}
+#details .total {font:12px var(--mono); padding:3px 7px; background:#222d3b; border-radius:6px; color:#b9c6d9}
+#list {overflow-y:auto; padding-right:5px; scrollbar-width:thin; scrollbar-color:#394754 transparent; flex:1 0 0}
+.chip {padding:8px 6px; font-size:13px; border-radius:7px; width:100%; text-align:left; gap:10px; overflow-wrap:anywhere}
+.chip .icon {width:15px; color:#93a9bf}
+.chip .icon:last-child {margin-left:auto; width:14px; color:#758ca2}
+.chip:hover .icon,.chip:hover {color:var(--green)}
+#back {font-size:13px; color:var(--green)}
+footer {color:#93a3b7; font-size:12px; padding:19px 2px 26px}
+[hidden] {display:none!important}
+@media (max-width:1160px) {
+  .node {gap:7px; padding:10px}
+  .node .glyph {width:30px; height:30px}
+  .wrap {width:96%}
+}
+@media (max-width:1020px) {
+  .layout {grid-template-columns:1fr}
+  #map {height:445px}
+  .wrap {width:94%}
+  #list {flex:auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:3px 10px}
+  .stat {padding:0 16px}
+  .intro {padding:24px 0}
+}
+@media (max-width:680px) {
+  header .wrap {height:auto; flex-wrap:wrap; padding:15px 0 0}
+  header nav {font-size:13px}
+  header a svg.icon {width:23px}
+  .search {width:100%; margin:4px 0 15px}
+  input {font-size:16px}
+  .intro {display:block; padding:16px 0}
+  .stats {margin-top:13px}
+  .stat {flex-direction:row; align-items:baseline; padding:0 12px; gap:5px}
+  .stat:first-child {padding-left:0}
+  .stat b {font-size:17px}
+  small {font-size:10px}
+  .stat small {letter-spacing:0}
+  .layout {gap:12px}
+  .tools {padding:9px; min-height:0; gap:0}
+  .tab {font-size:12px; padding:8px 10px}
+  .tab .icon {display:none}
+  #map {height:384px}
+  .node,.node.hub {width:29%; min-height:72px; flex-direction:column; justify-content:center; text-align:center; padding:6px 0; border-radius:10px; gap:4px}
+  .node .glyph {width:26px; height:24px; background:none}
+  .name,.hub .name {font-size:clamp(10px,2.62vw,14px)}
+  .count {font-size:10px}
+  .legend {gap:8px 14px; padding:10px}
+  .kind {font-size:11px; gap:4px}
+  .note {padding:14px 12px}
+  #details {padding:18px 16px}
+  .intro p {font-size:13px}
+  footer {flex-direction:column; align-items:flex-start!important}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap row">
+    <nav><a href="/"><svg class="icon" viewBox="0 0 30 28"><path d="M2 8 15 2 28 8 15 14ZM2 14l13 6 13-6M2 20l13 6 13-6"/></svg>Artifacts</a><span>/</span> Homelab</nav>
+    <div class="search">
+      <label class="find"><span data-icon="search"></span><input type="search" aria-label="Search hosts and apps" placeholder="Search hosts and apps" autocomplete="off" aria-controls="matches"><kbd>/</kbd></label>
+      <div id="matches" hidden></div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro row">
+    <div><h1>Homelab map</h1><p>Choose a flow or select a host to explore its apps.</p></div>
+    <div class="stats">
+      <div class="stat"><b id="hostCount"></b><small>Hosts</small></div>
+      <div class="stat"><b id="appCount"></b><small>Apps</small></div>
+      <div class="stat"><b id="placements"></b><small>Placements</small></div>
+    </div>
+  </div>
+  <div class="layout">
+    <section class="box" aria-label="Host connections">
+      <div class="tools">
+        <div class="tabs" role="group" aria-label="Flow">
+          <button class="tab" data-mode="telemetry"><span data-icon="pulse"></span>Telemetry</button>
+          <button class="tab" data-mode="identity"><span data-icon="shield"></span>Sign-in</button>
+          <button class="tab" data-mode="photos"><span data-icon="photos"></span>Photos</button>
+        </div>
+        <button class="tool" id="motion"></button>
+      </div>
+      <div id="map">
+        <svg id="lines" aria-hidden="true"></svg>
+      </div>
+      <div class="legend">
+        <span class="kind lxc">Proxmox LXC</span><span class="kind board">Pi</span>
+        <span class="kind vps">Oracle Cloud</span><span class="kind notebook">Laptop</span>
+      </div>
+      <div class="note" aria-live="polite">
+        <span data-icon="route"></span>
+        <div><h3 id="flowTitle"></h3><p id="flowText"></p></div>
+      </div>
+    </section>
+    <aside class="box" id="details" aria-label="Selection details">
+      <div class="row"><div id="selection" class="label"></div><button id="back" hidden>Clear filter</button></div>
+      <div id="profile"></div>
+      <div class="row line"><h3 id="listTitle"></h3><span class="total"></span></div>
+      <div id="list"></div>
+    </aside>
+  </div>
+  <footer class="row"><span>Compose snapshot · <time></time></span><span>One placement counts one app on one host.</span></footer>
+</main>
+<script>
+"use strict";
+const { hosts, date } = /* INVENTORY */;
+const allHosts = Object.keys(hosts);
+const apps = [...new Set(Object.values(hosts).flat())].sort();
+const onHosts = app => allHosts.filter(name => hosts[name].includes(app));
+const $ = selector => document.querySelector(selector);
+const paths = {
+  server:"M3 3h18v7H3zM3 14h18v7H3zM6 6.5h1m-1 11h1",
+  storage:"M4 5c0-5 16-5 16 0v14c0 5-16 5-16 0ZM4 5c0 5 16 5 16 0M4 12c0 5 16 5 16 0",
+  shield:"M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5ZM8.5 11.5l2.5 2.5 4.5-5",
+  cloud:"M7 19h10a5 5 0 0 0 .6-10A7 7 0 0 0 4 10a4.7 4.7 0 0 0 3 9Z",
+  chip:"M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+  laptop:"M4 5h16v11H4zM4 16l-2 3h20l-2-3",
+  search:"M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
+  pulse:"M2 12h5l3-9 4 18 3-9h5",
+  photos:"M3 3h18v18H3zM3 16l5-5 5 5 3-3 5 5M15 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0",
+  route:"M8 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 0h10a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h10m6 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  play:"M6 4v16l13-8Z", pause:"M8 5v14M16 5v14",
+  next:"m9 6 6 6-6 6", app:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+};
+const icon = name => '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="' + paths[name] + '"/></svg>';
+document.querySelectorAll("[data-icon]").forEach(el => el.outerHTML = icon(el.dataset.icon));
+$("#hostCount").textContent = allHosts.length;
+$("#appCount").textContent = apps.length;
+$("#placements").textContent = Object.values(hosts).flat().length;
+$("time").textContent = new Date(date+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+
+const info = {
+  nas:["lxc","storage","The storage and media hub runs Filestash, Jellyfin and the main Immich server. Grafana LGTM collects telemetry from across the fleet."],
+  coding:["lxc","server","Developer tools and AI services share this host. Forgejo and its runner handle code, while LiteLLM and Langfuse support model access and tracing."],
+  titan:["lxc","server","The Immich worker scans the NAS photo library over SMB. Machine learning and OrcaSlicer also run here."],
+  dell:["lxc","server","Dell has an independent Immich library, plus Frigate, Mosquitto and an AdGuard Home resolver."],
+  remoteserver:["vps","cloud","This public edge hosts Headscale, CrowdSec and Gatus. Headscale coordinates the private tailnet."],
+  remoteserver2:["vps","cloud","The second cloud machine has a smaller Compose footprint with Traefik, Gotify and the common monitoring tools."],
+  l13:["notebook","laptop","The Lenovo laptop runs Frigate, Mosquitto and Syncthing alongside the common host services."],
+  rpi0:["board","chip","Pocket ID provides single sign-on. Vaultwarden, Home Assistant, the Bifrost gateway and Frigate also run on this Pi."],
+  rpi1:["board","chip","This Raspberry Pi runs AdGuard Home for DNS filtering, along with the shared monitoring and routing tools."],
+  rpi2:["board","chip","Arcane manages containers. RSSHub, ChangeDetection and LoggiFly support feeds, change tracking and notifications."],
+  rpi3:["board","chip","This Pi runs the baseline stack for ingress, container management, health checks and telemetry."],
+};
+const kinds = {lxc:"Proxmox LXC", vps:"Oracle Cloud", notebook:"Lenovo laptop", board:"Raspberry Pi"};
+const modes = {
+  telemetry:{hub:"nas",source:"otel-collector-agent",title:"OpenTelemetry → Grafana LGTM",
+    note:"Each host collects its own telemetry. Remote agents send data to the NAS over TLS. The NAS agent uses its local gateway."},
+  identity:{hub:"rpi0",source:"tinyauth",title:"Tinyauth → Pocket ID",
+    note:"Tinyauth uses Pocket ID on rpi0 when a sign-in is required. Trusted networks can skip the proxy login. Filestash also verifies its own OIDC session."},
+  photos:{hub:"nas",source:"immich-worker",title:"Immich · two separate libraries",
+    note:"Titan scans originals on the NAS over SMB and updates its Immich library. Dell runs an independent instance with its own machine learning."}
+};
+const map = $("#map");
+const lines = $("#lines");
+const input = $("input");
+const motion = $("#motion");
+let mode = "telemetry", selection = "nas", filter = null;
+let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const nodes = {};
+const glyph = key => '<span class="glyph '+info[key][0]+'">'+icon(info[key][1])+'</span>';
+const makeButton = (cls, content, click) => {
+  const el = document.createElement("button");
+  el.className = cls;
+  el.innerHTML = content;
+  el.onclick = click;
+  return el;
+};
+for (const name of allHosts) {
+  const el = makeButton("node " + info[name][0],glyph(name)+'<span class="name">'+name+'<span class="count">'+hosts[name].length+' apps</span></span>',()=>select(name));
+  el.dataset.host = name;
+  el.title = name + " · " + kinds[info[name][0]];
+  nodes[name] = el;
+  map.append(el);
+}
+
+function position() {
+  const roles = [
+    ["remoteserver","remoteserver2","dell","l13"],
+    ["coding",modes[mode].hub,"titan"],
+    [mode === "identity" ? "nas" : "rpi0","rpi1","rpi2","rpi3"]
+  ];
+  roles.forEach((column,c) => column.forEach((key,r) => {
+    const style = nodes[key].style;
+    style.left = [16.5,50,83.5][c]+"%";
+    style.top = (c===1 ? [14,50,86] : [13,37.7,62.3,87])[r]+"%";
+  }));
+}
+function draw() {
+  const {hub,source} = modes[mode];
+  const core = nodes[hub];
+  let content = "";
+  for (const [i,key] of onHosts(source).entries()) {
+    if (key === hub) continue;
+    const el = nodes[key];
+    const side = Math.sign(core.offsetLeft - el.offsetLeft);
+    const above = Math.sign(core.offsetTop - el.offsetTop);
+    const x = el.offsetLeft + side*el.offsetWidth/2;
+    const y = el.offsetTop + (side ? 0 : above*el.offsetHeight/2);
+    const endX = core.offsetLeft - side*core.offsetWidth/2;
+    const endY = core.offsetTop - (side ? (core.offsetTop-y)*.15 : above*core.offsetHeight/2);
+    const mid = (x+endX)/2;
+    const d = "M"+x+","+y+" C"+mid+","+y+" "+mid+","+endY+" "+endX+","+endY;
+    content += '<path class="'+(selection===key ? "active":"")+'" d="'+d+'"/>';
+    content += '<circle r="2.4"><animateMotion begin="-'+(i*.73)+'s" dur="'+(side ? 4.4 : 3)+'s" repeatCount="indefinite" path="'+d+'"/></circle>';
+  }
+  lines.innerHTML = content;
+}
+function updateMotion() {
+  const message = paused ? "Resume flow animation" : "Pause flow animation";
+  motion.innerHTML = icon(paused?"play":"pause");
+  motion.setAttribute("aria-label",message);
+  motion.title = message;
+  map.classList.toggle("paused",paused);
+  if (paused) lines.pauseAnimations();
+  else lines.unpauseAnimations();
+}
+motion.onclick = () => {paused=!paused;updateMotion()};
+new ResizeObserver(draw).observe(map);
+
+function render() {
+  const {hub,source,title,note} = modes[mode];
+  document.querySelectorAll(".tab").forEach(el => el.setAttribute("aria-pressed", String(el.dataset.mode===mode)));
+  const matches = filter ? onHosts(filter) : [];
+  map.classList.toggle("filtered",!!filter);
+  for (const [name,el] of Object.entries(nodes)) {
+    const active = filter ? matches.includes(name) : name===selection;
+    el.setAttribute("aria-pressed",String(active));
+    el.classList.toggle("dim",filter ? !active : mode==="photos" && !["nas","dell","titan",selection].includes(name));
+    el.classList.toggle("match",!!filter && active);
+    el.classList.toggle("hub",!filter && name===hub);
+  }
+  $("#flowTitle").textContent = filter ? "Hosts running " + filter : title;
+  $("#flowText").textContent = filter ? matches.join(" · ") : note;
+  $("#selection").textContent = filter ? "App placement" : "Host details";
+  $("#back").hidden = !filter;
+  const profile = $("#profile");
+  const list = $("#list");
+  list.replaceChildren();
+  list.scrollTop = 0;
+  if (filter) {
+    profile.innerHTML = '<h2>'+filter+'</h2><p>Choose a host to see the rest of its apps.</p>';
+    $("#listTitle").textContent = "Configured hosts";
+    for (const host of matches) {
+      list.append(makeButton("chip",icon(info[host][1])+host+icon("next"),()=>select(host)));
+    }
+  } else {
+    const [kind,,summary] = info[selection];
+    profile.innerHTML = '<div class="title">'+glyph(selection)+'<div><h2>'+selection+'</h2><div class="badge">'+kinds[kind]+'</div></div></div><p>'+summary+'</p>';
+    $("#listTitle").textContent = "Configured apps";
+    const names = [...hosts[selection]];
+    const priority = {telemetry:["grafana-lgtm",source],identity:["pocket-id",source],photos:["immich","immich-worker","immich-machine-learning"]}[mode];
+    const rank = name => priority.includes(name) ? priority.indexOf(name) : priority.length;
+    names.sort((a,b)=>rank(a)-rank(b));
+    for (const app of names) {
+      list.append(makeButton("chip",icon("app")+app+icon("next"),()=>showApp(app)));
+    }
+  }
+  $(".total").textContent = list.children.length;
+  position();
+  draw();
+  motion.hidden = !!filter;
+}
+function closeSearch() {$("#matches").hidden=true; input.value=""; input.blur()}
+function select(name) {
+  closeSearch();
+  selection = name;
+  filter = null;
+  render();
+  if (matchMedia("(max-width:1020px)").matches) $("#details").scrollIntoView({block:"start"});
+}
+function showApp(name) {
+  closeSearch();
+  filter = name;
+  render();
+  if (matchMedia("(max-width:1020px)").matches) $(".tools").scrollIntoView({block:"start"});
+}
+$("#back").onclick = ()=> {filter=null;render()};
+document.querySelectorAll(".tab").forEach(el => el.onclick = () => {
+  mode = el.dataset.mode;
+  selection = modes[mode].hub;
+  filter = null;
+  render();
+});
+function search() {
+  const menu = $("#matches");
+  const q = input.value.toLowerCase().trim();
+  menu.replaceChildren();
+  const add = (name,kind,extra,open) => {
+    if (name.toLowerCase().includes(q))
+      menu.append(makeButton("result",icon(kind)+name+"<span>"+extra+"</span>",open));
+  };
+  for (const name of allHosts) add(name,info[name][1],"Host",()=>select(name));
+  for (const name of apps) {
+    const n = onHosts(name).length;
+    add(name,"app",n+(n===1 ? " host" : " hosts"),()=>showApp(name));
+  }
+  if (!menu.children.length) menu.innerHTML = '<p class="result">No matching hosts or apps</p>';
+  menu.hidden = false;
+}
+input.oninput = search;
+input.onfocus = search;
+document.addEventListener("pointerdown",e=>{ if (!e.target.closest(".search")) closeSearch() });
+$(".search").addEventListener("focusout",e=>{
+  if (!e.currentTarget.contains(e.relatedTarget)) $("#matches").hidden=true;
+});
+document.addEventListener("keydown",e=>{
+  if (e.key==="/" && e.target!==input) {e.preventDefault();input.focus();return}
+  if (e.key==="Escape") {
+    if (!$("#matches").hidden) closeSearch();
+    else if (filter) { filter=null;render() }
+    return;
+  }
+  if ($("#matches").hidden) return;
+  if (e.key==="ArrowDown" || e.key==="ArrowUp") {
+    e.preventDefault();
+    const items = [input,...document.querySelectorAll("#matches button")];
+    items[(items.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();
+  }
+  if (e.key==="Enter" && e.target===input) $("#matches button")?.click();
+});
+updateMotion();
+render();
+</script>
+</body>
+</html>

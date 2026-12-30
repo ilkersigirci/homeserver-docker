@@ -1,0 +1,161 @@
+// OpenID Connect for Filestash's native storage mappings and admin console.
+package plg_authenticate_openid
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	. "github.com/mickael-kerjean/filestash/server/common"
+	"github.com/mickael-kerjean/filestash/server/pkg/env"
+	"golang.org/x/oauth2"
+)
+
+func init() {
+	Hooks.Register.AuthenticationMiddleware("openid", &OpenID{})
+}
+
+type OpenID struct {
+	mu       sync.Mutex
+	issuer   string
+	provider *oidc.Provider
+}
+
+func (*OpenID) Setup() Form {
+	return Form{Elmnts: []FormElement{
+		{Name: "type", Type: "hidden", Value: "openid"},
+		{Name: "OpenID Config URL", Type: "text"},
+		{Name: "Client_ID", Type: "text"},
+		{Name: "Client_Secret", Type: "password"},
+		{Name: "Scope", Type: "text"},
+	}}
+}
+
+// One provider shares discovery metadata and go-oidc's rotating key set.
+// Retry a failed discovery on the next login, without blocking startup.
+func (p *OpenID) discover(ctx context.Context, issuer string) (*oidc.Provider, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.provider == nil || p.issuer != issuer {
+		provider, err := oidc.NewProvider(ctx, issuer)
+		if err != nil {
+			return nil, ErrNotReachable
+		}
+		p.issuer, p.provider = issuer, provider
+	}
+	return p.provider, nil
+}
+
+func (p *OpenID) client(ctx context.Context, params map[string]string) (*oauth2.Config, *oidc.Provider, error) {
+	issuer, ok := strings.CutSuffix(params["OpenID_Config_URL"], "/.well-known/openid-configuration")
+	host := Config.Get("general.host").String()
+	if !ok || !strings.HasPrefix(issuer, "https://") || host == "" || params["Client_ID"] == "" {
+		return nil, nil, ErrNotValid
+	}
+	provider, err := p.discover(ctx, issuer)
+	if err != nil {
+		return nil, nil, err
+	}
+	endpoint := provider.Endpoint()
+	if !strings.HasPrefix(endpoint.AuthURL, "https://") || !strings.HasPrefix(endpoint.TokenURL, "https://") {
+		return nil, nil, ErrNotValid
+	}
+	return &oauth2.Config{
+		ClientID: params["Client_ID"], ClientSecret: params["Client_Secret"],
+		RedirectURL: "https://" + host + WithBase("/api/session/auth/"),
+		Endpoint:    endpoint, Scopes: strings.Fields(params["Scope"]),
+	}, provider, nil
+}
+
+// Filestash's callback only receives maps. The session hook puts this
+// encrypted cookie in the provider parameters, separate from user input.
+type login struct {
+	State, Nonce, Verifier, Next string
+	Expires                      int64
+}
+
+const loginLifetime = 10 * time.Minute
+
+func loginCookie(value string, age int) *http.Cookie {
+	return &http.Cookie{
+		Name: "oidc_login", Path: WithBase("/api/session/auth/"), Value: value, MaxAge: age,
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func (p *OpenID) EntryPoint(params map[string]string, r *http.Request, w http.ResponseWriter) error {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	client, _, err := p.client(ctx, params)
+	if err != nil {
+		return err
+	}
+	flow := login{
+		State: rand.Text(), Nonce: rand.Text(), Verifier: oauth2.GenerateVerifier(),
+		Expires: time.Now().Add(loginLifetime).Unix(),
+	}
+	if next := r.URL.Query().Get("next"); strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") && !strings.Contains(next, "\\") {
+		flow.Next = next
+	}
+	raw, _ := json.Marshal(flow)
+	value, err := EncryptString(env.SECRET_KEY_DERIVATE_FOR_PROOF, string(raw))
+	if err != nil {
+		return ErrInternal
+	}
+	http.SetCookie(w, loginCookie(value, int(loginLifetime.Seconds())))
+	http.Redirect(w, r, client.AuthCodeURL(flow.State, oidc.Nonce(flow.Nonce), oauth2.S256ChallengeOption(flow.Verifier)), http.StatusFound)
+	return nil
+}
+
+func (p *OpenID) Callback(form, params map[string]string, w http.ResponseWriter) (map[string]string, error) {
+	http.SetCookie(w, loginCookie("", -1))
+	raw, err := DecryptString(env.SECRET_KEY_DERIVATE_FOR_PROOF, params["oidc_login"])
+	var flow login
+	if err != nil || json.Unmarshal([]byte(raw), &flow) != nil || time.Now().Unix() >= flow.Expires ||
+		flow.State == "" || flow.State != form["state"] || flow.Nonce == "" || flow.Verifier == "" || form["code"] == "" {
+		return nil, ErrNotAllowed
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	client, provider, err := p.client(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	token, err := client.Exchange(ctx, form["code"], oauth2.VerifierOption(flow.Verifier))
+	if err != nil {
+		return nil, ErrNotAllowed
+	}
+	idToken, _ := token.Extra("id_token").(string)
+	verifier := provider.Verifier(&oidc.Config{ClientID: client.ClientID})
+	identity, err := verifier.Verify(ctx, idToken)
+	if err != nil || identity.Subject == "" || identity.Nonce != flow.Nonce {
+		return nil, ErrNotAllowed
+	}
+	var claims map[string]any
+	if identity.Claims(&claims) != nil {
+		return nil, ErrNotAllowed
+	}
+	if party, ok := claims["azp"]; (ok && party != client.ClientID) || (!ok && len(identity.Audience) > 1) {
+		return nil, ErrNotAllowed
+	}
+
+	// Check actual array elements before Filestash flattens lists for templates.
+	group := os.Getenv("FILESTASH_OIDC_ADMIN_GROUP")
+	groups, _ := claims["groups"].([]any)
+	result := make(map[string]string, len(claims)+2)
+	for k, v := range claims {
+		result[k] = NewStringFromInterface(v)
+	}
+	result["next"] = flow.Next
+	result["filestash_admin"] = strconv.FormatBool(group != "" && slices.Contains(groups, any(group)))
+	return result, nil
+}

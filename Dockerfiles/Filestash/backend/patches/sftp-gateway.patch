@@ -1,0 +1,116 @@
+The stock image lacks the SFTP gateway. Its password and public key
+callbacks share the same credential check, and rejected keys fall back
+to the web identity provider. Only enable SSH public key authentication
+through RegisterAuth. Keep the host key out of the admin configuration.
+
+Remove when the upstream gateway supports an exclusive authorized_keys
+provider, a mounted host key and no fallback to password or web login.
+Verify an unknown key is rejected without contacting the identity provider.
+
+diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/auth.go b/filestash-enterprise/plugins/plg_gateway_sftp/auth.go
+index 19162eb..926de86 100644
+--- a/filestash-enterprise/plugins/plg_gateway_sftp/auth.go
++++ b/filestash-enterprise/plugins/plg_gateway_sftp/auth.go
+@@ -41,23 +41,5 @@ func Authenticate(user, password string) (sdk.Filestash, error) {
+ 		return client, nil
+ 	}
+-	client, err := defaultAuth(trace, user, password)
+-	span.SetError(err)
+-	return client, err
+-}
+-
+-func defaultAuth(trace tracer.TraceContext, user, password string) (sdk.Filestash, error) {
+-	storages := GetStorages()
+-	if s := PluginStorage(); s != "" {
+-		storages = []string{s}
+-	}
+-	client := sdk.NewClient().WithTrace(trace)
+-	for _, storage := range storages {
+-		if storage == "" {
+-			continue
+-		}
+-		if err := client.Authenticate(user, password, storage); err == nil {
+-			return client, nil
+-		}
+-	}
+-	return client, ErrNotValid
++	span.SetError(ErrNotValid)
++	return sdk.Filestash{}, ErrNotValid
+ }
+diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/config.go b/filestash-enterprise/plugins/plg_gateway_sftp/config.go
+index f308e9e..682e4fc 100644
+--- a/filestash-enterprise/plugins/plg_gateway_sftp/config.go
++++ b/filestash-enterprise/plugins/plg_gateway_sftp/config.go
+@@ -20,5 +20,4 @@ func init() {
+ 		PluginStorage()
+ 		PluginPort()
+-		PluginRSA()
+ 	})
+ }
+@@ -31,5 +30,5 @@ var PluginEnable = func() bool {
+ 		f.Name = "enable"
+ 		f.Type = "enable"
+-		f.Target = []string{"sftpgw_port", "sftpgw_target", "sftpgw_id_rsa"}
++		f.Target = []string{"sftpgw_port", "sftpgw_target"}
+ 		f.Description = "Enable/Disable SFTP Gateway"
+ 		f.Default = false
+@@ -47,4 +46,5 @@ var PluginStorage = func() string {
+ 		f.Type = "text"
+ 		f.Datalist = GetStorages()
++		f.Description = "Choose a mapped local connection. Only SSH public keys are accepted."
+ 		return f
+ 	}).String()
+@@ -65,17 +65,4 @@ var PluginPort = func() int {
+ }
+ 
+-var PluginRSA = func() []byte {
+-	return []byte(Config.Get("features.sftp.id_rsa").Schema(func(f *FormElement) *FormElement {
+-		if f == nil {
+-			f = &FormElement{}
+-		}
+-		f.Id = "sftpgw_id_rsa"
+-		f.Name = "id_rsa"
+-		f.Type = "long_text"
+-		f.Placeholder = "ssh-keygen -t rsa -f id_rsa"
+-		return f
+-	}).String())
+-}
+-
+ var GetStorages = func() []string {
+ 	storages := strings.Split(Config.Get("middleware.attribute_mapping.related_backend").String(), ",")
+diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/index.go b/filestash-enterprise/plugins/plg_gateway_sftp/index.go
+index 6435232..f39ad88 100644
+--- a/filestash-enterprise/plugins/plg_gateway_sftp/index.go
++++ b/filestash-enterprise/plugins/plg_gateway_sftp/index.go
+@@ -15,4 +15,5 @@ import (
+ 	"io"
+ 	"net"
++	"os"
+ 	"strings"
+ 
+@@ -43,6 +44,10 @@ func NewServer() error {
+ 	}
+ 	defer listener.Close()
++	key, err := os.ReadFile("/app/sftp/ssh_host_ed25519_key")
++	if err != nil {
++		return err
++	}
+ 	hostkeys := []ssh.Signer{}
+-	for block, rest := pem.Decode(PluginRSA()); block != nil; block, rest = pem.Decode(rest) {
++	for block, rest := pem.Decode(key); block != nil; block, rest = pem.Decode(rest) {
+ 		hostkey, err := ssh.ParsePrivateKey(pem.EncodeToMemory(block))
+ 		if err != nil {
+@@ -85,13 +90,4 @@ func handleConnection(conn net.Conn, hostkeys []ssh.Signer) {
+ 			return &ssh.Permissions{}, nil
+ 		},
+-		PasswordCallback: func(conn ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
+-			username := conn.User()
+-			client, err = Authenticate(username, string(pass))
+-			if err != nil {
+-				return nil, err
+-			}
+-			sessionID = conn.RemoteAddr().String() + ":" + username
+-			return &ssh.Permissions{}, nil
+-		},
+ 	}
+ 	for _, hostkey := range hostkeys {

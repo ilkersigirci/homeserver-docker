@@ -1,0 +1,32 @@
+The ZIP handler leaves the input open when the client stops reading.
+Close it on every exit and stop opening new files after cancellation.
+Middleware can interrupt the response stream but cannot close a file
+held by the archive writer.
+
+Remove when upstream releases each input on error and stops recursion
+on request cancellation. Test by cancelling a multi-file ZIP download.
+
+diff --git a/server/pkg/files/handler_zip.go b/server/pkg/files/handler_zip.go
+index 6ce2eee..6893b0a 100644
+--- a/server/pkg/files/handler_zip.go
++++ b/server/pkg/files/handler_zip.go
+@@ -43,4 +43,7 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	var addToZipRecursive func(*App, *zip.Writer, string, string, *[]string) error
+ 	addToZipRecursive = func(c *App, zw *zip.Writer, backendPath string, zipRoot string, errList *[]string) (err error) {
++		if err := req.Context().Err(); err != nil {
++			return err
++		}
+ 		if time.Since(start) > time.Duration(zip_timeout())*time.Second {
+ 			Log.Debug("downloader::timeout zip not completed due to timeout")
+@@ -59,4 +62,5 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 				return err
+ 			}
++			defer file.Close()
+ 			zipFile, err := zw.Create(zipPath)
+ 			if err != nil {
+@@ -71,5 +75,4 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 				return err
+ 			}
+-			file.Close()
+ 			return nil
+ 		}

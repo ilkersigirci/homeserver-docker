@@ -1,0 +1,64 @@
+Collabora lists interactivepreview last. Filestash picks the last match,
+hiding editing controls even on writable files. Prefer edit when allowed
+and fall back to view. Include RTF and uppercase file extensions. Reveal
+the frame without waiting an extra second and handle both ready events.
+If discovery fails, show how to download a copy instead of a JSON error.
+
+Remove when the stock WOPI integration selects the correct action,
+shows the editor promptly and handles discovery failures. Check saving
+a .DOCX, read-only shares and an editor outage. Run
+backend/tests/wopi_test.go against the unpatched plugin.
+
+diff --git a/server/plugin/plg_editor_wopi/handler.go b/server/plugin/plg_editor_wopi/handler.go
+index 807b348..f84004a 100644
+--- a/server/plugin/plg_editor_wopi/handler.go
++++ b/server/plugin/plg_editor_wopi/handler.go
+@@ -34,5 +34,5 @@ var WOPIRoutes = func(r *mux.Router) error {
+ 
+ var WOPIOverrides = `
+-    if (mime === "application/word" || mime === "application/msword" ||
++    if (mime === "application/word" || mime === "application/msword" || mime === "application/rtf" ||
+         mime === "application/vnd.oasis.opendocument.text" || mime === "application/vnd.oasis.opendocument.spreadsheet" ||
+         mime === "application/excel" || mime === "application/vnd.ms-excel" || mime === "application/powerpoint" ||
+@@ -169,5 +169,5 @@ func IframeContentHandler(ctx *App, res http.ResponseWriter, req *http.Request)
+ 	if err != nil {
+ 		Log.Warning("plg_editor_wopi::discovery err=%s", err.Error())
+-		SendErrorResult(res, ErrNotValid)
++		http.Error(res, "The office editor could not open this file. Go back and choose Download from the file menu to open a local copy.", http.StatusBadGateway)
+ 		return
+ 	}
+@@ -178,5 +178,5 @@ func IframeContentHandler(ctx *App, res http.ResponseWriter, req *http.Request)
+       <meta http-equiv="X-UA-Compatible" content="IE=edge">
+       <meta name="viewport" content="width=device-width, initial-scale=1">
+-      <style>iframe.hidden{ opacity: 0; } iframe{ opacity: 1; transition: opacity 0.5s ease; transition-delay: 1s; }</style>
++      <style>iframe.hidden{ opacity: 0; } iframe{ opacity: 1; transition: opacity 0.15s ease; }</style>
+   </head>
+   <body>
+@@ -204,5 +204,5 @@ func IframeContentHandler(ctx *App, res http.ResponseWriter, req *http.Request)
+                         postChild({ MessageId: "Host_PostmessageReady" });
+                         requestAnimationFrame(() => $iframe.classList.remove("hidden"));
+-                        document.querySelector("component-loader").remove();
++                        document.querySelector("component-loader")?.remove();
+                     }
+                     break;
+@@ -248,4 +248,5 @@ type WOPIApp struct {
+ 
+ type WOPIAction struct {
++	Name   string `xml:"name,attr"`
+ 	Ext    string `xml:"ext,attr"`
+ 	URLSrc string `xml:"urlsrc,attr"`
+@@ -275,9 +276,12 @@ func wopiDiscovery(ctx *App, fullpath string) (string, error) {
+ 	// STEP3: find the right URLsrc for the desired filetype
+ 	var urlsrc = ""
+-	fileType := strings.TrimPrefix(filepath.Ext(fullpath), ".")
++	fileType := strings.ToLower(strings.TrimPrefix(filepath.Ext(fullpath), "."))
+ 	for _, netZone := range discovery.NetZones {
+ 		for _, app := range netZone.Apps {
+ 			for _, action := range app.Actions {
+-				if action.Ext == fileType {
++				if action.Ext != fileType {
++					continue
++				}
++				if (action.Name == "edit" && permissions.CanEdit(ctx)) || (action.Name == "view" && urlsrc == "") {
+ 					urlsrc = action.URLSrc
+ 				}

@@ -18,6 +18,8 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Headscale startup and OIDC recovery: [apps/headscale.yml](apps/headscale.yml)
 - Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)
 - Frigate: [docs/frigate/](docs/frigate/README.md)
+- Filestash themes, OIDC, SFTP and private sites: [docs/filestash/](docs/filestash/README.md)
+- Publish a private HTML artifact: [docs/skills/publish-artifact/SKILL.md](docs/skills/publish-artifact/SKILL.md)
 - Quartz publishing: [docs/quartz/](docs/quartz/README.md)
 - Immich: [docs/immich/](docs/immich/README.md)
 - Bambuddy and OrcaSlicer: [docs/bambuddy/](docs/bambuddy/README.md)

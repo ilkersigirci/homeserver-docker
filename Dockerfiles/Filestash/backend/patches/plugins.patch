@@ -1,0 +1,23 @@
+The stock registry omits the SFTP gateway and our OpenID, shared link,
+transfer, key and theme plugins. Filestash parses the imports in this
+file for /about, so a separate Go file would hide them.
+
+Remove each import when the upstream registry includes it or its plugin
+is retired. Confirm the enabled plugins on /about after rebuilding.
+
+diff --git a/server/plugin/index.go b/server/plugin/index.go
+index 4ba2a75..851b52f 100644
+--- a/server/plugin/index.go
++++ b/server/plugin/index.go
+@@ -2,4 +2,11 @@ package plugin
+ 
+ import (
++	_ "github.com/mickael-kerjean/filestash/filestash-enterprise/plugins/plg_gateway_sftp"
++	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_application_shares"
++	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_authenticate_openid"
++	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_filemanager_theme"
++	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_middleware_transfer"
++	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_sftp_keys"
++
+ 	. "github.com/mickael-kerjean/filestash/server/common"
+ 	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_authenticate_htpasswd"

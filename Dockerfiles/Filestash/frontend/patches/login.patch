@@ -1,0 +1,27 @@
+Filestash opens the connection chooser even when the NAS already has a
+preferred connection. Send signed-out visits to the bare home page through
+the local connection's normal authentication flow. Keep the chooser, shared
+links and error pages reachable.
+
+Remove when Filestash can select a default SSO connection at the root
+while keeping the other connections available at /login.
+
+diff --git a/public/assets/pages/ctrl_homepage.js b/public/assets/pages/ctrl_homepage.js
+index 274ec67..31fa3b2 100644
+--- a/public/assets/pages/ctrl_homepage.js
++++ b/public/assets/pages/ctrl_homepage.js
+@@ -6,4 +6,5 @@ import { forwardURLParams } from "../lib/path.js";
+ import ctrlError from "./ctrl_error.js";
+ 
++import { get as getConfig } from "../model/config.js";
+ import { getSession } from "../model/session.js";
+ 
+@@ -33,4 +34,8 @@ export default function(render) {
+         }),
+         rxjs.tap(({ is_authenticated, home = "/" }) => {
++            // Open the mapped local backend. /login remains the storage chooser.
++            if (!is_authenticated && !location.search && getConfig("auth", []).includes("local")) {
++                return location.replace(toHref("/api/session/auth/?action=redirect&label=local"));
++            }
+             if (is_authenticated !== true) return navigate(forwardURLParams(toHref("/login"), ["share", "next"]));
+             return navigate(forwardURLParams(toHref(`/files${home}`), ["share"]));

@@ -1,0 +1,52 @@
+FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS source
+WORKDIR /src
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    unzip libjpeg-dev libtiff-dev libpng-dev libwebp-dev libraw-dev libheif-dev libgif-dev libvips-dev \
+    libavcodec-dev libavdevice-dev libavfilter-dev libavformat-dev libswresample-dev libswscale-dev libavutil-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Match the runtime's /about commit. Set BUILD_REF at link time for a source archive.
+ARG IMAGE_VERSION=d9ccd0a6e438cb124d1b5a68fb6d9b959663e642
+ADD --checksum=sha256:cdbc1046fac080642f7db15e51b6f95204220d00633ea2194be2948a437bb416 https://codeload.github.com/mickael-kerjean/filestash/tar.gz/${IMAGE_VERSION} /tmp/filestash.tar.gz
+RUN tar xzf /tmp/filestash.tar.gz --strip-components=1 && go generate ./server/...
+
+# Filestash's personal-use SFTP gateway by Mickael Kerjean (CC BY-NC 4.0).
+ADD --checksum=sha256:f4fa4a605d437212462201c79d293783b81214573a7b2aa52b6d7bf9ad9d003f https://downloads.filestash.app/latest/plugins/plg_gateway_sftp.zip /tmp/sftp.zip
+RUN mkdir -p filestash-enterprise/plugins && unzip -q /tmp/sftp.zip -d filestash-enterprise/plugins
+
+# Filestash's build-time configuration adapter replaces pkg/config/config_state.go.
+COPY backend/src/ server/
+COPY backend/patches/ /tmp/backend/
+RUN git apply /tmp/backend/*.patch
+
+FROM source AS build
+COPY backend/tests/config_state_test.go server/pkg/config/
+COPY backend/tests/local_*_test.go server/plugin/plg_backend_local/
+COPY backend/tests/sftp_keys_test.go server/plugin/plg_sftp_keys/
+COPY backend/tests/wopi_test.go server/plugin/plg_editor_wopi/
+COPY backend/tests/shares_test.go server/plugin/plg_application_shares/
+COPY backend/tests/transfers_test.go server/plugin/plg_middleware_transfer/
+COPY backend/tests/openid_test.go server/plugin/plg_authenticate_openid/
+
+# The image plugins link static archives with GNU ld's -l:filename syntax.
+ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    go test -tags fts5 ./server/pkg/config ./server/plugin/plg_authenticate_openid ./server/plugin/plg_backend_local \
+    ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
+    ./server/plugin/plg_middleware_transfer
+
+ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
+COPY frontend/src/ public/assets/
+COPY frontend/patches/ /tmp/frontend/
+RUN git apply /tmp/frontend/login.patch /tmp/frontend/admin-login.patch /tmp/frontend/admin-pages.patch && \
+    if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
+        git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch; \
+    fi
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    go build -tags fts5 -ldflags="-s -w -X github.com/mickael-kerjean/filestash/server/pkg/env.BUILD_REF=${IMAGE_VERSION}" \
+    -o /filestash ./cmd/main.go
+
+FROM machines/filestash:latest@sha256:8fe170ce7e7de06abf551a25707c874a296705d3a9540e4088beff5087a4720e
+COPY --from=build --chown=filestash:filestash /filestash /app/filestash
+COPY --from=build /src/filestash-enterprise/plugins/plg_gateway_sftp/LICENSE /app/LICENSE.sftp

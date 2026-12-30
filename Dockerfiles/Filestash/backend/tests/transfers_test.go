@@ -1,0 +1,193 @@
+package plg_middleware_transfer
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/mux"
+	. "github.com/mickael-kerjean/filestash/server/common"
+	"github.com/mickael-kerjean/filestash/server/middleware"
+	"github.com/mickael-kerjean/filestash/server/pkg/config"
+	"github.com/mickael-kerjean/filestash/server/pkg/env"
+	"github.com/mickael-kerjean/filestash/server/pkg/files"
+	local "github.com/mickael-kerjean/filestash/server/plugin/plg_backend_local"
+)
+
+func TestAdminTransfers(t *testing.T) {
+	m := &monitor{active: make(map[string]*transfer)}
+	router := mux.NewRouter()
+	if err := m.routes(router); err != nil {
+		t.Fatal(err)
+	}
+	admin := func(method, id, token string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, "/admin/api/transfers", strings.NewReader(fmt.Sprintf(`{"id":%q}`, id)))
+		r.Header.Set("X-Requested-With", "XmlHttpRequest")
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: expected status %d, got %d", method, want, w.Code)
+		}
+		if method == "GET" && want == 200 && !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal("cacheable admin data")
+		}
+		return w.Body.String()
+	}
+	Config.Get("auth.admin").Set("")
+	admin("GET", "", "", 403)
+	admin("DELETE", "x", "", 403)
+	Config.Get("auth.admin").Set("fixture")
+	config.InitSecretDerivate("0123456789abcdef")
+	b, _ := json.Marshal(NewAdminToken())
+	token, err := EncryptString(env.SECRET_KEY_DERIVATE_FOR_ADMIN, string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin("DELETE", "", token, 404)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file")
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	session := map[string]string{"type": "local", "path": dir + "/", "password": "private-credential"}
+	done := make(chan struct{}, 1)
+	// Leave an upload idle in Read. Cancelling it must unblock the handler
+	// even if the client never sends another byte.
+	server := httptest.NewServer(middleware.NewMiddlewareChain(func(app *App, w http.ResponseWriter, r *http.Request) {
+		defer func() { done <- struct{}{} }()
+		app.Backend = &local.Local{}
+		app.Session = session
+		m.track(files.FileSave)(app, w, r)
+	}, nil))
+	defer server.Close()
+	conn, err := net.DialTimeout("tcp", server.Listener.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprint(conn, "POST /api/files/save?path=/file&share=private-link HTTP/1.1\r\nHost: test\r\nContent-Length: 1000\r\n\r\npart")
+	var id string
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		raw := admin("GET", "", token, 200)
+		if strings.Contains(raw, "private-") {
+			t.Fatal("leaked session or query")
+		}
+		var view struct {
+			Results []struct {
+				ID, Path     string
+				Bytes, Total int64
+			}
+		}
+		if err := json.Unmarshal([]byte(raw), &view); err != nil {
+			t.Fatal(err)
+		}
+		if rows := view.Results; len(rows) == 1 && rows[0].Bytes == 4 && rows[0].Total == 1000 && rows[0].Path == "/file" {
+			id = rows[0].ID
+			break
+		}
+		time.Sleep(time.Millisecond * 5)
+	}
+	if id == "" {
+		t.Fatal("no progress reported for stalled upload")
+	}
+	admin("GET", "", "", 403)
+	admin("DELETE", id, "", 403)
+	admin("DELETE", "unknown", token, 404)
+	// A second request for the same destination must be unaffected.
+	m.mu.Lock()
+	m.active["other"] = &transfer{path: "/file", stop: func() { t.Error("cancelled the wrong stream") }}
+	m.mu.Unlock()
+	admin("DELETE", id, token, 200)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stalled read was not cancelled")
+	}
+	admin("DELETE", id, token, 404)
+	if len(m.active) != 1 || m.active["other"] == nil {
+		t.Fatal("cancellation was not isolated to the selected ID")
+	}
+	delete(m.active, "other")
+	check := func(want string) {
+		t.Helper()
+		entries, _ := os.ReadDir(dir)
+		data, _ := os.ReadFile(path)
+		st, err := os.Stat(path)
+		if len(entries) != 1 || string(data) != want || err != nil || st.Mode().Perm() != 0600 {
+			t.Fatal("lost file, permissions or temporary file cleanup")
+		}
+	}
+	check("original")
+	app := &App{Backend: &local.Local{}, Session: session}
+	req := httptest.NewRequest("POST", "/api/files/save?path=/file", strings.NewReader("replacement"))
+	w := httptest.NewRecorder()
+	m.track(files.FileSave)(app, w, req)
+	if w.Code != 200 || len(m.active) != 0 {
+		t.Fatal("replacement failed")
+	}
+	check("replacement")
+	app = &App{Backend: &local.Local{}, Session: session}
+	req = httptest.NewRequest("GET", "/api/files/cat?path=/file", nil)
+	req.Header.Set("Range", "bytes=0-3")
+	w = httptest.NewRecorder()
+	m.track(files.FileCat)(app, w, req)
+	if w.Code != 206 || w.Body.String() != "repl" || len(m.active) != 0 {
+		t.Fatal("incorrect range response")
+	}
+}
+
+func TestTransferScope(t *testing.T) {
+	m := &monitor{active: make(map[string]*transfer)}
+	handler := m.track(func(_ *App, w http.ResponseWriter, _ *http.Request) {
+		if len(m.active) != 0 {
+			t.Fatal("counted a non-transfer")
+		}
+	})
+	for _, url := range []string{"/api/files/ls?path=/", "/api/files/cat?path=/file&thumbnail=true", "/admin/api/transfers"} {
+		handler(&App{Backend: &local.Local{}}, httptest.NewRecorder(), httptest.NewRequest("GET", url, nil))
+	}
+}
+
+type archiveInput struct {
+	IBackend
+	opened, closed int
+}
+
+func (in *archiveInput) Cat(string) (io.ReadCloser, error) {
+	in.opened++
+	return in, nil
+}
+
+func (in *archiveInput) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+func (in *archiveInput) Close() error             { in.closed++; return nil }
+
+func TestArchiveCleanup(t *testing.T) {
+	in := &archiveInput{}
+	app := &App{Backend: in, Session: map[string]string{"type": "local", "path": "/"}}
+	req := httptest.NewRequest("GET", "/api/files/zip?path=/a&path=/b", nil)
+	files.FileDownloader(app, httptest.NewRecorder(), req)
+	if in.opened != 2 || in.closed != in.opened {
+		t.Fatal("archive input leaked on copy error")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	files.FileDownloader(app, httptest.NewRecorder(), req.WithContext(ctx))
+	if in.opened != 2 {
+		t.Fatal("opened more inputs after cancellation")
+	}
+}

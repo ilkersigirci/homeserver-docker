@@ -1,0 +1,55 @@
+{
+  "general": {
+    "force_ssl": true,
+    "editor": "base",
+    "logout": "/login",
+    "display_hidden": true
+  },
+  "features": {
+    "sftp": { "target": "local", "enable": true },
+    "site": { "enable": true, "autoindex": false },
+    "mcp": { "enable": true },
+    "video": { "enable_transcoder": false },
+    "office": { "enable": true }
+  },
+  "middleware": {
+    "identity_provider": {
+      "type": "openid",
+      "params": {
+        "OpenID_Config_URL": "{{ .ENV_FILESTASH_DISCOVERY_URL }}",
+        "Client_ID": "{{ .ENV_FILESTASH_CLIENT_ID }}",
+        "Client_Secret": "{{ .ENV_FILESTASH_CLIENT_SECRET }}",
+        "Scope": "openid profile email groups"
+      }
+    },
+    "attribute_mapping": {
+      "related_backend": "local, S3, samba",
+      "params": {
+        "local": {
+          "type": "local",
+          "password": "{{ .ENV_LOCAL_BACKEND_SECRET }}",
+          "path": "/mnt/"
+        },
+        "S3": {
+          "type": "s3",
+          "access_key_id": "{{ .ENV_FILESTASH_S3_ACCESS_KEY_ID }}",
+          "secret_access_key": "{{ .ENV_FILESTASH_S3_SECRET_ACCESS_KEY }}",
+          "region": "{{ .ENV_S3_REGION }}",
+          "endpoint": "{{ .ENV_S3_URL }}"
+        },
+        "samba": {
+          "type": "samba",
+          "host": "{{ .ENV_FILESTASH_SMB_HOST }}",
+          "username": "{{ .ENV_FILESTASH_SMB_USERNAME }}",
+          "password": "{{ .ENV_FILESTASH_SMB_PASSWORD }}"
+        }
+      }
+    }
+  },
+  "connections": [
+    { "label": "SFTP", "type": "sftp" },
+    { "label": "S3", "type": "s3" },
+    { "label": "local", "type": "local" },
+    { "label": "samba", "type": "samba" }
+  ]
+}

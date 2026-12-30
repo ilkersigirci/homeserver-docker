@@ -1,0 +1,66 @@
+The first listing can finish before the sidebar subscribes, and the root
+has no data-path row to update. The sidebar also builds the entire tree
+behind its More button on every visit. Read the current directory on
+subscription and build the next page only when requested.
+
+Remove when a cold visit and a return to the root both show the folders
+and opening a directory with thousands of children builds only the visible
+page. A selected folder beyond the first page must stay reachable.
+
+diff --git a/public/assets/components/sidebar_files.js b/public/assets/components/sidebar_files.js
+index 2df4b0a..431890a 100644
+--- a/public/assets/components/sidebar_files.js
++++ b/public/assets/components/sidebar_files.js
+@@ -41,7 +41,9 @@ export default async function ctrlNavigationPane(render, { $sidebar, path }) {
+         return () => cleaners.map((fn) => fn());
+     }).pipe(
++        rxjs.startWith(dirname),
+         rxjs.mergeMap(async(path) => {
+             const $ul = await _createListOfFiles(path, {});
+-            qs($sidebar, `[data-path="${CSS.escape(path)}"] ul`).replaceWith($ul);
++            const selector = path === "/" ? '[data-bind="your-files"] > ul' : `[data-path="${CSS.escape(path)}"] ul`;
++            $sidebar.querySelector(selector)?.replaceWith($ul);
+         }),
+         rxjs.catchError((err) => {
+@@ -106,8 +108,8 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+             .sort((a, b) => a.localeCompare(b));
+ 
+-    const $lis = document.createDocumentFragment();
+-    const $fragment = document.createDocumentFragment();
++    const active = whats.indexOf(basename);
++    if (active >= MAX_DISPLAY) whats.unshift(...whats.splice(active, 1));
+     const $ul = document.createElement("ul");
+-    for (let i=0; i<whats.length; i++) {
++    function item(i) {
+         const currpath = path + whats[i] + "/";
+         const $li = createElement(`
+@@ -153,7 +155,10 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+         }
+ 
+-        if (i <= MAX_DISPLAY) $lis.appendChild($li);
+-        else $fragment.appendChild($li);
+-        if (i === MAX_DISPLAY) {
++        return $li;
++    }
++    function appendPage(start) {
++        const end = Math.min(start + MAX_DISPLAY, whats.length);
++        for (let i=start; i<end; i++) $ul.appendChild(item(i));
++        if (end < whats.length) {
+             const $more = createElement(`
+                 <li title="..." class="no-select pointer">
+@@ -161,12 +166,12 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+                 </li>
+             `);
+-            $lis.appendChild($more);
++            $ul.appendChild($more);
+             $more.onclick = () => {
+-                $ul.appendChild($fragment);
+                 $more.remove();
++                appendPage(end);
+             };
+         }
+     }
+-    $ul.appendChild($lis);
++    appendPage(0);
+     return $ul;
+ }

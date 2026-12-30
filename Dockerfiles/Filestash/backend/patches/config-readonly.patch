@@ -1,0 +1,28 @@
+Filestash saves plugin defaults during startup. Ignore that expected
+read-only result while keeping explicit admin writes forbidden. Report
+startup errors even before the configured log level is available.
+
+Remove with the config_state.go adapter when Filestash can load a
+read-only file with environment secrets. Check that a missing key
+stops startup and saving from the admin console returns HTTP 403.
+
+diff --git a/server/pkg/config/config.go b/server/pkg/config/config.go
+index c160803..07ad8e4 100644
+--- a/server/pkg/config/config.go
++++ b/server/pkg/config/config.go
+@@ -140,5 +140,6 @@ func (this *Configuration) Load() error {
+ 	cFile, err := LoadConfig()
+ 	if err != nil {
+-		Log.Error("config::load %s", err)
++		// Log levels are initialized only after a successful load.
++		Log.Stdout("config::load %s", err)
+ 		return err
+ 	}
+@@ -236,5 +237,6 @@ func (this *Configuration) Save() {
+ 	buf.Write(conn)
+ 	buf.WriteByte('}')
+-	if err := SaveConfig(PrettyPrint(buf.Bytes())); err != nil {
++	// Plugins also call Save when registering their defaults at startup.
++	if err := SaveConfig(PrettyPrint(buf.Bytes())); err != nil && err != errReadOnly {
+ 		Log.Error("config::save %s", err.Error())
+ 	}

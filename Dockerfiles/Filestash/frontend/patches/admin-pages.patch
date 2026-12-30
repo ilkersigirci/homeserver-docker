@@ -1,0 +1,54 @@
+Filestash hardcodes the admin routes and sidebar. Register Shares and
+Transfers here and let the menu wrap on phones. Both pages use the native
+admin session and work independently of file manager extensions.
+
+Remove each entry when upstream provides its page or a navigation hook.
+Check direct navigation, expired sessions and the mobile menu.
+
+diff --git a/public/assets/boot/router_backoffice.js b/public/assets/boot/router_backoffice.js
+index 0654aa8..159ea96 100644
+--- a/public/assets/boot/router_backoffice.js
++++ b/public/assets/boot/router_backoffice.js
+@@ -2,4 +2,6 @@ const routes = {
+     "/admin/storage": "/pages/adminpage/ctrl_storage.js",
+     "/admin/workflow.*": "/pages/adminpage/ctrl_workflow.js",
++    "/admin/shares": "/pages/adminpage/ctrl_shares.js",
++    "/admin/transfers": "/pages/adminpage/ctrl_transfers.js",
+     "/admin/activity": "/pages/adminpage/ctrl_activity.js",
+     "/admin/settings": "/pages/adminpage/ctrl_settings.js",
+diff --git a/public/assets/pages/adminpage/decorator_sidemenu.css b/public/assets/pages/adminpage/decorator_sidemenu.css
+index 5fea57b..1a28508 100644
+--- a/public/assets/pages/adminpage/decorator_sidemenu.css
++++ b/public/assets/pages/adminpage/decorator_sidemenu.css
+@@ -92,4 +92,5 @@
+ 
+     .component_menu_sidebar {
++        box-sizing: border-box;
+         width: 100%;
+         height: initial;
+@@ -103,4 +104,6 @@
+         align-items: center;
+         padding-left: 10px;
++        flex-wrap: wrap;
++        row-gap: 6px;
+     }
+     .component_menu_sidebar ul li {
+diff --git a/public/assets/pages/adminpage/decorator_sidemenu.js b/public/assets/pages/adminpage/decorator_sidemenu.js
+index 8ff67aa..a18723b 100644
+--- a/public/assets/pages/adminpage/decorator_sidemenu.js
++++ b/public/assets/pages/adminpage/decorator_sidemenu.js
+@@ -36,4 +36,14 @@ export default function(ctrl, opts = {}) {
+                             </a>
+                         </li>
++                        <li>
++                            <a href="${toHref("/admin/shares")}" data-link>
++                                Shares
++                            </a>
++                        </li>
++                        <li>
++                            <a href="${toHref("/admin/transfers")}" data-link>
++                                Transfers
++                            </a>
++                        </li>
+                         <li>
+                             <a href="${toHref("/admin/activity")}" data-link>

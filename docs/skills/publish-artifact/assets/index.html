@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Artifacts · Ilkerflix</title>
+<link rel="icon" href="data:,">
+<style>
+* {box-sizing:border-box}
+:root {color-scheme:dark; font:16px system-ui,sans-serif; color:#f2f6fb; background:#0b0f15}
+body {margin:0; background:radial-gradient(65% 35% at 77% 0,#112733,transparent); min-height:100vh}
+header {display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #27303b; padding:20px 6vw}
+header b {display:flex; align-items:center; gap:11px; font-size:17px; letter-spacing:-.5px}
+svg {width:29px; stroke:#6de3c7; fill:none; stroke-width:1.8; stroke-linejoin:round}
+small,span {font:12px ui-monospace,monospace; color:#a3b2c2}
+main {width:min(1120px,88vw); margin:auto; padding:clamp(50px,9vw,112px) 0}
+h1 {font-size:clamp(42px,6vw,72px); letter-spacing:-.065em; font-weight:620; margin:0 0 12px}
+p {color:#a8b5c5; line-height:1.6; margin:0}
+nav {display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin:52px 0 18px}
+input {background:#111820; border:1px solid #34404c; border-radius:10px; padding:11px 14px; font:inherit; color:inherit; width:min(100%,280px)}
+input:focus-visible, a:focus-visible {outline:2px solid #73e5c8}
+section {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr)); gap:18px}
+.card {position:relative; overflow:hidden; display:flex; flex-direction:column; gap:9px; padding:0 22px 26px; border-radius:18px; color:inherit; text-decoration:none; background:#131a23; border:1px solid #273443}
+.card::before {content:""; height:136px; margin:0 -22px 14px; background:
+  radial-gradient(#d9fff64a 1px,transparent 1px) 0 0/19px 19px,
+  repeating-radial-gradient(ellipse 75% 165% at 8% 156%,transparent 0 15px,#76edcf88 16px,transparent 17px 23px),
+  linear-gradient(145deg,#112429,#17534e)}
+.card:nth-child(3n+2)::before {filter:hue-rotate(75deg)}
+.card:nth-child(3n)::before {filter:hue-rotate(168deg)}
+.card::after {content:"↗"; position:absolute; right:18px; top:16px; display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:#0a101ac9; font-size:21px}
+.card:hover {border-color:#75deca; background:#192331}
+.card:hover::after {color:#08201c; background:#75deca}
+.card b {font-size:21px; letter-spacing:-.6px; font-weight:560; overflow-wrap:anywhere}
+[hidden] {display:none}
+</style>
+</head>
+<body>
+<header>
+  <b><svg viewBox="0 0 30 28" aria-hidden="true"><path d="M2 8 15 2 28 8 15 14ZM2 14l13 6 13-6M2 20l13 6 13-6"/></svg>Ilkerflix</b>
+  <small>PRIVATE NETWORK</small>
+</header>
+<main>
+  <h1>Artifacts</h1>
+  <p>Interactive maps, reports and experiments from the homelab.</p>
+  <nav><small id="count" role="status"></small><input type="search" placeholder="Find an artifact" aria-label="Find an artifact"></nav>
+  <section><!-- cards --></section>
+</main>
+<script>
+const input = document.querySelector("input")
+function filter() {
+  let total = 0
+  for (const item of document.querySelectorAll(".card")) {
+    item.hidden = !item.textContent.toLowerCase().includes(input.value.trim().toLowerCase())
+    if (!item.hidden) total++
+  }
+  document.getElementById("count").textContent = total + (total === 1 ? " artifact" : " artifacts")
+}
+input.oninput = filter
+filter()
+</script>
+</body>
+</html>

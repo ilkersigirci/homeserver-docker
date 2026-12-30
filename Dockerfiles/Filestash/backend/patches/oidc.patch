@@ -1,0 +1,167 @@
+The authentication callback cannot read the browser's login cookie and
+Filestash normally starts admin sessions only after a password check.
+Pass the cookie as a server parameter to the OpenID plugin. Use its
+verified group decision only after storage login succeeds. Clear previous
+privileges on other logins and logout.
+
+Remove when Filestash supports browser-bound OpenID callbacks and native
+admin group mapping. Check account switching, logout and password recovery.
+Retire the module changes with the local plugin and its signed-token tests.
+
+diff --git a/go.mod b/go.mod
+index 7855f83..8d3e0f3 100644
+--- a/go.mod
++++ b/go.mod
+@@ -11,4 +11,5 @@ require (
+ 	github.com/bluekeyes/go-gitdiff v0.8.1
+ 	github.com/bmatcuk/doublestar/v4 v4.10.0
++	github.com/coreos/go-oidc/v3 v3.22.0
+ 	github.com/creack/pty v1.1.24
+ 	github.com/cretz/bine v0.2.0
+@@ -16,4 +17,5 @@ require (
+ 	github.com/fclairamb/ftpserverlib v0.32.4
+ 	github.com/go-git/go-git/v6 v6.0.0-alpha.3
++	github.com/go-jose/go-jose/v4 v4.1.8
+ 	github.com/go-ldap/ldap/v3 v3.4.13
+ 	github.com/go-redis/redis/v8 v8.11.5
+@@ -105,5 +107,4 @@ require (
+ 	github.com/go-git/gcfg/v2 v2.0.2 // indirect
+ 	github.com/go-git/go-billy/v6 v6.0.0-alpha.1 // indirect
+-	github.com/go-jose/go-jose/v4 v4.1.3 // indirect
+ 	github.com/go-krb5/krb5 v0.1.1-0.20261120234438-212c1113b57b // indirect
+ 	github.com/go-krb5/x v0.4.1 // indirect
+diff --git a/go.sum b/go.sum
+index cc27586..477cb4b 100644
+--- a/go.sum
++++ b/go.sum
+@@ -80,4 +80,6 @@ github.com/cloudflare/circl v1.6.3/go.mod h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJ
+ github.com/cncf/xds/go v0.0.0-20251210132809-ee656c7534f5 h1:6xNmx7iTtyBRev0+D/Tv1FZd4SCg8axKApyNyRsAt/w=
+ github.com/cncf/xds/go v0.0.0-20251210132809-ee656c7534f5/go.mod h1:KdCmV+x/BuvyMxRnYBlmVaq4OLiKW6iRQfvC62cvdkI=
++github.com/coreos/go-oidc/v3 v3.22.0 h1:y8M77qLxyngarwgF2GyM8BNksxlcvofh5o/47cZNA+s=
++github.com/coreos/go-oidc/v3 v3.22.0/go.mod h1:hXahH/nlbP1Mi2E5FvVsIQVa6ZM2UlLSDizduhbtoDw=
+ github.com/creack/pty v1.1.24 h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s=
+ github.com/creack/pty v1.1.24/go.mod h1:08sCNb52WyoAwi2QDyzUCTgcvVFhUzewun7wtTfvcwE=
+@@ -138,6 +140,6 @@ github.com/go-git/go-git-fixtures/v6 v6.0.0-20260422085740-0c07409f52ec/go.mod h
+ github.com/go-git/go-git/v6 v6.0.0-alpha.3 h1:lJGritJ5AcC0X7buV0lReZ4cEHqcKB3Ab2ZjD3Ku+Ss=
+ github.com/go-git/go-git/v6 v6.0.0-alpha.3/go.mod h1:DGnqu+twdAgtDx/4tQTWFrVE1an+2ACph3W9yOfSJZM=
+-github.com/go-jose/go-jose/v4 v4.1.3 h1:CVLmWDhDVRa6Mi/IgCgaopNosCaHz7zrMeF9MlZRkrs=
+-github.com/go-jose/go-jose/v4 v4.1.3/go.mod h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=
++github.com/go-jose/go-jose/v4 v4.1.8 h1:k38WifTutpGuqt6Imq9xW1OgCvnWFri0Nz7FnfiACM8=
++github.com/go-jose/go-jose/v4 v4.1.8/go.mod h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=
+ github.com/go-krb5/krb5 v0.1.1-0.20260910042439-3e50d4009c09 h1:1l1m/rBH6ScTo3hMvY0nnKdlT4nrvtt0Al6aLgacXVk=
+ github.com/go-krb5/krb5 v0.1.1-0.20260910042439-3e50d4009c09/go.mod h1:zwSiylPx5uyIHjXu6jd68Uvs3+I0VBi5us5KQWd4iT0=
+diff --git a/server/pkg/admin/handler.go b/server/pkg/admin/handler.go
+index ffb6c51..5e9104a 100644
+--- a/server/pkg/admin/handler.go
++++ b/server/pkg/admin/handler.go
+@@ -68,10 +68,27 @@ func AdminSessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Reque
+ 
+ 	// Step 3: Send response to the client
+-	body, _ := json.Marshal(NewAdminToken())
+-	obfuscate, err := EncryptString(SECRET_KEY_DERIVATE_FOR_ADMIN, string(body))
++	obfuscate, err := SetSession(res, true)
+ 	if err != nil {
+ 		SendErrorResult(res, err)
+ 		return
+ 	}
++	if req.Header.Get("Accept") == "application/json" {
++		SendSuccessResult(res, map[string]string{"access_token": obfuscate})
++		return
++	}
++	SendSuccessResult(res, true)
++}
++
++// Replace any previous admin session on sign-in, including account switches.
++func SetSession(res http.ResponseWriter, authenticated bool) (string, error) {
++	if !authenticated {
++		http.SetCookie(res, &http.Cookie{Name: COOKIE_NAME_ADMIN, Path: COOKIE_PATH_ADMIN, MaxAge: -1})
++		return "", nil
++	}
++	body, _ := json.Marshal(NewAdminToken())
++	obfuscate, err := EncryptString(SECRET_KEY_DERIVATE_FOR_ADMIN, string(body))
++	if err != nil {
++		return "", err
++	}
+ 	http.SetCookie(res, &http.Cookie{
+ 		Name:     COOKIE_NAME_ADMIN,
+@@ -79,11 +96,9 @@ func AdminSessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Reque
+ 		Path:     COOKIE_PATH_ADMIN,
+ 		MaxAge:   60 * 60, // valid for 1 hour
++		HttpOnly: true,
++		Secure:   Config.Get("general.force_ssl").Bool(),
+ 		SameSite: http.SameSiteStrictMode,
+ 	})
+-	if req.Header.Get("Accept") == "application/json" {
+-		SendSuccessResult(res, map[string]string{"access_token": obfuscate})
+-		return
+-	}
+-	SendSuccessResult(res, true)
++	return obfuscate, nil
+ }
+ 
+diff --git a/server/pkg/session/handler_auth_direct.go b/server/pkg/session/handler_auth_direct.go
+index 1a87a0a..a1aaecb 100644
+--- a/server/pkg/session/handler_auth_direct.go
++++ b/server/pkg/session/handler_auth_direct.go
+@@ -14,4 +14,5 @@ import (
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/utils"
+ 
++	"github.com/mickael-kerjean/filestash/server/pkg/admin"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/files"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/journal"
+@@ -78,4 +79,5 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	}
+ 	token.Inject(res, req, obfuscate)
++	admin.SetSession(res, false)
+ 	if Config.Get("features.protection.iframe").String() != "" {
+ 		res.Header().Set("Bearer", obfuscate)
+diff --git a/server/pkg/session/handler_auth_idp.go b/server/pkg/session/handler_auth_idp.go
+index f952866..8db434f 100644
+--- a/server/pkg/session/handler_auth_idp.go
++++ b/server/pkg/session/handler_auth_idp.go
+@@ -17,4 +17,5 @@ import (
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/utils"
+ 
++	"github.com/mickael-kerjean/filestash/server/pkg/admin"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/cookie"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/files"
+@@ -130,4 +131,8 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
+ 	// - target of a html form. eg: ldap, mysql, ...
+ 	// - identity provider redirection uri. eg: oauth2, openid, ...
++	openID := Config.Get("middleware.identity_provider.type").String() == "openid"
++	if login, err := req.Cookie("oidc_login"); openID && err == nil {
++		idpParams["oidc_login"] = login.Value
++	}
+ 	pluginCallback, err := plugin.Callback(formData, idpParams, res)
+ 	if err == ErrAuthenticationFailed {
+@@ -299,4 +304,8 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
+ 		return
+ 	}
++	if _, err := admin.SetSession(res, openID && pluginCallback["filestash_admin"] == "true"); err != nil {
++		SendErrorResult(res, err)
++		return
++	}
+ 	token.Inject(res, req, obfuscate)
+ 	http.SetCookie(res, cookie.Create(&http.Cookie{
+diff --git a/server/pkg/session/handler_logout.go b/server/pkg/session/handler_logout.go
+index b681ade..3751196 100644
+--- a/server/pkg/session/handler_logout.go
++++ b/server/pkg/session/handler_logout.go
+@@ -9,4 +9,5 @@ import (
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/utils"
+ 
++	"github.com/mickael-kerjean/filestash/server/pkg/admin"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/journal"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/token"
+@@ -32,10 +33,5 @@ func SessionLogout(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	}()
+ 	token.Clear(res, req)
+-	http.SetCookie(res, &http.Cookie{
+-		Name:   COOKIE_NAME_ADMIN,
+-		Value:  "",
+-		MaxAge: -1,
+-		Path:   COOKIE_PATH_ADMIN,
+-	})
++	admin.SetSession(res, false)
+ 	http.SetCookie(res, &http.Cookie{
+ 		Name:   COOKIE_NAME_PROOF,

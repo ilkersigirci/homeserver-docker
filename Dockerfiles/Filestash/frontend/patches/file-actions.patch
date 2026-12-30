@@ -1,0 +1,45 @@
+Drag and drop cannot move a selection into an arbitrary folder on touch
+screens. Attach Move and Upload to Filestash's toolbar, share its selection
+count for this page only and let the header own search so clearing a
+selection cannot open another search box.
+
+Remove when the stock file manager provides a multi-item destination
+picker, accessible per-file actions and persistent search on desktop
+and mobile. Check these with the default Filestash styles.
+
+diff --git a/public/assets/pages/filespage/ctrl_submenu.js b/public/assets/pages/filespage/ctrl_submenu.js
+index c91c786..7f592b3 100644
+--- a/public/assets/pages/filespage/ctrl_submenu.js
++++ b/public/assets/pages/filespage/ctrl_submenu.js
+@@ -13,4 +13,5 @@ import "../../components/icon.js";
+ import { createModal } from "../../components/modal.js";
+ 
++import installFileActions from "./file_actions.js";
+ import componentShare from "./modal_share.js";
+ import componentTag from "./modal_tag.js";
+@@ -55,8 +56,9 @@ export default async function(render) {
+     const getSelectionLength$ = getSelection$().pipe(
+         rxjs.map(() => lengthSelection()), // <- potentially expensive, hence the share
+-        rxjs.shareReplay(),
++        rxjs.shareReplay({ bufferSize: 1, refCount: true }),
+     );
+     const $scroll = assert.type($page.closest(".scroll-y"), HTMLElement);
+     componentLeft(createRender(qs($page, ".action.left")), { $scroll, getSelectionLength$ });
++    installFileActions($page, getSelectionLength$);
+     componentRight(createRender(qs($page, ".action.right")), { getSelectionLength$ });
+ 
+@@ -327,6 +329,6 @@ function componentRight(render, { getSelectionLength$ }) {
+                 }),
+             ),
+-            // feature: search box
+-            rxjs.merge(
++            // The file manager header already offers persistent search.
++            document.querySelector(".file-manager-search") ? rxjs.EMPTY : rxjs.merge(
+                 rxjs.merge(
+                     onClick(qs($page, `[data-action="search"]`)),
+@@ -410,4 +412,5 @@ export function init() {
+         loadCSS(import.meta.url, "../../css/designsystem_dropdown.css"),
+         loadCSS(import.meta.url, "./ctrl_submenu.css"),
++        loadCSS(import.meta.url, "./file_actions.css"),
+         loadCSS(import.meta.url, "./modal_share.css"),
+         loadCSS(import.meta.url, "./modal_tag.css"),

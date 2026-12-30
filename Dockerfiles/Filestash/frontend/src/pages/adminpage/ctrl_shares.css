@@ -1,0 +1,139 @@
+.admin-shares {
+  color: var(--dark);
+  overflow-wrap: anywhere;
+}
+.component_page_admin .admin-shares h2 {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.admin-shares .tools,
+.admin-shares footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.admin-shares input,
+.admin-shares select,
+.admin-shares button {
+  font: inherit;
+  background: white;
+  color: inherit;
+  padding: 8px 12px;
+  border: 1px solid #cbd2d6;
+  border-radius: 4px;
+}
+.admin-shares input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.admin-shares button:hover {
+  background: #f0f5fa;
+}
+.admin-shares [role="status"],
+.admin-shares small,
+.admin-shares td span {
+  font-size: 0.9rem;
+  color: #596571;
+}
+.admin-shares table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: white;
+}
+.admin-shares th,
+.admin-shares td {
+  text-align: left;
+  line-height: 1.45;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.admin-shares th {
+  background: #eef1f4;
+  font-weight: 500;
+}
+.admin-shares th:first-child {
+  width: 30%;
+}
+.admin-shares th:nth-child(3) {
+  width: 110px;
+}
+.admin-shares td button {
+  padding: 7px 10px;
+  font-size: 0.9rem;
+}
+.admin-shares tr > :last-child {
+  text-align: right;
+  width: 182px;
+}
+.admin-shares td button + * {
+  margin-left: 8px;
+}
+.admin-shares td a,
+.admin-shares small {
+  display: block;
+  margin-top: 4px;
+}
+.component_page_admin .admin-shares td a {
+  color: #185886;
+  font:
+    0.875rem "Source Code Pro",
+    monospace;
+}
+.admin-shares a[href] {
+  text-decoration: underline;
+}
+.admin-shares .danger,
+.admin-shares .expired {
+  color: #a1272c;
+}
+.admin-shares button.danger:hover {
+  background: #fff3f3;
+}
+.admin-shares dialog {
+  box-sizing: border-box;
+  width: min(430px, 92vw);
+  padding: 22px;
+  border: none;
+  border-radius: 6px;
+  color: inherit;
+}
+.admin-shares dialog::backdrop {
+  background: #10192366;
+}
+.admin-shares h3 {
+  margin-top: 0;
+}
+.admin-shares footer {
+  justify-content: flex-end;
+}
+.admin-shares dialog button.danger,
+.admin-shares dialog button.danger:hover {
+  background: #a1272c;
+  color: white;
+}
+@media (max-width: 1080px) {
+  .admin-shares table:not([hidden]),
+  .admin-shares tbody,
+  .admin-shares tr,
+  .admin-shares td {
+    display: block;
+  }
+  .admin-shares thead {
+    display: none;
+  }
+  .admin-shares tr {
+    padding: 12px;
+    border-block-start: 1px solid var(--border);
+  }
+  .admin-shares td,
+  .admin-shares tr > :last-child {
+    text-align: left;
+    border: none;
+    padding: 4px 0;
+    width: auto;
+  }
+  .admin-shares td[title]:not(.expired)::before {
+    content: "Expires ";
+  }
+}
