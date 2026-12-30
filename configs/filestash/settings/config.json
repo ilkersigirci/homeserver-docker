@@ -1,13 +1,16 @@
 {
   "general": {
     "force_ssl": true,
+    "cookie_timeout": 720,
     "editor": "base",
     "logout": "/login",
     "display_hidden": true
   },
+  "log": { "enable": false },
   "features": {
     "sftp": { "target": "local", "enable": true },
     "site": { "enable": true, "autoindex": false },
+    "protection": { "enable_chromecast": false },
     "mcp": { "enable": true },
     "video": { "enable_transcoder": false },
     "office": { "enable": true }
@@ -47,7 +50,6 @@
     }
   },
   "connections": [
-    { "label": "SFTP", "type": "sftp" },
     { "label": "S3", "type": "s3" },
     { "label": "local", "type": "local" },
     { "label": "samba", "type": "samba" }

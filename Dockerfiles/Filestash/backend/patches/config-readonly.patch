@@ -1,13 +1,15 @@
-Filestash saves plugin defaults during startup. Ignore that expected
+Filestash saves plugin defaults during startup. Ignore the expected
 read-only result while keeping explicit admin writes forbidden. Report
-startup errors even before the configured log level is available.
+startup errors before the log level is available. An inherited admin
+password must never override an SSO-only configuration. The read-only
+console has no use for the session key or password hashes.
 
-Remove with the config_state.go adapter when Filestash can load a
-read-only file with environment secrets. Check that a missing key
-stops startup and saving from the admin console returns HTTP 403.
+Remove with the config_state.go adapter when upstream supports read-only
+settings, redacted credentials and disabling local passwords. Verify
+startup, the locked admin account and HTTP 403 on writes.
 
 diff --git a/server/pkg/config/config.go b/server/pkg/config/config.go
-index c160803..07ad8e4 100644
+index c160803..9574428 100644
 --- a/server/pkg/config/config.go
 +++ b/server/pkg/config/config.go
 @@ -140,5 +140,6 @@ func (this *Configuration) Load() error {
@@ -18,6 +20,13 @@ index c160803..07ad8e4 100644
 +		Log.Stdout("config::load %s", err)
  		return err
  	}
+@@ -200,5 +201,5 @@ func flattenJSON(prefix string, m map[string]any) map[string]any {
+ func (this *Configuration) Initialise() {
+ 	shouldSave := false
+-	if env := os.Getenv("ADMIN_PASSWORD"); env != "" {
++	if env := os.Getenv("ADMIN_PASSWORD"); env != "" && !SSOOnly() {
+ 		shouldSave = true
+ 		this.Get("auth.admin").Set(env)
 @@ -236,5 +237,6 @@ func (this *Configuration) Save() {
  	buf.Write(conn)
  	buf.WriteByte('}')
@@ -26,3 +35,22 @@ index c160803..07ad8e4 100644
 +	if err := SaveConfig(PrettyPrint(buf.Bytes())); err != nil && err != errReadOnly {
  		Log.Error("config::save %s", err.Error())
  	}
+@@ -376,5 +378,5 @@ func (this *Configuration) MarshalJSON() ([]byte, error) {
+ 		}
+ 	}
+-	return Form{Form: append(this.state.Load().forms, Form{
++	return FormToJSON(Form{Form: append(this.state.Load().forms, Form{
+ 		Title: "constant",
+ 		Elmnts: []FormElement{
+@@ -382,5 +384,10 @@ func (this *Configuration) MarshalJSON() ([]byte, error) {
+ 			{Name: "license", Type: "text", ReadOnly: true, Value: LICENSE},
+ 		},
+-	})}.MarshalJSON()
++	})}, func(el FormElement) any {
++		if el.Type == "password" || el.Type == "bcrypt" {
++			el.Value, el.Default, el.ReadOnly = nil, nil, true
++		}
++		return el
++	})
+ }
+ 

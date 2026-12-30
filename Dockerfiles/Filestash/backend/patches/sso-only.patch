@@ -1,0 +1,231 @@
+The stock authlock plugin only blocks direct storage login. Hide the
+password and setup screens and disable the site index's Basic challenge.
+Reject sessions without an OpenID login and enforce cookie expiry on the
+server. The SSH gateway uses the SDK over loopback. Scoped shares keep
+their own access rules.
+
+MCP decrypts bearer tokens independently. Reuse the native session check
+at connection time and on each operation. Shares cannot authorize MCP.
+
+Remove the UI and session guards when authlock covers admin and restored
+sessions. Drop the MCP changes when it checks the same credentials as
+Drive. Test upgrades with old cookies, MCP, SFTP and a published share.
+
+diff --git a/server/pkg/admin/token.go b/server/pkg/admin/token.go
+index fc18ed3..ac4f99a 100644
+--- a/server/pkg/admin/token.go
++++ b/server/pkg/admin/token.go
+@@ -3,4 +3,6 @@ package admin
+ import (
+ 	"time"
++
++	"github.com/mickael-kerjean/filestash/server/pkg/config"
+ )
+ 
+@@ -12,18 +14,22 @@ type AdminToken struct {
+ 	Claim  string    `json:"token"`
+ 	Expire time.Time `json:"time"`
++	SSO    bool      `json:"sso,omitempty"`
+ }
+ 
+ func NewAdminToken() AdminToken {
++	lifetime := 24 * time.Hour
++	if config.SSOOnly() {
++		lifetime = time.Hour // match the admin cookie
++	}
+ 	return AdminToken{
+ 		Claim:  ADMIN_CLAIM,
+-		Expire: time.Now().Add(time.Hour * 24),
++		Expire: time.Now().Add(lifetime),
++		SSO:    config.SSOOnly(),
+ 	}
+ }
+ 
+ func (this AdminToken) IsAdmin() bool {
+-	if this.Claim != ADMIN_CLAIM {
+-		return false
+-	}
+-	return true
++	// Sessions issued before enforcing SSO may have used a password.
++	return this.Claim == ADMIN_CLAIM && (!config.SSOOnly() || this.SSO)
+ }
+ 
+diff --git a/server/pkg/frontend/config.go b/server/pkg/frontend/config.go
+index cbfa233..7029fc4 100644
+--- a/server/pkg/frontend/config.go
++++ b/server/pkg/frontend/config.go
+@@ -30,4 +30,5 @@ func PublicConfigHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 		FilePageDefaultView     string            `json:"default_view"`
+ 		AuthMiddleware          []string          `json:"auth"`
++		SSOOnly                 bool              `json:"sso_only"`
+ 		Thumbnailer             []string          `json:"thumbnailer"`
+ 		Origin                  string            `json:"origin"`
+@@ -45,4 +46,5 @@ func PublicConfigHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 		UploadButton:            Config.Get("general.upload_button").Bool(),
+ 		Connections:             Config.Connections(),
++		SSOOnly:                 SSOOnly(),
+ 		SharedLinkDefaultAccess: Config.Get("features.share.default_access").String(),
+ 		SharedLinkRedirect:      Config.Get("features.share.redirect").String(),
+diff --git a/server/pkg/frontend/static.go b/server/pkg/frontend/static.go
+index 8aba205..36040d9 100644
+--- a/server/pkg/frontend/static.go
++++ b/server/pkg/frontend/static.go
+@@ -45,4 +45,8 @@ func init() {
+ func ServeBackofficeHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	url := req.URL.Path
++	if SSOOnly() && url == URL_SETUP {
++		http.Redirect(res, req, WithBase("/admin/"), http.StatusSeeOther)
++		return
++	}
+ 	if filepath.Ext(filepath.Base(url)) != "" {
+ 		req.URL.Path = strings.TrimPrefix(TrimBase(req.URL.Path), "/admin/")
+diff --git a/server/pkg/session/from.go b/server/pkg/session/from.go
+index 393d088..3b266cc 100644
+--- a/server/pkg/session/from.go
++++ b/server/pkg/session/from.go
+@@ -3,7 +3,9 @@ package session
+ import (
+ 	"encoding/json"
++	"net"
+ 	"net/http"
+ 	"time"
+ 
++	"github.com/mickael-kerjean/filestash/server/pkg/config"
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/core"
+ 	"github.com/mickael-kerjean/filestash/server/pkg/env"
+@@ -28,4 +30,5 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+ 			Log.Debug("pkg::session::from action=token_unmarshal source=share error=%q", err)
+ 		}
++		delete(session, "filestash_auth")
+ 		session["path"] = ctx.Share.Path
+ 		return session, err
+@@ -46,11 +49,29 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
+ 		return session, err
+ 	}
++	// Drop server-only metadata before Filestash computes the storage ID.
++	method := session["filestash_auth"]
++	delete(session, "filestash_auth")
++	lifetime := 365 * 24 * time.Hour
++	if config.SSOOnly() {
++		switch method {
++		case "openid":
++			lifetime = time.Duration(config.Config.Get("general.cookie_timeout").Int()) * time.Minute
++		case "sftp":
++			// Only the in-process gateway calls the SDK over loopback.
++			host, _, err := net.SplitHostPort(req.RemoteAddr)
++			if err != nil || !net.ParseIP(host).IsLoopback() || req.Header.Get("Authorization") != "Bearer "+ctx.Authorization {
++				return nil, ErrNotAuthorized
++			}
++		default:
++			return nil, ErrNotAuthorized
++		}
++	}
+ 	t, err := time.Parse(time.RFC3339, session["timestamp"])
+ 	if err != nil {
+ 		Log.Warning("pkg::session::from action=parse_time err=%q", err.Error())
+-		return session, ErrNotAuthorized
+-	} else if t.Add(24 * 365 * time.Hour).Before(time.Now()) {
++		return nil, ErrNotAuthorized
++	} else if !time.Now().Before(t.Add(lifetime)) {
+ 		Log.Warning("pkg::session::from action=cookie_old time=%q", t.Format(time.RFC3339))
+-		return session, ErrNotAuthorized
++		return nil, ErrNotAuthorized
+ 	}
+ 	return session, err
+diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go
+index 68918d9..ee688b2 100644
+--- a/server/plugin/plg_handler_mcp/handler.go
++++ b/server/plugin/plg_handler_mcp/handler.go
+@@ -2,5 +2,4 @@ package plg_handler_mcp
+ 
+ import (
+-	"context"
+ 	"encoding/json"
+ 	"fmt"
+@@ -9,6 +8,6 @@ import (
+ 
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/core"
+-	. "github.com/mickael-kerjean/filestash/server/pkg/env"
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/files"
++	"github.com/mickael-kerjean/filestash/server/pkg/session"
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/utils"
+ 	. "github.com/mickael-kerjean/filestash/server/plugin/plg_handler_mcp/impl"
+@@ -40,5 +39,6 @@ func (this *Server) messageHandler(_ *App, w http.ResponseWriter, r *http.Reques
+ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 	token := ExtractToken(r)
+-	if token == "" {
++	backend, err := getBackend(r, token)
++	if err != nil {
+ 		Log.Debug("plg_handler_mcp::sse msg=invalid_token")
+ 		w.Header().Set("Content-Type", "application/json")
+@@ -57,8 +57,6 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 	userSession := this.GetSession(uuid.New().String())
+ 	userSession.Token = token
+-	if b, err := getBackend(userSession.Token); err == nil {
+-		userSession.HomeDir, _ = GetHome(b, "/")
+-		userSession.CurrDir = ToString(userSession.HomeDir, "/")
+-	}
++	userSession.HomeDir, _ = GetHome(backend, "/")
++	userSession.CurrDir = ToString(userSession.HomeDir, "/")
+ 
+ 	w.Header().Set("Content-Type", "text/event-stream")
+@@ -72,5 +70,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 		select {
+ 		case request := <-userSession.Chan:
+-			b, err := getBackend(userSession.Token)
++			b, err := getBackend(r, userSession.Token)
+ 			if err != nil {
+ 				if err == ErrNotAuthorized {
+@@ -227,15 +225,10 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ }
+ 
+-func getBackend(token string) (IBackend, error) {
+-	str, err := DecryptString(SECRET_KEY_DERIVATE_FOR_USER, token)
+-	if err != nil {
++func getBackend(r *http.Request, token string) (IBackend, error) {
++	ctx := &App{Context: r.Context(), Authorization: token}
++	params, err := session.FromRequest(r, ctx)
++	if err != nil || len(params) == 0 {
+ 		return nil, ErrNotAuthorized
+ 	}
+-	session := map[string]string{}
+-	if err = json.Unmarshal([]byte(str), &session); err != nil {
+-		return nil, err
+-	}
+-	return NewBackend(&App{
+-		Context: context.Background(),
+-	}, session)
++	return NewBackend(ctx, params)
+ }
+diff --git a/server/plugin/plg_handler_mcp/handler_auth.go b/server/plugin/plg_handler_mcp/handler_auth.go
+index 73d3966..145caec 100644
+--- a/server/plugin/plg_handler_mcp/handler_auth.go
++++ b/server/plugin/plg_handler_mcp/handler_auth.go
+@@ -139,4 +139,8 @@ func (this Server) RegisterHandler(ctx *App, w http.ResponseWriter, r *http.Requ
+ 
+ func (this Server) CallbackHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
++	if ctx.Share.Id != "" || ctx.Authorization == "" {
++		SendErrorResult(res, ErrPermissionDenied)
++		return
++	}
+ 	uri, err := url.Parse(req.URL.Query().Get("redirect_uri"))
+ 	if err != nil || uri.Host == "" || (uri.Scheme != "https" && uri.Scheme != "http") {
+diff --git a/server/plugin/plg_handler_site/middleware.go b/server/plugin/plg_handler_site/middleware.go
+index f68467d..d6cde93 100644
+--- a/server/plugin/plg_handler_site/middleware.go
++++ b/server/plugin/plg_handler_site/middleware.go
+@@ -6,4 +6,5 @@ import (
+ 
+ 	. "github.com/mickael-kerjean/filestash/server/common"
++	"github.com/mickael-kerjean/filestash/server/pkg/config"
+ 
+ 	"golang.org/x/crypto/bcrypt"
+@@ -34,4 +35,8 @@ func cors(fn HandlerFunc) HandlerFunc {
+ func basicAdmin(fn HandlerFunc) HandlerFunc {
+ 	return HandlerFunc(func(ctx *App, w http.ResponseWriter, r *http.Request) {
++		if config.SSOOnly() {
++			http.Error(w, "Forbidden", http.StatusForbidden)
++			return
++		}
+ 		user, pass, ok := r.BasicAuth()
+ 		if !ok || user != "admin" {

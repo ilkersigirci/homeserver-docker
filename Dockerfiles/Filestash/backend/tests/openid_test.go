@@ -12,15 +12,68 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/mickael-kerjean/filestash/server/pkg/admin"
 	"github.com/mickael-kerjean/filestash/server/pkg/config"
+	"github.com/mickael-kerjean/filestash/server/pkg/core"
+	"github.com/mickael-kerjean/filestash/server/pkg/env"
+	"github.com/mickael-kerjean/filestash/server/pkg/session"
+	"github.com/mickael-kerjean/filestash/server/pkg/utils"
 	"golang.org/x/oauth2"
 )
+
+func TestSSOOnlyAdmin(t *testing.T) {
+	t.Setenv("FILESTASH_SSO_ONLY", "false")
+	previous := admin.NewAdminToken()
+	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	current := admin.NewAdminToken()
+	if previous.IsAdmin() || !current.IsAdmin() || time.Until(current.Expire) > time.Hour {
+		t.Fatal("enabling SSO must require a fresh admin session")
+	}
+	w := httptest.NewRecorder()
+	admin.AdminSessionAuthenticate(nil, w, httptest.NewRequest("POST", "/admin/api/session", nil))
+	if w.Code != http.StatusForbidden || len(w.Result().Cookies()) != 0 {
+		t.Fatal("admin password login must be disabled")
+	}
+}
+
+func TestSSOOnlySession(t *testing.T) {
+	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	config.InitSecretDerivate("0123456789abcdef")
+	config.Config.Get("general.cookie_timeout").Set(30)
+	for _, tc := range []struct {
+		method, peer string
+		age          time.Duration
+		allowed      bool
+	}{
+		{"", "192.0.2.1:80", 0, false},
+		{"openid", "192.0.2.1:80", time.Minute, true},
+		{"openid", "192.0.2.1:80", time.Hour, false},
+		{"sftp", "192.0.2.1:80", 0, false},
+		{"sftp", "127.0.0.1:80", 0, true},
+	} {
+		payload, _ := json.Marshal(map[string]string{
+			"timestamp": time.Now().Add(-tc.age).Format(time.RFC3339), "filestash_auth": tc.method,
+		})
+		token, err := utils.EncryptString(env.SECRET_KEY_DERIVATE_FOR_USER, string(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", "/api/session", nil)
+		req.RemoteAddr = tc.peer
+		req.Header.Set("Authorization", "Bearer "+token)
+		got, err := session.FromRequest(req, &core.App{Authorization: token})
+		if (err == nil) != tc.allowed || got["filestash_auth"] != "" {
+			t.Fatalf("unexpected session result for %+v", tc)
+		}
+	}
+}
 
 // Exercise the plugin against a TLS issuer that enforces S256 even when
 // code_challenge_methods_supported is omitted from its discovery document.
 func TestOpenID(t *testing.T) {
 	config.InitSecretDerivate("0123456789abcdef")
 	config.Config.Get("general.host").Set("drive.test")
+	config.Config.Get("middleware.attribute_mapping.related_backend").Set("local, S3")
 	t.Setenv("FILESTASH_OIDC_ADMIN_GROUP", "admin")
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -62,6 +115,10 @@ func TestOpenID(t *testing.T) {
 	p := &OpenID{}
 	params := map[string]string{"OpenID_Config_URL": issuer + "/.well-known/openid-configuration", "Client_ID": "drive",
 		"Client_Secret": "test", "Scope": "openid groups"}
+	unmapped := httptest.NewRequest("GET", "/api/session/auth/?label=SFTP", nil)
+	if p.EntryPoint(params, unmapped, httptest.NewRecorder()) == nil {
+		t.Fatal("accepted unmapped storage")
+	}
 	for _, tc := range []struct {
 		name  string
 		field string
@@ -76,12 +133,14 @@ func TestOpenID(t *testing.T) {
 		{"ambiguous client", "aud", []string{"drive", "other"}, ""},
 		{"wrong party", "azp", "other", ""},
 		{"expired", "exp", 1, ""},
+		{"missing issue time", "iat", nil, ""},
+		{"future issue time", "iat", time.Now().Add(time.Hour).Unix(), ""},
 		{"missing subject", "sub", "", ""},
 		{"different browser", "nonce", "other", ""},
 		{"wrong issuer", "iss", "https://other.invalid", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest("GET", "https://drive.test/api/session/auth/?next=/admin/shares", nil)
+			req := httptest.NewRequest("GET", "https://drive.test/api/session/auth/?label=local&next=/admin/shares", nil)
 			res := httptest.NewRecorder()
 			if err := p.EntryPoint(params, req, res); err != nil {
 				t.Fatal(err)
@@ -103,7 +162,7 @@ func TestOpenID(t *testing.T) {
 			params["oidc_login"] = cookie.Value
 			claims := jwt.MapClaims{
 				"iss": issuer, "aud": "drive", "sub": "user", "nonce": q.Get("nonce"),
-				"exp": time.Now().Add(time.Hour).Unix(), "groups": []string{"admin"},
+				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(), "groups": []string{"admin"},
 				"filestash_admin": "true", "next": "https://other.invalid",
 			}
 			claims[tc.field] = tc.value
@@ -111,7 +170,7 @@ func TestOpenID(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := map[string]string{"code": "test-code", "state": "wrong-state"}
+			form := map[string]string{"code": "test-code", "state": "wrong-state", "label": "S3"}
 			before := exchanges
 			if _, err := p.Callback(form, params, httptest.NewRecorder()); err == nil || before != exchanges {
 				t.Fatal("state mismatch must fail before code exchange")
@@ -130,7 +189,8 @@ func TestOpenID(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || got["filestash_admin"] != tc.want || got["next"] != "/admin/shares" || got["sub"] != "user" {
+			if err != nil || got["filestash_label"] != "local" || got["filestash_admin"] != tc.want ||
+				got["next"] != "/admin/shares" || got["sub"] != "user" {
 				t.Fatalf("unexpected login result (%v)", err)
 			}
 		})

@@ -6,6 +6,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strings"
 
 	"github.com/mickael-kerjean/filestash/server/pkg/env"
 	"github.com/mickael-kerjean/filestash/server/pkg/utils"
@@ -15,6 +17,14 @@ import (
 )
 
 var errReadOnly = utils.NewError("Read-only configuration. Edit config.json and restart Filestash.", 403)
+
+// Validate the direct ENV_ references used in the tracked mappings.
+// Filestash fills empty template fields from the browser's login state.
+var envReference = regexp.MustCompile(`{{\s*\.ENV_(\w+)\s*}}`)
+
+func SSOOnly() bool {
+	return os.Getenv("FILESTASH_SSO_ONLY") == "true"
+}
 
 func LoadConfig() ([]byte, error) {
 	data, err := os.ReadFile(utils.GetAbsolutePath(env.CONFIG_PATH, "config.json"))
@@ -30,9 +40,28 @@ func LoadConfig() ([]byte, error) {
 	if len(key) != 16 {
 		return nil, fmt.Errorf("FILESTASH_SECRET_KEY must be 16 bytes")
 	}
-	admin := os.Getenv("ADMIN_PASSWORD")
-	if _, err := bcrypt.Cost([]byte(admin)); err != nil || len(admin) != 60 {
-		return nil, fmt.Errorf("ADMIN_PASSWORD must be a bcrypt hash")
+	switch os.Getenv("FILESTASH_SSO_ONLY") {
+	case "true":
+		if gjson.GetBytes(data, "middleware.identity_provider.type").String() != "openid" {
+			return nil, fmt.Errorf("FILESTASH_SSO_ONLY requires the OpenID provider")
+		}
+		data, err = sjson.SetBytes(data, "features.protection.auth_lock", true)
+		if err != nil {
+			return nil, err
+		}
+		// Empty enables first-run setup. Filestash checks for 60 bytes at
+		// startup. This locked value cannot match a bcrypt password.
+		data, err = sjson.SetBytes(data, "auth.admin", strings.Repeat("!", 60))
+		if err != nil {
+			return nil, err
+		}
+	case "", "false":
+		admin := os.Getenv("ADMIN_PASSWORD")
+		if _, err := bcrypt.Cost([]byte(admin)); err != nil || len(admin) != 60 {
+			return nil, fmt.Errorf("ADMIN_PASSWORD must be a bcrypt hash")
+		}
+	default:
+		return nil, fmt.Errorf("FILESTASH_SSO_ONLY must be true or false")
 	}
 
 	// The two middleware forms store JSON as strings. Keep them as ordinary
@@ -41,6 +70,11 @@ func LoadConfig() ([]byte, error) {
 		params := gjson.GetBytes(data, path)
 		if !params.IsObject() {
 			return nil, fmt.Errorf("%s must be an object in config.json", path)
+		}
+		for _, ref := range envReference.FindAllStringSubmatch(params.Raw, -1) {
+			if os.Getenv(ref[1]) == "" {
+				return nil, fmt.Errorf("%s requires %s", path, ref[1])
+			}
 		}
 		data, err = sjson.SetBytes(data, path, params.Raw)
 		if err != nil {

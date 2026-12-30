@@ -43,13 +43,12 @@ func authenticate(trace tracer.TraceContext, user string, verify func(string) bo
 		return denied, ErrNotValid
 	}
 	client := sdk.NewClient().WithTrace(trace)
-	session := map[string]string{"user": user, "non_recursive": "true"}
+	session := map[string]string{"user": user, "non_recursive": "true", "filestash_auth": "sftp"}
 	if err := client.NewToken(target, m.Path, session); err != nil {
 		return denied, err
 	}
-	// NewToken fills this map from the admin mapping. Fail closed if an
-	// attribute overrode the SFTP removal policy.
-	if session["non_recursive"] != "true" {
+	// NewToken fills this map from the admin mapping. Keep gateway policy intact.
+	if session["non_recursive"] != "true" || session["filestash_auth"] != "sftp" {
 		return denied, ErrNotValid
 	}
 	return client, nil

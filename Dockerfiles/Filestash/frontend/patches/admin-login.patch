@@ -1,10 +1,9 @@
 The admin cookie can expire while storage is still connected. Offer a
 fresh OpenID login through the mapped local connection and return to
-the requested admin page. Keep password recovery available.
+the requested admin page. Only offer password login when enabled.
 
-Remove when the admin console offers an identity provider login or
-the deployment no longer uses the local OpenID mapping. Test signing
-in from a direct admin link with an expired admin session.
+Remove when the admin console supports the configured identity provider
+and respects SSO-only mode. Test a direct admin link in both modes.
 
 diff --git a/public/assets/pages/adminpage/ctrl_login.css b/public/assets/pages/adminpage/ctrl_login.css
 index 8c02a4d..d5efcbb 100644
@@ -23,10 +22,17 @@ index 8c02a4d..d5efcbb 100644
 +    margin-bottom: 15px;
 +}
 diff --git a/public/assets/pages/adminpage/ctrl_login.js b/public/assets/pages/adminpage/ctrl_login.js
-index 6af58eb..02e84f8 100644
+index 6af58eb..d43c7b3 100644
 --- a/public/assets/pages/adminpage/ctrl_login.js
 +++ b/public/assets/pages/adminpage/ctrl_login.js
-@@ -15,7 +15,8 @@ export default async function(render) {
+@@ -10,12 +10,15 @@ import "../../components/icon.js";
+ 
+ import { authenticate$ } from "./model_admin_session.js";
++import { init as loadConfig } from "../../model/config.js";
+ 
+ export default async function(render) {
++    const { sso_only } = await loadConfig();
+     const $form = createElement(`
          <div class="component_container component_page_adminlogin">
              <style>${await CSS(import.meta.url, "ctrl_login.css")}</style>
 +            <a class="admin-sso">Sign in with OpenID</a>
@@ -36,11 +42,16 @@ index 6af58eb..02e84f8 100644
 +                    <input type="password" name="password" placeholder="Admin password" class="component_input" autocomplete>
                      <button class="transparent">
                          <component-icon name="arrow_right"></component-icon>
-@@ -26,4 +27,7 @@ export default async function(render) {
+@@ -26,4 +29,12 @@ export default async function(render) {
      `);
  
 +    const next = encodeURIComponent(location.pathname);
 +    qs($form, ".admin-sso").href = "api/session/auth/?action=redirect&label=local&next=" + next;
++    if (sso_only) {
++        qs($form, "form").remove();
++        $form.style.marginTop = "33vh";
++        return render($form);
++    }
 +
      // feature: nice transition
      render(transition($form, {

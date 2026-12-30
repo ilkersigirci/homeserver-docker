@@ -19,9 +19,10 @@ sessions and shared links remain valid.
 
 ## Themes
 
-Set the instance theme in the vault to a [stylesheet name](../../configs/filestash/themes/)
-without its extension. Choose Filestash for the original styles with the
-same toolbar and Move picker. The [theme plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/)
+To switch themes, set the [stylesheet name](../../configs/filestash/themes/)
+without its extension in [Compose](../../apps/filestash.yml) and recreate
+the service. Choose Filestash for the original styles with the same toolbar
+and Move picker. The [theme plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/)
 loads CSS on startup, so restart after editing a stylesheet and reload the
 browser. Scope selectors to the file manager and preserve the row heights
 used by virtual scrolling. Use `git add -f` for new stylesheets.
@@ -44,16 +45,27 @@ client admits can write to the same NAS mounts, regardless of admin group.
 The [OpenID plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_authenticate_openid/)
 reads claims from the signed ID token. Include any mapped attributes and
 a `groups` array in that token. An exact match with the group configured
-in the vault opens a Filestash admin session. Membership changes apply at
-the next sign-in. Choose **Sign in with OpenID** to renew an expired admin
-session. Keep the admin password for recovery.
+in [Compose](../../apps/filestash.yml) opens a Filestash admin session.
+Membership changes apply at the next sign-in. Choose **Sign in with OpenID**
+to renew an expired admin session.
 
-The home page and admin sign-in both use the local connection. Keep it
-mapped to OpenID. Open `/login` to choose another connection. Signing out
-leaves the provider session active.
+The home page and admin sign-in both use the local connection. Map it
+and every other connection at `/login` to OpenID so the chooser has no
+password forms. SSH keys and share passwords still grant access to the
+gateway and individual links respectively.
 
-When switching providers, update the HTTPS discovery URL and credentials
-in the vault, apply the environment changes and test in a private window.
+When enabling SSO-only mode, sign in again and reconnect MCP clients.
+Signing out clears browser cookies. The provider session stays active
+and issued MCP tokens work until the Drive session expires. Only approve
+trusted MCP clients because they receive the full storage session.
+
+Use Traefik for HTTP access logs. Filestash's own request log includes
+callback query strings. Authentication events still appear in container
+logs. Casting is disabled because it exposes the storage token to scripts.
+
+When switching providers, update the HTTPS discovery URL in Compose
+and the client credentials in the vault.
+Apply the changes and test in a private window.
 Restart Filestash if the provider changes its advertised endpoints.
 Signing key rotation is automatic.
 
@@ -123,6 +135,12 @@ directory and publish that directory over the existing homelab artifact.
 The map reflects Compose includes, even if an app's profile is inactive.
 
 ## Recovery
+
+If the identity provider is unavailable, admin password login requires
+disabling SSO-only mode in
+[Compose](../../apps/filestash.yml), supplying a bcrypt hash through
+`ADMIN_PASSWORD` and recreating Filestash. Re-enable SSO-only mode and
+remove the temporary credential after recovery.
 
 Restore the tracked settings, vault fields and custom image together.
 The stock binary lacks the OpenID plugin and expects a different format
