@@ -77,7 +77,7 @@ services:
 
   # NOTE: Selfhosted Version: v0.6.20260617
   filestash:
-    image: machines/filestash:latest@sha256:d6c2eda46e5db5fd8e742952a0b505297282e124d5aa694c53e2cbc65dcf86ac
+    image: machines/filestash:latest@sha256:8fe170ce7e7de06abf551a25707c874a296705d3a9540e4088beff5087a4720e
     container_name: filestash
     restart: $RESTART_POLICY_MEDIA
     profiles:
