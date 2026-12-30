@@ -352,7 +352,7 @@ diff --git a/litellm/rust/crates/gateway-auth/src/authentication.rs b/litellm/ru
 +    #[case::a_jwt_without_an_enterprise_license_takes_the_jwt_path(
 +        jwt_auth(true),
 +        false,
-+        "not_native"
++        "needs_python"
 +    )]
      #[case::a_jwt_takes_the_jwt_path_to_the_jwks_this_host_declines(
          jwt_auth(true),

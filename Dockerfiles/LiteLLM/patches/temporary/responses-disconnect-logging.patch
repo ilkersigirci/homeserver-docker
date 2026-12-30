@@ -8,15 +8,15 @@ Removal check: tests/integration/test_responses_disconnect_logging.py
 diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_request_processing.py
 --- a/litellm/proxy/common_request_processing.py
 +++ b/litellm/proxy/common_request_processing.py
-@@ -258,6 +258,7 @@
+@@ -267,6 +267,7 @@
  )
- from litellm.responses.mcp.parked_stream_dispatch import in_flight_round_biller, parked_success
+ from litellm.responses.mcp.parked_stream_dispatch import ParkedSuccess, in_flight_round_biller, parked_success
  from litellm.responses.streaming_iterator import (
 +    BaseResponsesAPIStreamingIterator,
      OutlivesItsConsumer,
      partial_responses_incomplete_event_on_disconnect,
      settle_responses_stream_after_consumer_left,
-@@ -785,15 +786,19 @@
+@@ -820,15 +821,19 @@
      request_data: Mapping[str, object],
      user_api_key_dict: UserAPIKeyAuth,
      proxy_logging_obj: ProxyLogging,
@@ -39,7 +39,7 @@ diff --git a/litellm/proxy/common_request_processing.py b/litellm/proxy/common_r
                  status_code=LITELLM_HTTP_STATUS_CLIENT_DISCONNECTED, detail=LITELLM_CLIENT_DISCONNECT_DETAIL
              ),
              request_data={**request_data},
-@@ -6230,6 +6235,22 @@
+@@ -6345,6 +6350,22 @@
                          await _log_disconnect_before_provider_output(
                              logging_obj, request_data, user_api_key_dict, proxy_logging_obj
                          )

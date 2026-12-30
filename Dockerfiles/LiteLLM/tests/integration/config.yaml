@@ -72,6 +72,7 @@ general_settings:
   fail_closed_budget_enforcement: true
   ui_access_mode: admin_only
   disable_env_credential_login: true
+  disable_blog_posts: true
   # Write spend rows at once, so the tests need not wait.
   proxy_batch_write_at: 1
 
