@@ -31,4 +31,5 @@ Match the source revision to the commit on the upstream runtime's `/about`
 page. The custom binary reports its own build revision. Verify the source
 archive checksum and review the [backend](backend/patches/) and
 [frontend](frontend/patches/) patches against their removal criteria.
+Check the [Filestash build history](https://github.com/ilkersigirci/homeserver-docker/actions/workflows/custom-images-filestash.yml) after pushing changes.
 See the [NAS guide](../../docs/filestash/README.md) for deployment and recovery.
