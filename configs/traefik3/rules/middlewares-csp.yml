@@ -1,6 +1,7 @@
 # Select one policy per route. Traefik cannot extend an application's nonce policy.
 {{- $web := "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; object-src 'none'; base-uri 'self';" }}
 {{- $documents := "default-src 'none'; form-action 'none'; base-uri 'none';" }}
+{{- $drive := print "https://drive." (env "DOMAINNAME") }}
 http:
   middlewares:
     csp-web:
@@ -19,12 +20,19 @@ http:
 
     # Drive posts WOPI forms to Collabora. Keep the exception on the UI only.
     # Workers inherit script-src here, so don't share the web worker/child rules.
+    # Frames hold stored files and the office editor, never another Drive page.
+    # The ebook reader hands over a book's styles, pictures and fonts as blob: addresses.
     csp-drive:
       headers:
         contentSecurityPolicy: >-
-          {{ $web }}
+          default-src 'self';
+          style-src 'self' 'unsafe-inline' blob:;
+          img-src 'self' data: https: blob:;
+          font-src 'self' data: blob:;
+          object-src 'none';
+          base-uri 'self';
           script-src 'self' 'unsafe-inline' data:;
-          frame-src 'self' https://*.{{ env "DOMAINNAME" }};
+          frame-src {{ $drive }}/api/files/cat {{ $drive }}/api/wopi/iframe https://office.{{ env "DOMAINNAME" }};
           frame-ancestors 'self' https://*.{{ env "DOMAINNAME" }};
           form-action 'self' https://office.{{ env "DOMAINNAME" }};
 
@@ -39,6 +47,23 @@ http:
           media-src 'self';
           font-src data:;
           frame-ancestors 'self';
+
+    # A previewed page's scripts fetch nothing. WebKit would send the session cookie to 'self'.
+    csp-sandboxed-file:
+      headers:
+        contentSecurityPolicy: >-
+          sandbox allow-scripts;
+          {{ $documents }}
+          script-src 'unsafe-inline';
+          style-src 'unsafe-inline';
+          img-src data: blob:;
+          font-src data:;
+          media-src data: blob:;
+          frame-ancestors 'self';
+        referrerPolicy: no-referrer
+        # The same address answers a tab with the raw policy.
+        customResponseHeaders:
+          Cache-Control: private, no-store
 
     # Interactive reports run in opaque origins. Bundle data and assets locally.
     csp-sandboxed-site:

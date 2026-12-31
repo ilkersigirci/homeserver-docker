@@ -1,0 +1,37 @@
+The full-text crawler signs in again on the live backend. A live local
+backend holds no secret, so every crawler is refused and search finds
+nothing. Open the backend from the registry, as the plugin's workflow
+step does.
+
+The index matches whole words, yet the search box queries on every
+keystroke. From three characters on, match the word being typed as a
+prefix. A shorter prefix matches most of the index.
+
+Remove each half when unpatched upstream passes its part of
+backend/tests/search_test.go.
+
+diff --git a/server/plugin/plg_search_sqlitefts/crawler/daemon.go b/server/plugin/plg_search_sqlitefts/crawler/daemon.go
+index 05a00923..7be884b3 100644
+--- a/server/plugin/plg_search_sqlitefts/crawler/daemon.go
++++ b/server/plugin/plg_search_sqlitefts/crawler/daemon.go
+@@ -130,5 +130,5 @@ func (this *daemonState) HintLs(app *App, path string) {
+ 	// instantiate the new indexer
+ 	app.Context = context.Background()
+-	crawlerBackend, err := app.Backend.Init(maps.Clone(app.Session), app)
++	crawlerBackend, err := NewBackend(app, maps.Clone(app.Session))
+ 	if err != nil {
+ 		Log.Warning("plg_search_sqlitefs::init message=cannot_create_crawler err=%s", err.Error())
+diff --git a/server/plugin/plg_search_sqlitefts/indexer/query.go b/server/plugin/plg_search_sqlitefts/indexer/query.go
+index c1408c3e..9d98e97a 100644
+--- a/server/plugin/plg_search_sqlitefts/indexer/query.go
++++ b/server/plugin/plg_search_sqlitefts/indexer/query.go
+@@ -16,5 +16,8 @@ func (this sqliteIndex) Search(path string, q string) ([]IFile, error) {
+ 			"   ORDER BY rank LIMIT 50000"+
+ 			")",
+-		regexp.MustCompile(`(\.|\-)`).ReplaceAllString(q, "\"$1\""),
++		// From three characters on, the word being typed matches as a prefix.
++		regexp.MustCompile(`[\pL\pN]{3}$`).ReplaceAllString(
++			regexp.MustCompile(`(\.|\-)`).ReplaceAllString(q, "\"$1\""), "$0*",
++		),
+ 		path, path+"~",
+ 	)

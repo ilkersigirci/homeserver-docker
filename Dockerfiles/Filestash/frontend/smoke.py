@@ -1,6 +1,7 @@
 """Check a running Filestash in Chromium: smoke.py URL PASSWORD FILES. dev.py runs it."""
 
 import sys
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -15,6 +16,20 @@ WATCH = """() => {
             window.bare++;
     }).observe(document.body, { childList: true, subtree: true });
 }"""
+
+# A one-page book whose script rewrites the page.
+BOOK = {
+    "mimetype": "application/epub+zip",
+    "META-INF/container.xml": """<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+        <rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",
+    "book.opf": """<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">book</dc:identifier>
+        <dc:title>Book</dc:title><dc:language>en</dc:language></metadata>
+        <manifest><item id="page" href="page.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="page"/></spine></package>""",
+    "page.xhtml": """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Book</title></head><body>
+        <p>Stored book</p><script>document.querySelector("p").textContent = "Script ran"</script></body></html>""",
+}
 
 
 def login(browser, url, password, mobile, errors):
@@ -47,6 +62,10 @@ def check(url, password, files):
     """Check a running instance that stores its files in this folder."""
     sample = "Notes #1 & ü.txt"
     (files / sample).write_text("Preview test")
+    (files / "Page.html").write_text("<p>Stored page</p>")
+    with zipfile.ZipFile(files / "Book.epub", "w") as book:
+        for name, text in BOOK.items():
+            book.writestr(name, text)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--no-proxy-server", "--unsafely-treat-insecure-origin-as-secure=" + url])
         errors = []
@@ -144,8 +163,17 @@ def check(url, password, files):
 
         row.locator(".component_checkbox").click()
         search = page.get_by_role("searchbox", name="Search this folder")
-        search.fill("Notes")
-        expect(search).to_have_value("Notes")
+        # The crawler indexes a folder a few seconds after its first listing.
+        for _ in range(60):
+            hits = page.request.get("/api/files/search?path=%2F&q=Previ", headers={"X-Requested-With": "XmlHttpRequest"})
+            if hits.json()["results"]:
+                break
+            page.wait_for_timeout(500)
+        # The start of a word in a file's text finds the file.
+        search.fill("Previ")
+        expect(search).to_have_value("Previ")
+        expect(page.locator(".component_thing[href]")).to_have_count(1)
+        expect(thing(sample)).to_be_visible()
         search.press("Escape")
 
         # The keyboard opens the row menu. Closing it keeps the row selected.
@@ -176,6 +204,21 @@ def check(url, password, files):
             thing(sample).click()
         assert recent.value.ok
         expect(page.locator(".component_menubar .titlebar")).to_have_text(sample)
+        # A stored page opens without its scripts. Traefik, absent here, sandboxes them.
+        page.goto("/view/Page.html")
+        frame = page.locator(".component_htmlviewer iframe")
+        expect(frame).to_have_attribute("sandbox", "")
+        expect(frame.content_frame.locator("p")).to_have_text("Stored page")
+        page.get_by_role("button", name="Run scripts").click()
+        expect(frame).to_have_attribute("sandbox", "allow-scripts")
+        expect(frame).to_have_attribute("src", "api/files/cat?path=%2FPage.html&render=sandbox")
+        page.get_by_role("button", name="Edit source").click()
+        expect(page.locator(".CodeMirror")).to_contain_text("Stored page")
+        # The reader frames a book's markup inside Drive, so it runs none of its scripts.
+        page.goto("/view/Book.epub")
+        chapter = page.locator(".component_ebookviewer iframe")
+        expect(chapter).to_have_attribute("sandbox", "allow-same-origin")
+        expect(chapter.content_frame.locator("p")).to_have_text("Stored book")
         page.context.close()
 
         # A clean mobile browser should see the same account's saved paths.

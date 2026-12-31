@@ -34,7 +34,12 @@ CONFIG = {
     "general": {"editor": "base"},
     "connections": [{"type": "local", "label": "Local"}],
     "middleware": {"identity_provider": {"params": {}}, "attribute_mapping": {"params": {}}},
-    "features": {"video": {"enable_transcoder": False}, "sftp": {"enable": False}, "protection": {"enable_chromecast": False}},
+    "features": {
+        "video": {"enable_transcoder": False},
+        "sftp": {"enable": False},
+        "protection": {"enable_chromecast": False},
+        "search": {"enable": True},
+    },
 }
 
 

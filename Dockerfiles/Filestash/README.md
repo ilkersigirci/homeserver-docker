@@ -40,11 +40,13 @@ See the [NAS guide](../../docs/filestash/README.md) for deployment and recovery.
 
 Clone [Filestash](https://github.com/mickael-kerjean/filestash) and check
 out the Dockerfile's `IMAGE_VERSION`. From this directory, apply the
-frontend patches to the clone and link the sources into it:
+frontend patches to the clone, link the sources into it and give it the
+image's epub.js:
 
 ```sh
 git -C <clone> apply "$PWD"/frontend/patches/*.patch
 cp -rsn "$PWD"/frontend/src/. <clone>/public/assets/
+docker build --target epubjs --output <clone>/public/assets/lib/vendor/epub .
 ```
 
 `frontend/dev.py serve --tree <clone>` serves the clone on a disposable

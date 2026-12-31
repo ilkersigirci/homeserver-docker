@@ -12,7 +12,14 @@
     "protection": { "enable_chromecast": false },
     "mcp": { "enable": true },
     "video": { "enable_transcoder": false },
-    "office": { "enable": true }
+    "office": { "enable": true },
+    "search": {
+      "enable": true,
+      "folder_exclusion": "node_modules,bower_components,.cache,.npm,.git,/mnt/tank/services/,/mnt/jet/services/",
+      "process_par": 1,
+      "reindex_time": 720,
+      "max_size": 52428800
+    }
   },
   "middleware": {
     "identity_provider": {

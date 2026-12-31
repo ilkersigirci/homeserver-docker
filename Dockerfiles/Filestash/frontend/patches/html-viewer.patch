@@ -1,0 +1,30 @@
+Filestash opens a stored HTML page in the code editor. Open it in the
+sandboxed preview of pages/viewerpage/application_html.js instead. An
+opener from a plugin still comes first.
+
+Remove when Filestash previews HTML in a sandboxed frame itself.
+
+diff --git a/public/assets/pages/ctrl_viewerpage.js b/public/assets/pages/ctrl_viewerpage.js
+index 307efb91..30743b8b 100644
+--- a/public/assets/pages/ctrl_viewerpage.js
++++ b/public/assets/pages/ctrl_viewerpage.js
+@@ -47,4 +47,6 @@ function loadModule(appName) {
+     case "skeleton":
+         return import("./viewerpage/application_skeleton.js");
++    case "html":
++        return import("./viewerpage/application_html.js");
+     default:
+         throw new ApplicationError("Internal Error", `Unknown opener app "${appName}" at "${getCurrentPath()}"`);
+diff --git a/public/assets/pages/viewerpage/mimetype.js b/public/assets/pages/viewerpage/mimetype.js
+index 0adb0934..c32b3eac 100644
+--- a/public/assets/pages/viewerpage/mimetype.js
++++ b/public/assets/pages/viewerpage/mimetype.js
+@@ -15,5 +15,7 @@ export function opener(file = "", mimes) {
+     if (p) return [p[0], { mime, ...p[1] }];
+ 
+-    if (type === "text") {
++    if (mime === "text/html") {
++        return ["html", { mime }];
++    } else if (type === "text") {
+         return ["editor", { mime }];
+     } else if (mime === "application/pdf") {

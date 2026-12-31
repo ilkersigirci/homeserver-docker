@@ -18,10 +18,22 @@ RUN go generate ./server/...
 ADD --checksum=sha256:f4fa4a605d437212462201c79d293783b81214573a7b2aa52b6d7bf9ad9d003f https://downloads.filestash.app/latest/plugins/plg_gateway_sftp.zip /tmp/sftp.zip
 RUN mkdir -p filestash-enterprise/plugins && unzip -q /tmp/sftp.zip -d filestash-enterprise/plugins
 
+# Filestash bundles epub.js 0.3.88, which ignores its reader's allowScriptedContent and runs a book's scripts as Drive.
+ADD --checksum=sha256:180b33059ca15e2b4f129eb7fef6cae0bf6005c02af5194d13e5cb48378d538f https://registry.npmjs.org/epubjs/-/epubjs-0.3.93.tgz /tmp/epubjs.tgz
+# Stop when Filestash's own copy honours the option or its reader no longer sets it.
+RUN ! grep -q allowScriptedContent public/assets/lib/vendor/epub/epub.min.js && \
+    grep -q "allowScriptedContent: false" public/assets/pages/viewerpage/application_ebook.js && \
+    tar -xzf /tmp/epubjs.tgz -C /tmp package/dist/epub.min.js package/license && \
+    cp /tmp/package/dist/epub.min.js public/assets/lib/vendor/epub/epub.min.js
+
 # Filestash's build-time configuration adapter replaces pkg/config/config_state.go.
 COPY backend/src/ server/
 COPY backend/patches/ /tmp/backend/
 RUN git apply /tmp/backend/*.patch
+
+# A frontend checkout takes the same epub.js: docker build --target epubjs --output.
+FROM scratch AS epubjs
+COPY --from=source /src/public/assets/lib/vendor/epub/epub.min.js /
 
 FROM source AS build
 COPY backend/tests/config_state_test.go server/pkg/config/
@@ -34,6 +46,7 @@ COPY backend/tests/mcp_test.go server/plugin/plg_handler_mcp/
 COPY backend/tests/transfers_test.go server/plugin/plg_middleware_transfer/
 COPY backend/tests/openid_test.go server/plugin/plg_authenticate_openid/
 COPY backend/tests/otel_test.go server/plugin/plg_tracer_opentelemetry/
+COPY backend/tests/search_test.go server/plugin/plg_search_sqlitefts/crawler/
 
 # The image plugins link static archives with GNU ld's -l:filename syntax.
 ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"
@@ -41,12 +54,14 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     go test -tags fts5 ./server/pkg/config ./server/plugin/plg_authenticate_openid ./server/plugin/plg_backend_local \
     ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
     ./server/plugin/plg_middleware_transfer ./server/plugin/plg_tracer_opentelemetry \
-    ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp
+    ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp \
+    ./server/plugin/plg_search_sqlitefts/crawler
 
 ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
 COPY frontend/src/ public/assets/
 COPY frontend/patches/ /tmp/frontend/
-RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/admin-*.patch && \
+RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/admin-*.patch \
+        /tmp/frontend/html-viewer.patch && \
     if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
         git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch; \
     fi
@@ -60,3 +75,4 @@ ARG IMAGE_VERSION
 RUN grep -qa "${IMAGE_VERSION:?}" /app/filestash
 COPY --from=build --chown=filestash:filestash /filestash /app/filestash
 COPY --from=build /src/filestash-enterprise/plugins/plg_gateway_sftp/LICENSE /app/LICENSE.sftp
+COPY --from=build /tmp/package/license /app/LICENSE.epubjs

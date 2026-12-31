@@ -58,6 +58,30 @@ old shortcut in its list, choose **Remove from Starred** and star the new
 path. Removing a shortcut leaves the file alone. Recent tracks viewer
 opens, including previews that fail to load. It is not an audit log.
 
+## Search
+
+Search reads a full-text index of file names and document text. Each
+storage connection has one index in Filestash's state directory, shared
+by its accounts. A crawler fills it from every folder someone opens and
+works down from there, so the first pass over a large tree takes a
+while. A change made outside Filestash shows up when its folder is
+opened, or once the reindex time in
+[config.json](../../configs/filestash/settings/config.json) has passed.
+
+That time is long because every indexed document is read again when it
+passes. The size limit keeps large documents out because a PDF is copied
+to `/tmp`, which counts against the memory limit. The service datasets
+are excluded so application data does not crowd the results.
+
+The index matches whole words. The
+[search patch](../../Dockerfiles/Filestash/backend/patches/search.patch)
+turns the word being typed into a prefix. End any other word with `*`
+for the same effect.
+
+If search finds nothing, look for `cannot_create_crawler` in the log. To
+rebuild an index, stop Filestash and delete its files from `search/` in
+the state directory.
+
 ## Storage
 
 The sidebar meter comes from the
@@ -72,6 +96,37 @@ If the editor is unavailable, use **Download** in the file menu to open
 a local copy. If a writable document opens without editing controls,
 check the [WOPI patch](../../Dockerfiles/Filestash/backend/patches/wopi.patch)
 against the actions returned by Collabora's discovery endpoint.
+
+## HTML pages
+
+A stored page may come from anywhere, so the
+[preview](../../Dockerfiles/Filestash/frontend/src/pages/viewerpage/application_html.js)
+shows it without running its scripts. Only run scripts in pages you
+trust. The sandbox separates them from Drive and blocks ordinary network
+fetches, but a page can still navigate its frame to permitted
+destinations. WebRTC can send the page, its address and anything you type
+to another machine.
+
+The [Drive routers](../../apps/filestash.yml) pick the
+[policy](../../configs/traefik3/rules/middlewares-csp.yml) a stored file
+gets. Scripts run only for a request the browser marks as a frame opened
+by Drive itself. That tells Traefik the context, not that the preview
+asked, so no other Drive page may frame stored content with scripts on.
+A pasted address, a shared link and a page that sends its frame elsewhere
+get the static page, and so does a browser that sends no fetch metadata.
+Every route that returns stored bytes belongs to the raw-file router. Add
+a new one there and to the
+[router test](../../scripts/traefik-headers-test.sh), which runs the real
+rules.
+
+The ebook reader is the other place where Drive frames stored markup.
+Filestash asks epub.js for chapters without scripts, but the release it
+bundles ignores that and runs them as Drive, so the
+[image](../../Dockerfiles/Filestash/Dockerfile) swaps in one that
+sandboxes each chapter.
+
+The [smoke test](../../Dockerfiles/Filestash/README.md) bypasses Traefik,
+so it covers the preview's controls and not the sandbox.
 
 ## OpenID Connect
 

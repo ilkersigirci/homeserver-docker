@@ -167,20 +167,31 @@ services:
     labels:
       traefik.enable: "true"
       ## HTTP Routers
+      # Filestash reads %2F as a slash and Traefik does not, so no router answers it.
       traefik.http.routers.filestash-rtr.entrypoints: "websecure"
-      # Keep generated HTML off the authenticated Drive origin, including
-      # the raw WebDAV file URLs of the two publishing shares.
       traefik.http.routers.filestash-rtr.rule: >-
-        Host(`drive.$DOMAINNAME`) && !PathPrefix(`/public/`) && !Path(`/api/files/cat`) &&
-        !(Method(`GET`) && (PathPrefix(`/s/$FILESTASH_ARTIFACTS_SHARE_ID/`) ||
-        PathPrefix(`/s/$FILESTASH_PUBLISH_SHARE_ID/`)))
+        Host(`drive.$DOMAINNAME`) && !PathRegexp(`(?i)%2f`) && !PathPrefix(`/public/`) && !Path(`/api/files/cat`) &&
+        !PathPrefix(`/api/wopi/files/`) && !PathRegexp(`^/s/[^/]+/`)
       traefik.http.routers.filestash-rtr.middlewares: "csp-drive@file,chain-tinyauth-base@file"
       traefik.http.routers.filestash-rtr.service: "filestash-svc"
-      # Keep Drive authentication on raw files without the UI's script permissions.
+      # Stored bytes never get the UI's script permissions. The publishing shares serve none here.
       traefik.http.routers.filestash-files-rtr.entrypoints: "websecure"
-      traefik.http.routers.filestash-files-rtr.rule: "Host(`drive.$DOMAINNAME`) && Path(`/api/files/cat`)"
+      traefik.http.routers.filestash-files-rtr.rule: >-
+        Host(`drive.$DOMAINNAME`) && !PathRegexp(`(?i)%2f`) && (Path(`/api/files/cat`) || PathPrefix(`/api/wopi/files/`) ||
+        (PathRegexp(`^/s/[^/]+/`) && !(Method(`GET`) && (PathPrefix(`/s/$FILESTASH_ARTIFACTS_SHARE_ID/`) ||
+        PathPrefix(`/s/$FILESTASH_PUBLISH_SHARE_ID/`)))))
       traefik.http.routers.filestash-files-rtr.service: "filestash-svc"
       traefik.http.routers.filestash-files-rtr.middlewares: "csp-raw-files@file,chain-tinyauth-base@file"
+      # A stored page's scripts run only in a frame that Drive itself opens, never for a share or a token.
+      traefik.http.routers.filestash-html-rtr.entrypoints: "websecure"
+      traefik.http.routers.filestash-html-rtr.rule: >-
+        Host(`drive.$DOMAINNAME`) && Path(`/api/files/cat`) && Method(`GET`) && Query(`render`, `sandbox`) &&
+        Header(`Sec-Fetch-Dest`, `iframe`) && Header(`Sec-Fetch-Site`, `same-origin`) &&
+        !QueryRegexp(`share`, `.*`) && !QueryRegexp(`authorization`, `.*`)
+      # Outranks the raw router, which matches these requests too.
+      traefik.http.routers.filestash-html-rtr.priority: "1000"
+      traefik.http.routers.filestash-html-rtr.service: "filestash-svc"
+      traefik.http.routers.filestash-html-rtr.middlewares: "csp-sandboxed-file@file,chain-tinyauth-base@file"
       # The site handler accepts a query-string share in preference to
       # its path. Pin this host to the reader share and discard credentials.
       traefik.http.routers.filestash-sites-rtr.entrypoints: "websecure"
