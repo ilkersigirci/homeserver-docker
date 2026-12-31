@@ -137,7 +137,7 @@ services:
       start_period: 10s
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.67.0@sha256:a0ec08090953ad8d710565a23cda1b24e84dc889c9122e88df2c5b8ada4cfe1f
+    image: langfuse/langfuse-worker:4.108.0@sha256:eac0b45afe9c5ed410aac1b4f4e18737100dac7be3bf44037945356a272980de
     container_name: langfuse-worker
     restart: $RESTART_POLICY_PROGRAMMING
     depends_on: &langfuse-depends-on
@@ -230,7 +230,7 @@ services:
       start_period: 10s
 
   langfuse-web:
-    image: langfuse/langfuse:4.67.0@sha256:8e2b58b5086bfc955452a12c72eb2306bf3cb2ec59de8115454514c4c8e36e33
+    image: langfuse/langfuse:4.108.0@sha256:0ae6de26017759d5e1fdb1733ecf6f52b07662aa2e54aaf3629586f6569413eb
     container_name: langfuse-web
     restart: $RESTART_POLICY_PROGRAMMING
     depends_on: *langfuse-depends-on
