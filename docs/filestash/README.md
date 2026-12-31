@@ -35,6 +35,12 @@ virtual scrolling.
 Only install trusted themes because they also style admin controls.
 Use `git add -f` for new stylesheets.
 
+## Installed app
+
+Install the app from Firefox on Android. Chromium animates every back
+swipe over a dimmed copy of the previous page, and on a tablet it colours
+the status bar like its own tab strip. A page can change neither.
+
 ## Starred and Recent
 
 The [Recent widget](../../Dockerfiles/Filestash/backend/src/plugin/plg_widget_recent/)

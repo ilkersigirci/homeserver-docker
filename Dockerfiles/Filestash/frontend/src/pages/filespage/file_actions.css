@@ -106,11 +106,7 @@
   }
 }
 
-/* The header and the list header replace these native controls. */
-#app .file-manager-header ~ div #searchInput,
-#app .file-manager-header ~ div [data-action="search"],
-#app .file-manager-header ~ div [data-action="view"],
-#app .file-manager-header ~ div [data-action="sort"],
+/* The header and the sidebar replace these native controls. */
 #app .file-manager-header ~ div .component_logout,
 #app .file-manager-header ~ div img[alt="sidebar-open"],
 #app .file-manager-header ~ div [is="component_upload_fab"],
@@ -552,6 +548,7 @@
   margin-right: auto;
 }
 #app .file-manager-header ~ div button:focus-visible,
+#app .file-manager-header ~ div .component_action:focus-visible,
 #app .move-picker button:focus-visible,
 #app .file-actions-menu button:focus-visible {
   outline: 2px solid var(--accent);

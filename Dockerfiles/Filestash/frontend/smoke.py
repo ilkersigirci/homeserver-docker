@@ -1,70 +1,20 @@
-"""Exercise a built image with temporary storage on an isolated Docker network."""
+"""Check a running Filestash in Chromium: smoke.py URL PASSWORD FILES. dev.py runs it."""
 
-import json
-import os
-import secrets
-import subprocess
 import sys
-import tempfile
-import time
-from contextlib import contextmanager
 from pathlib import Path
-from urllib.request import urlopen
 
-import bcrypt
 from playwright.sync_api import expect, sync_playwright
 
-
-def docker(*args):
-    return subprocess.check_output(["docker", *args], text=True).strip()
-
-
-@contextmanager
-def instance(image, root):
-    config = root / "config"
-    config.mkdir()
-    (config / "config.json").write_text(json.dumps({
-        "general": {"editor": "base"},
-        "connections": [{"type": "local", "label": "Local"}],
-        "middleware": {"identity_provider": {"params": {}}, "attribute_mapping": {"params": {}}},
-        "features": {"video": {"enable_transcoder": False}, "sftp": {"enable": False}, "protection": {"enable_chromecast": False}},
-    }))
-    password = secrets.token_hex(24)
-    os.environ.update(
-        ADMIN_PASSWORD=bcrypt.hashpw(secrets.token_bytes(24), bcrypt.gensalt(5)).decode(),
-        LOCAL_BACKEND_SECRET=password,
-        FILESTASH_SECRET_KEY=secrets.token_hex(8),
-    )
-    name = "filestash-smoke-" + secrets.token_hex(6)
-    user = f"{os.getuid()}:{os.getgid()}"
-    tmp = f"uid={os.getuid()},gid={os.getgid()},mode=0755"
-    themes = Path(__file__).resolve().parents[3] / "configs/filestash/themes"
-    docker("network", "create", "--internal", name)
-    try:
-        docker(
-            "run", "-d", "--name", name, "--network", name,
-            "--read-only", "--user", user, "--cap-drop", "ALL",
-            "--tmpfs", "/tmp", "--tmpfs", f"/app/data:{tmp}", "--tmpfs", f"/app/data/state:{tmp}",
-            "-v", f"{config}:/app/data/state/config:ro", "-v", f"{root / 'files'}:/mnt",
-            "-v", f"{themes}:/app/themes:ro", "-e", "FILESTASH_THEME=Drive",
-            "-e", "ADMIN_PASSWORD", "-e", "LOCAL_BACKEND_SECRET", "-e", "FILESTASH_SECRET_KEY",
-            "-e", "OTEL_SDK_DISABLED=true", image,
-        )
-        ip = docker("inspect", name, "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}")
-        url = f"http://{ip}:8334"
-        for _ in range(120):
-            try:
-                with urlopen(url + "/login", timeout=1):
-                    break
-            except OSError:
-                time.sleep(0.25)
-        else:
-            subprocess.run(["docker", "logs", "--tail", "50", name], check=False)
-            raise RuntimeError("Filestash did not start")
-        yield url, password
-    finally:
-        docker("rm", "-f", name)
-        docker("network", "rm", name)
+# Counts each moment the file list stands without its header or its New button.
+WATCH = """() => {
+    window.bare = 0;
+    new MutationObserver(() => {
+        const left = document.querySelector(".action.left");
+        const folder = left?.querySelector("[data-action=starred]") && !left.querySelector("[data-action=root]");
+        if (!document.querySelector(".file-manager-header") || (folder && !left.querySelector("[data-action=new]")))
+            window.bare++;
+    }).observe(document.body, { childList: true, subtree: true });
+}"""
 
 
 def login(browser, url, password, mobile, errors):
@@ -86,15 +36,18 @@ def login(browser, url, password, mobile, errors):
     page.goto("/files/")
     expect(page.locator(".file-manager-header")).to_be_visible()
     expect(page.locator('[data-action="new"]')).to_have_css("font-size", "0px")
+    # The installed app's status bar takes the colour at the top of the page.
+    top = page.locator(".component_filemanager_shell").evaluate("el => getComputedStyle(el).backgroundColor")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", top)
+    page.evaluate(WATCH)
     return page
 
 
-def smoke(image, root):
-    files = root / "files"
-    files.mkdir()
+def check(url, password, files):
+    """Check a running instance that stores its files in this folder."""
     sample = "Notes #1 & ü.txt"
     (files / sample).write_text("Preview test")
-    with instance(image, root) as (url, password), sync_playwright() as pw:
+    with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--no-proxy-server", "--unsafely-treat-insecure-origin-as-secure=" + url])
         errors = []
         page = login(browser, url, password, False, errors)
@@ -103,7 +56,9 @@ def smoke(image, root):
             page.locator(f'button[data-action="{name}"]').click()
 
         # The sidebar offers New on wide screens and the toolbar elsewhere.
+        # Its menu fills once Filestash knows what the folder allows.
         def new():
+            expect(page.locator("#file-menu-new > *").first).to_be_attached()
             page.locator('[popovertarget="file-menu-new"]:visible').click()
 
         def thing(name):
@@ -124,6 +79,7 @@ def smoke(image, root):
             upload.value.set_files({"name": "Upload.txt", "mimeType": "text/plain", "buffer": b"ok"})
         page.reload()
         expect(thing("Upload.txt")).to_be_visible()
+        page.evaluate(WATCH)
         assert (files / "Blank.txt").is_file() and (files / "Upload.txt").read_text() == "ok"
         expect(page.locator(".sidebar-storage small")).to_contain_text("used")
 
@@ -164,6 +120,14 @@ def smoke(image, root):
             name.click()
             expect(name).to_have_attribute("data-arrow", arrow)
 
+        # Filestash learns what a folder allows only after it opens it. A
+        # selection left behind must not decide for the next folder.
+        thing("Blank.txt").locator(".component_checkbox").click()
+        thing("Projects").click()
+        expect(page).to_have_url(url + "/files/Projects/")
+        new()
+        expect(page.locator('#file-menu-new [data-action="new-folder"]')).to_be_visible()
+        page.keyboard.press("Escape")
         page.locator(".sidebar-nav").get_by_text("Starred").click()
         expect(page).to_have_url(url + "/files/?list=starred")
         expect(thing("Projects")).to_be_visible()
@@ -184,6 +148,30 @@ def smoke(image, root):
         expect(search).to_have_value("Notes")
         search.press("Escape")
 
+        # The keyboard opens the row menu. Closing it keeps the row selected.
+        more = row.locator(".component_action")
+        more.press("Enter")
+        expect(page.locator(".file-actions-menu:popover-open")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(more).to_be_focused()
+        # A click on empty space lets go of the selection, also when it slips.
+        selected = page.locator(".component_thing.selected")
+        expect(selected).to_have_count(1)
+        page.mouse.move(700, 800)
+        page.mouse.down()
+        page.mouse.move(706, 801)
+        page.mouse.up()
+        expect(selected).to_have_count(0)
+        # A dragged box keeps what it took.
+        page.mouse.move(700, 800)
+        page.mouse.down()
+        page.mouse.move(500, 300, steps=5)
+        page.mouse.up()
+        expect(selected).not_to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(selected).to_have_count(0)
+
+        assert page.evaluate("window.bare") == 0
         with page.expect_response("**/api/shortcuts/recent") as recent:
             thing(sample).click()
         assert recent.value.ok
@@ -208,6 +196,8 @@ def smoke(image, root):
         expect(page.locator(".component_thing[href]")).to_have_count(0)
         assert (files / "Projects").is_dir()
         action("recent")
+        expect(thing(sample)).to_be_visible()
+        assert page.evaluate("window.bare") == 0
         thing(sample).click()
         expect(page.locator(".component_menubar .titlebar")).to_have_text(sample)
         share = page.request.put(
@@ -222,9 +212,8 @@ def smoke(image, root):
         expect(page.locator(".file-manager-admin")).to_have_count(0)
         assert not errors, errors
         browser.close()
+    print("Filestash desktop and mobile smoke checks passed")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
-        smoke(sys.argv[1], Path(tmp))
-    print("Filestash desktop and mobile smoke checks passed")
+    check(sys.argv[1], sys.argv[2], Path(sys.argv[3]))

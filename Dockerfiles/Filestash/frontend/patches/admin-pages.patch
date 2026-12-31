@@ -1,7 +1,7 @@
 Filestash hardcodes the admin routes and sidebar. Register Shares and
 Transfers here and let the menu wrap on phones. Keep the back arrow visible
-in fullscreen, where there is no browser toolbar. Both pages use the native
-admin session and work independently of file manager extensions.
+in the installed app, where there is no browser toolbar. Both pages use the
+native admin session and work independently of file manager extensions.
 
 Remove each entry when upstream provides its page or a navigation hook.
 Drop the header changes when the mobile menu offers a labeled way back

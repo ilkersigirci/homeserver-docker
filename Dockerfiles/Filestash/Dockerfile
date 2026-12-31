@@ -1,3 +1,6 @@
+# The upstream commit to build. The runtime at the end must be the same one.
+ARG IMAGE_VERSION=d9ccd0a6e438cb124d1b5a68fb6d9b959663e642
+
 FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS source
 WORKDIR /src
 
@@ -6,10 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libavcodec-dev libavdevice-dev libavfilter-dev libavformat-dev libswresample-dev libswscale-dev libavutil-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Match the runtime's /about commit. Set BUILD_REF at link time for a source archive.
-ARG IMAGE_VERSION=d9ccd0a6e438cb124d1b5a68fb6d9b959663e642
-ADD --checksum=sha256:cdbc1046fac080642f7db15e51b6f95204220d00633ea2194be2948a437bb416 https://codeload.github.com/mickael-kerjean/filestash/tar.gz/${IMAGE_VERSION} /tmp/filestash.tar.gz
-RUN tar xzf /tmp/filestash.tar.gz --strip-components=1 && go generate ./server/...
+# The checkout comes without its Git folder. BUILD_REF is set at link time.
+ARG IMAGE_VERSION
+ADD https://github.com/mickael-kerjean/filestash.git#${IMAGE_VERSION} .
+RUN go generate ./server/...
 
 # Filestash's personal-use SFTP gateway by Mickael Kerjean (CC BY-NC 4.0).
 ADD --checksum=sha256:f4fa4a605d437212462201c79d293783b81214573a7b2aa52b6d7bf9ad9d003f https://downloads.filestash.app/latest/plugins/plg_gateway_sftp.zip /tmp/sftp.zip
@@ -43,7 +46,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
 COPY frontend/src/ public/assets/
 COPY frontend/patches/ /tmp/frontend/
-RUN git apply /tmp/frontend/login.patch /tmp/frontend/admin-*.patch && \
+RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/admin-*.patch && \
     if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
         git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch; \
     fi
@@ -52,5 +55,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     -o /filestash ./cmd/main.go
 
 FROM machines/filestash:latest@sha256:8fe170ce7e7de06abf551a25707c874a296705d3a9540e4088beff5087a4720e
+ARG IMAGE_VERSION
+# Upstream's binary embeds its commit. Stop when it is not the one built here.
+RUN grep -qa "${IMAGE_VERSION:?}" /app/filestash
 COPY --from=build --chown=filestash:filestash /filestash /app/filestash
 COPY --from=build /src/filestash-enterprise/plugins/plg_gateway_sftp/LICENSE /app/LICENSE.sftp

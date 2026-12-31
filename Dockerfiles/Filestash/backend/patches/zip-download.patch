@@ -1,0 +1,69 @@
+The ZIP handler leaves the input open when the client stops reading.
+Close it on every exit and stop opening new files after cancellation.
+Middleware can interrupt the response stream but cannot close a file
+held by the archive writer.
+
+The handler also names an entry after its selection alone. Selections
+from several folders can share a name and then replace each other when
+the archive is extracted. Number the later ones. The root has no name
+and stays as it is.
+
+Remove when upstream releases each input on error, stops recursion on
+request cancellation and keeps same-named selections apart. Test by
+cancelling a multi-file ZIP download and by downloading two starred
+files that share a name.
+
+diff --git a/server/pkg/files/handler_zip.go b/server/pkg/files/handler_zip.go
+index 6ce2eee..3e84d1a 100644
+--- a/server/pkg/files/handler_zip.go
++++ b/server/pkg/files/handler_zip.go
+@@ -41,6 +41,12 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 
+ 	start := time.Now()
++	// Selections from several folders can share a name. Number the later ones.
++	taken, last := map[string]bool{}, map[string]int{}
++	var name, alias string
+ 	var addToZipRecursive func(*App, *zip.Writer, string, string, *[]string) error
+ 	addToZipRecursive = func(c *App, zw *zip.Writer, backendPath string, zipRoot string, errList *[]string) (err error) {
++		if err := req.Context().Err(); err != nil {
++			return err
++		}
+ 		if time.Since(start) > time.Duration(zip_timeout())*time.Second {
+ 			Log.Debug("downloader::timeout zip not completed due to timeout")
+@@ -50,4 +56,7 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 			// Process File
+ 			zipPath := strings.TrimPrefix(backendPath, zipRoot)
++			if alias != name {
++				zipPath = alias + strings.TrimPrefix(zipPath, name)
++			}
+ 			file, err := ctx.Backend.Cat(backendPath)
+ 			if err != nil {
+@@ -59,4 +68,5 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 				return err
+ 			}
++			defer file.Close()
+ 			zipFile, err := zw.Create(zipPath)
+ 			if err != nil {
+@@ -71,5 +81,4 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 				return err
+ 			}
+-			file.Close()
+ 			return nil
+ 		}
+@@ -105,4 +114,16 @@ func FileDownloader(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 			zipRoot = strings.TrimSuffix(paths[i], filepath.Base(paths[i]))
+ 		}
++		name = filepath.Base(paths[i])
++		ext := ""
++		if strings.HasSuffix(paths[i], "/") == false && strings.HasPrefix(name, ".") == false {
++			ext = filepath.Ext(name)
++		}
++		alias = name
++		// The root has no name of its own.
++		for taken[alias] && name != "/" && name != "." {
++			last[name] = max(last[name], 1) + 1
++			alias = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), last[name], ext)
++		}
++		taken[alias] = true
+ 
+ 		for _, auth := range Hooks.Get.AuthorisationMiddleware() {

@@ -3,7 +3,7 @@
 ## External plugin archives
 
 The build downloads one external plugin, the SFTP gateway.
-The [Dockerfile](Dockerfile#L15) pins its ZIP by SHA-256 with `ADD --checksum`.
+The [Dockerfile](Dockerfile) pins its ZIP by SHA-256 with `ADD --checksum`.
 If the publisher replaces the ZIP at that URL, Docker rejects it before
 unpacking it or applying the [gateway](backend/patches/sftp-gateway.patch)
 and [removal](backend/patches/sftp-remove.patch) patches.
@@ -27,14 +27,30 @@ and [removal](backend/patches/sftp-remove.patch) patches.
 
 ## Updating Filestash
 
-Match the source revision to the commit on the upstream runtime's `/about`
-page. The custom binary reports its own build revision. Verify the source
-archive checksum and review the [backend](backend/patches/) and
-[frontend](frontend/patches/) patches against their removal criteria.
+Renovate lists a new upstream runtime on its dashboard and opens the pull
+request once approved. In that pull request, set `IMAGE_VERSION` in the
+[Dockerfile](Dockerfile) to the commit on the new runtime's `/about` page.
+The build stops while the runtime and the source differ. Review the
+[backend](backend/patches/) and [frontend](frontend/patches/) patches
+against their removal criteria.
 Check the [Filestash build history](https://github.com/ilkersigirci/homeserver-docker/actions/workflows/custom-images-filestash.yml) after pushing changes.
-Wait for the [browser checks](frontend/smoke.py) before rolling out an
-image. They run after publication against the published digest. A failure
-leaves that image in the registry. To reproduce it on a Linux Docker host,
-follow the Chromium step in the workflow and pass the local image name
-to the script. It uses disposable storage and a separate login.
 See the [NAS guide](../../docs/filestash/README.md) for deployment and recovery.
+
+## Frontend development
+
+Clone [Filestash](https://github.com/mickael-kerjean/filestash) and check
+out the Dockerfile's `IMAGE_VERSION`. From this directory, apply the
+frontend patches to the clone and link the sources into it:
+
+```sh
+git -C <clone> apply "$PWD"/frontend/patches/*.patch
+cp -rsn "$PWD"/frontend/src/. <clone>/public/assets/
+```
+
+`frontend/dev.py serve --tree <clone>` serves the clone on a disposable
+Filestash, so an edit shows on reload. Repeat the second command after
+adding a file to `frontend/src/`. After editing an upstream file, replace
+the diff in its patch with the output of `git diff -U2 HEAD -- <files>`.
+
+The build runs the Go tests only. Before pushing a frontend change, run
+`frontend/dev.py smoke --tree <clone>`, or `--image` with a local build.

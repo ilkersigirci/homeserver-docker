@@ -1,5 +1,13 @@
 :root {
   --drive-accent: light-dark(#0b57d0, #a8c7fa);
+  --canvas: #f8fafd;
+  @media (prefers-color-scheme: dark) {
+    --canvas: #1b1b1b;
+  }
+}
+/* The status bar of an installed app takes this colour. */
+:root body {
+  background: var(--canvas);
 }
 
 /* Keep the palette on the viewer controls, outside the document itself. */
@@ -14,7 +22,6 @@ body:has(.file-manager-header)
   color-scheme: light dark;
   --home-label: "Drive";
   --root-label: "My Drive";
-  --canvas: #f8fafd;
   --bg-color: #fff;
   --color: #1f1f1f;
   --light: #444746;
@@ -33,7 +40,6 @@ body:has(.file-manager-header)
     14px/1.45 system-ui,
     sans-serif;
   @media (prefers-color-scheme: dark) {
-    --canvas: #1b1b1b;
     --bg-color: #131314;
     --color: #e3e3e3;
     --light: #c4c7c5;
@@ -73,9 +79,10 @@ body:has(.file-manager-header)
   }
 }
 #app .component_filemanager_shell:has(.file-manager-header) {
-  padding: 64px 16px 16px 0;
+  --edge: 16px;
+  padding: 64px var(--edge) var(--edge) 0;
   &:has(> aside.hidden) {
-    padding-left: 16px;
+    padding-left: var(--edge);
   }
 }
 
@@ -702,6 +709,11 @@ body:has(.file-manager-header)
   position: sticky;
   top: 48px;
 }
+/* Its scroll shadow and line would show only beside the narrower list header. */
+#app .file-manager-header ~ aside.hidden + div [is="component_submenu"] {
+  border: 0;
+  box-shadow: none;
+}
 #app .file-manager-header ~ div .list {
   > .component_thing {
     --ink: var(--file-neutral);
@@ -954,16 +966,24 @@ body:has(.file-manager-header)
   mask: var(--folder) center / contain no-repeat;
 }
 
+/* A phone has no room for a card. The panel runs to the screen edges. */
 @media (max-width: 720px) {
   #app .component_filemanager_shell:has(.file-manager-header) {
-    padding: 64px 5px 5px;
-    --gutter: 10px;
+    --edge: 0px;
+    --gutter: 16px;
+  }
+  #app .file-manager-header ~ aside + div {
+    border-radius: 16px 16px 0 0;
+  }
+  /* The last row stays clear of the bottom edge. */
+  #app .file-manager-header ~ div [is="component_filesystem"] {
+    padding-bottom: 24px;
   }
 }
 
 @media (max-width: 350px) {
   #app .component_filemanager_shell:has(.file-manager-header) {
-    --gutter: 6px;
+    --gutter: 12px;
   }
 }
 

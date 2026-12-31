@@ -42,32 +42,3 @@ jobs:
       context: Dockerfiles/Filestash
       repository: homeserver-filestash
       publish: true
-
-  smoke:
-    name: Test published Filestash in Chromium
-    needs: publish
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: read
-    env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/homeserver-filestash@${{ needs.publish.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Pull the exact build
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker pull "${IMAGE,,}"
-          docker logout ghcr.io
-      - name: Check desktop and mobile
-        run: |
-          python3 -m venv "$RUNNER_TEMP/browser"
-          source "$RUNNER_TEMP/browser/bin/activate"
-          pip install playwright==1.66.1 bcrypt==5.1.0
-          playwright install --with-deps --only-shell chromium
-          python Dockerfiles/Filestash/frontend/smoke.py "${IMAGE,,}"

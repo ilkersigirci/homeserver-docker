@@ -1,8 +1,8 @@
 Drag and drop cannot move a selection into an arbitrary folder on touch
 screens. Attach Move and Upload to Filestash's toolbar, share its selection
-count for this page only and let the header own search so clearing a
-selection cannot open another search box. Record viewer opens here so
-thumbnail and range requests cannot flood Recent.
+count for this page only and leave search, layout and sort to the header
+and the list header instead of drawing a second set. Record viewer opens
+here so thumbnail and range requests cannot flood Recent.
 
 Clearing a selection adds a live permission subscription each time. A
 later refresh can redraw the original buttons over New or the selection.
@@ -88,7 +88,7 @@ index 4da434d..a190193 100644
                  shift: true,
                  files: (files$.value || []),
 diff --git a/public/assets/pages/filespage/ctrl_submenu.js b/public/assets/pages/filespage/ctrl_submenu.js
-index c91c786..8f11481 100644
+index c91c786..37f66cc 100644
 --- a/public/assets/pages/filespage/ctrl_submenu.js
 +++ b/public/assets/pages/filespage/ctrl_submenu.js
 @@ -13,4 +13,5 @@ import "../../components/icon.js";
@@ -125,16 +125,15 @@ index c91c786..8f11481 100644
 +        rxjs.switchMap(($page) => rxjs.merge(
              onClick(qs($page, `[data-action="new-file"]`)).pipe(rxjs.mapTo("NEW_FILE")),
              onClick(qs($page, `[data-action="new-folder"]`)).pipe(rxjs.mapTo("NEW_FOLDER")),
-@@ -327,6 +328,6 @@ function componentRight(render, { getSelectionLength$ }) {
-                 }),
-             ),
--            // feature: search box
--            rxjs.merge(
-+            // The file manager header already offers persistent search.
-+            document.querySelector(".file-manager-search") ? rxjs.EMPTY : rxjs.merge(
-                 rxjs.merge(
-                     onClick(qs($page, `[data-action="search"]`)),
-@@ -410,4 +411,5 @@ export function init() {
+@@ -230,5 +231,6 @@ function componentRight(render, { getSelectionLength$ }) {
+ 
+     effect(getSelectionLength$.pipe(
+-        rxjs.filter((l) => l === 0),
++        // The file manager header and the list header replace these controls.
++        rxjs.filter((l) => l === 0 && !document.querySelector(".file-manager-header")),
+         rxjs.mergeMap(() => getState$().pipe(rxjs.first())),
+         rxjs.map(({ view, sort, search }) => ({
+@@ -410,4 +412,5 @@ export function init() {
          loadCSS(import.meta.url, "../../css/designsystem_dropdown.css"),
          loadCSS(import.meta.url, "./ctrl_submenu.css"),
 +        loadCSS(import.meta.url, "./file_actions.css"),

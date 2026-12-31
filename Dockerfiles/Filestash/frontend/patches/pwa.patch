@@ -1,0 +1,22 @@
+Filestash serves a manifest but never links it from the file manager.
+Link it, and let the status bar of the installed app follow the page:
+the theme has a light and a dark colour and a manifest holds only one.
+
+The app stays standalone. A fullscreen app shows Android's system bars
+on every back gesture, which resizes the page.
+
+Remove when upstream links the manifest and sets a theme colour. Verify
+installation from a nested folder, launch the app from the Android home
+screen and swipe back.
+
+diff --git a/public/index.frontoffice.html b/public/index.frontoffice.html
+index 8914079..5aa9906 100644
+--- a/public/index.frontoffice.html
++++ b/public/index.frontoffice.html
+@@ -12,4 +12,6 @@
+         <meta charset="UTF-8">
+         <base href="{{ .base }}">
++        <link rel="manifest" href="manifest.json">
++        <script type="module" src="assets/{{ .version }}/boot/theme_color.js"></script>
+         {{- range .bundle }}
+         <link rel="modulepreload" href="{{ . }}" />

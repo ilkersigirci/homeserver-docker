@@ -127,6 +127,16 @@
       "changelogUrl": "https://github.com/agentclientprotocol/codex-acp/releases"
     },
     {
+      "description": "Update the Filestash runtime only together with its source revision",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["Dockerfiles/Filestash/Dockerfile"],
+      "matchPackageNames": ["machines/filestash"],
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "Follow Dockerfiles/Filestash/README.md#updating-filestash. The build fails until IMAGE_VERSION matches this runtime."
+      ]
+    },
+    {
       "description": "Ignore non-final images in the Gatus Dockerfile",
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["Dockerfiles/Gatus/Dockerfile"],

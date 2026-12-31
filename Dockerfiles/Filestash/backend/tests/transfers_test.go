@@ -1,6 +1,8 @@
 package plg_middleware_transfer
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -189,5 +191,34 @@ func TestArchiveCleanup(t *testing.T) {
 	files.FileDownloader(app, httptest.NewRecorder(), req.WithContext(ctx))
 	if in.opened != 2 {
 		t.Fatal("opened more inputs after cancellation")
+	}
+}
+
+type archiveTree struct{ IBackend }
+
+func (archiveTree) Cat(path string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(path)), nil
+}
+
+func (archiveTree) Ls(string) ([]os.FileInfo, error) {
+	return []os.FileInfo{File{FName: "x", FType: "file"}}, nil
+}
+
+func TestArchiveNames(t *testing.T) {
+	app := &App{Backend: archiveTree{}, Session: map[string]string{"type": "local", "path": "/"}}
+	query := "path=/a/n.txt&path=/b/n.txt&path=/a/d/&path=/b/d/&path=/c/n+(2).txt&path=/c/.env&path=/d/.env&path=/&path=/"
+	w := httptest.NewRecorder()
+	files.FileDownloader(app, w, httptest.NewRequest("GET", "/api/files/zip?"+query, nil))
+	archive, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, entry := range archive.File {
+		names = append(names, entry.Name)
+	}
+	want := "n.txt|n (2).txt|d/x|d (2)/x|n (2) (2).txt|.env|.env (2)|x|x"
+	if got := strings.Join(names, "|"); got != want {
+		t.Fatalf("archive entries %q, want %q", got, want)
 	}
 }

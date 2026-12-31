@@ -69,11 +69,12 @@ export default function installSidebarNav($sidebar) {
       </button>
       <a data-link class="sidebar-root">${icon("drive")}<div></div></a>
     </nav>`);
-  // Only the file list provides the New menu, and it fills it later.
+  // Only the file list provides the New menu, and it says when it is empty.
   if (!route.startsWith("/files/")) top.firstElementChild.remove();
   else
-    top.firstElementChild.disabled =
-      !document.getElementById("file-menu-new")?.childElementCount;
+    top.firstElementChild.disabled = !!document.querySelector(
+      "#file-menu-new[data-none]",
+    );
   const root = top.lastElementChild;
   root.href = forwardURLParams(toHref("/files/"), ["share", "canary"]);
   root.setAttribute("aria-selected", route === "/files/" && !list);
