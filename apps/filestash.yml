@@ -68,7 +68,7 @@ services:
       glance.description: "Collaborative Open-Source Document Editing"
 
   filestash:
-    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:90500e74a6fdabc61a7cb24a9d0f9d8750c8413752cc7c1ee27218ac33b7e6eb
+    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:5ebdb9a1bcbca622560cc61461bdd0a3c0493aeccd19aece68ab33eed88555e3
     container_name: filestash
     restart: $RESTART_POLICY_MEDIA
     profiles:
