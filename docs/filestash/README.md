@@ -21,8 +21,8 @@ sessions and shared links remain valid.
 
 To switch themes, set the [stylesheet name](../../configs/filestash/themes/)
 without its extension in [Compose](../../apps/filestash.yml) and recreate
-the service. Choose Filestash for the original styles with the same toolbar
-and Move picker. The [theme plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/)
+the service. Choose Filestash for the original styles with the same sidebar,
+toolbar and Move picker. The [theme plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_filemanager_theme/)
 loads CSS on startup, so restart after editing a stylesheet and reload the
 browser.
 
@@ -42,10 +42,21 @@ share them. Each storage connection has its own lists. OpenID accounts
 are identified by issuer and subject, even when the storage credentials
 are shared. Sign out and back in if an older session cannot load them.
 
-Shortcuts point to paths. After moving or renaming an item, remove the
-old shortcut with **×** and star the new path. Removing a shortcut leaves
-the file alone. Recent tracks viewer opens, including previews that fail
-to load. It is not an audit log.
+Both lists open from the sidebar, or from the toolbar when the sidebar
+is hidden. They span folders, so choose **Show in folder** to rename,
+move, share or delete an item.
+
+Shortcuts point to paths. After moving or renaming an item, select the
+old shortcut in its list, choose **Remove from Starred** and star the new
+path. Removing a shortcut leaves the file alone. Recent tracks viewer
+opens, including previews that fail to load. It is not an audit log.
+
+## Storage
+
+The sidebar meter comes from the
+[local backend](../../Dockerfiles/Filestash/backend/src/plugin/plg_backend_local/usage_linux.go).
+Used space matches `df` for the datasets mounted in the local storage
+mapping, so snapshots and datasets outside the mapping are left out.
 
 ## Office documents
 
@@ -66,7 +77,7 @@ The [OpenID plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_authentic
 reads claims from the signed ID token. Include any mapped attributes and
 a `groups` array in that token. An exact match with the group configured
 in [Compose](../../apps/filestash.yml) opens a Filestash admin session.
-In SSO-only mode, use **Admin** beside Refresh to open the console, then
+In SSO-only mode, use **Admin console** beside Refresh to open it, then
 the back arrow to return to files. Shared links omit this shortcut.
 Both sessions use the same timeout. Sign out and back in to pick up
 membership changes or a new timeout.

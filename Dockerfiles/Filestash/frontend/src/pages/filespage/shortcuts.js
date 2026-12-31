@@ -1,9 +1,13 @@
+import rxjs from "../../lib/rx.js";
 import ajax from "../../lib/ajax.js";
-import { createElement } from "../../lib/skeleton/index.js";
-import { toHref } from "../../lib/skeleton/router.js";
 import notification from "../../components/notification.js";
 import { currentBackend, currentShare } from "./cache.js";
-import { extractPath, isDir } from "./helper.js";
+
+const LABELS = { starred: "Starred", recent: "Recent" };
+const changes$ = new rxjs.Subject();
+const query$ = new rxjs.BehaviorSubject("");
+let starred = new Set();
+let loaded = { backend: null, at: 0 };
 
 async function request(list, method, path) {
   const response = await ajax({
@@ -15,6 +19,16 @@ async function request(list, method, path) {
   return response.responseJSON.results;
 }
 
+// Shared links have no account to keep shortcuts for.
+export const shortcutsEnabled = () => !currentShare();
+
+export function currentList() {
+  const list = new URLSearchParams(location.search).get("list");
+  return shortcutsEnabled() && Object.hasOwn(LABELS, list) ? list : null;
+}
+
+export const listLabel = (list) => LABELS[list];
+
 export function remember(path) {
   if (!currentShare() && currentBackend()) {
     // History is best effort. Never block the viewer or interrupt playback.
@@ -22,62 +36,72 @@ export function remember(path) {
   }
 }
 
-export async function star(path) {
+// Every page asks. Reuse the last answer for a minute unless told otherwise.
+export async function loadStarred(force) {
+  const backend = currentBackend();
+  if (!shortcutsEnabled()) return;
+  if (loaded.backend !== backend) starred = new Set();
+  else if (!force && Date.now() - loaded.at < 60000) return;
+  loaded = { backend, at: Date.now() };
   try {
-    await request("starred", "PUT", path);
-    notification.info("Added to Starred");
+    const files = await request("starred", "GET");
+    if (currentBackend() === backend)
+      starred = new Set(files.map((file) => file.path));
   } catch {
-    notification.error("Could not add to Starred. Try signing in again.");
+    loaded.at = 0;
   }
 }
 
-export async function showShortcuts(panel, list) {
-  const starred = list === "starred";
-  const heading = starred ? "Starred" : "Recent";
-  const title = createElement("<h3></h3>");
-  title.textContent = heading;
-  const status = createElement('<p role="status">Loading…</p>');
-  const rows = createElement("<div></div>");
-  panel.replaceChildren(title, rows, status);
+export const isStarred = (path) => starred.has(path);
+
+export const reloadList = (list) => changes$.next(list);
+
+export const searchList = (text) => query$.next(text.trim().toLowerCase());
+
+export async function setShortcut(list, paths, add) {
   try {
-    const entries = await request(list, "GET");
-    for (const { path } of entries) {
-      const row = createElement(`
-        <div class="shortcut">
-          <a data-link><span></span><small></small></a>
-          <button type="button">×</button>
-        </div>`);
-      const link = row.querySelector("a");
-      const [parent, name] = extractPath(path);
-      link.href = toHref(
-        (isDir(path) ? "/files" : "/view") +
-          path.split("/").map(encodeURIComponent).join("/"),
-      );
-      link.className = isDir(path) ? "folder" : "file";
-      link.title = path;
-      link.firstChild.textContent = name;
-      link.lastChild.textContent = parent;
-      const remove = row.querySelector("button");
-      remove.title = "Remove from " + heading;
-      remove.setAttribute("aria-label", remove.title + ": " + name);
-      remove.onclick = async () => {
-        try {
-          await request(list, "DELETE", path);
-          const next = row.nextElementSibling || row.previousElementSibling;
-          row.remove();
-          status.hidden = !!next;
-          next?.querySelector("a").focus();
-        } catch {
-          notification.error("Could not remove shortcut.");
-        }
-      };
-      rows.append(row);
+    for (const path of paths) {
+      await request(list, add ? "PUT" : "DELETE", path);
+      if (list === "starred") starred[add ? "add" : "delete"](path);
     }
-    status.textContent = starred
-      ? "Select a file or folder and choose Star."
-      : "Files you open will appear here.";
-    status.hidden = entries.length > 0;
+    changes$.next(list);
+    notification.info((add ? "Added to " : "Removed from ") + LABELS[list]);
   } catch {
-    status.textContent = "Could not load shortcuts. Try signing in again.";
+    notification.error(
+      "Could not update " + LABELS[list] + ". Try signing in again.",
+    );
   }
 }
+
+// Swap the root listing for the saved paths, as Filestash's tag filter does,
+// so both lists reuse the file rows, thumbnails and selection.
+export const shortcutList = () =>
+  rxjs.switchMap((listing) => {
+    const list = currentList();
+    if (!list) return rxjs.of(listing);
+    return changes$.pipe(
+      rxjs.startWith(list),
+      rxjs.filter((changed) => changed === list),
+      rxjs.switchMap(() =>
+        request(list, "GET").catch(() => {
+          notification.error("Could not load " + LABELS[list] + ".");
+          return [];
+        }),
+      ),
+      rxjs.tap((files) => {
+        if (list === "starred")
+          starred = new Set(files.map((file) => file.path));
+      }),
+      rxjs.switchMap((files) =>
+        query$.pipe(
+          rxjs.distinctUntilChanged(),
+          rxjs.map((query) => ({
+            ...listing,
+            files: files.filter((file) =>
+              file.name.toLowerCase().includes(query),
+            ),
+          })),
+        ),
+      ),
+    );
+  });

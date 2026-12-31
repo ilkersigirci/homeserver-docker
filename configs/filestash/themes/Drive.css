@@ -1,5 +1,5 @@
 :root {
-  --drive-accent: light-dark(#0b57d0, #a5c8ff);
+  --drive-accent: light-dark(#0b57d0, #a8c7fa);
 }
 
 /* Keep the palette on the viewer controls, outside the document itself. */
@@ -13,14 +13,16 @@ body:has(.file-manager-header)
 :root:has(#theme-admin) :is(#app, component-modal) {
   color-scheme: light dark;
   --home-label: "Drive";
-  --canvas: #f6f8fc;
+  --root-label: "My Drive";
+  --canvas: #f8fafd;
   --bg-color: #fff;
-  --color: #202124;
-  --light: #505968;
-  --border: #dfe3eb;
-  --panel: #edf2fa;
-  --hover: #e6edf7;
-  --selection: #c2e3ff;
+  --color: #1f1f1f;
+  --light: #444746;
+  --border: #c7c7c7;
+  --panel: #e9eef6;
+  --hover: #1f1f1f14;
+  --selection: #c2e7ff;
+  --nav: #d3e3fd;
   --accent: var(--drive-accent);
   --primary: #1a73e8;
   --on-accent: white;
@@ -31,16 +33,17 @@ body:has(.file-manager-header)
     14px/1.45 system-ui,
     sans-serif;
   @media (prefers-color-scheme: dark) {
-    --canvas: #121416;
-    --bg-color: #1d2024;
-    --color: #e3e7ed;
-    --light: #b9c2d0;
-    --border: #393e46;
-    --panel: #292f37;
-    --hover: #343c48;
-    --selection: #174875;
-    --on-accent: #082349;
-    --danger: #ffb4ab;
+    --canvas: #1b1b1b;
+    --bg-color: #131314;
+    --color: #e3e3e3;
+    --light: #c4c7c5;
+    --border: #444746;
+    --panel: #282a2c;
+    --hover: #e3e3e314;
+    --selection: #004a77;
+    --nav: #282a2c;
+    --on-accent: #062e6f;
+    --danger: #f2b8b5;
   }
 }
 
@@ -54,19 +57,26 @@ body:has(.file-manager-header)
     .component_page_viewerpage
   ) {
   --close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M6 6L18 18M6 18L18 6'/%3E%3C/svg%3E");
-  --folder-color: light-dark(#4984e6, #8ab4f8);
-  --file-blue: light-dark(#3873d7, #94baff);
-  --file-green: light-dark(#168056, #7dd5ab);
-  --file-gold: light-dark(#cc7b07, #efb960);
-  --file-red: light-dark(#d44a42, #ff9a91);
-  --file-purple: light-dark(#8558be, #bfa0eb);
-  --file-neutral: light-dark(#68768b, #acb8cb);
+  --folder-color: light-dark(#444746, #c4c7c5);
+  --file-blue: light-dark(#4285f4, #669df6);
+  --file-green: light-dark(#34a853, #5bb974);
+  --file-gold: light-dark(#f9ab00, #fdd663);
+  --file-red: light-dark(#ea4335, #ee675c);
+  --file-neutral: light-dark(#5f6368, #9aa0a6);
   --document: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM8 12H16A1 1 0 0 1 16 14H8A1 1 0 0 1 8 12ZM8 16H13A1 1 0 0 1 13 18H8A1 1 0 0 1 8 16Z'/%3E%3C/svg%3E");
-  --folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 7Q2 4 5 4H9L12 6.5H19Q22 6.5 22 9.5V17Q22 20 19 20H5Q2 20 2 17ZM4 8.8H19.8Q19.7 8 18.5 8H11L8.5 5.8H5.6Q4 5.8 4 7.4Z'/%3E%3C/svg%3E");
-  --gutter: 24px;
+  --folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h240l80 80h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Z'/%3E%3C/svg%3E");
+  --gutter: 20px;
+  /* Rows show the checkbox beside the icon on touch and over it otherwise. */
+  --row-start: 44px;
+  @media (hover: hover) and (pointer: fine) {
+    --row-start: 12px;
+  }
 }
 #app .component_filemanager_shell:has(.file-manager-header) {
-  padding: 76px 16px 16px 0;
+  padding: 64px 16px 16px 0;
+  &:has(> aside.hidden) {
+    padding-left: 16px;
+  }
 }
 
 #app .component_filemanager_shell:has(.component_page_viewerpage) {
@@ -263,9 +273,7 @@ body:has(.file-manager-header)
     .empty img[alt="empty_folder"],
     .list img[alt="file"]:not(.thumbnail),
     .breadcrumb
-      img:is([alt="sidebar-open"], [alt="power"], [alt="path_separator"]),
-    .component_submenu :is([data-action="view"], [data-action="sort"]) img,
-    .dropdown_container img[alt="check"]
+      img:is([alt="sidebar-open"], [alt="power"], [alt="path_separator"])
   ) {
     content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E");
     mask: var(--glyph) center / var(--glyph-size, 22px) no-repeat;
@@ -297,7 +305,6 @@ body:has(.file-manager-header)
     font: inherit;
     img[alt="empty_folder"] {
       --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' d='M2 7Q2 4 5 4H9L12 7H19Q22 7 22 10V17Q22 20 19 20H5Q2 20 2 17ZM2 10H22M10 15H14'/%3E%3C/svg%3E");
-      --ink: var(--folder-color);
       --glyph-size: 72px;
       width: 80px;
       height: 80px;
@@ -308,7 +315,9 @@ body:has(.file-manager-header)
   }
   .component_separator img {
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M10 7L15 12 10 17'/%3E%3C/svg%3E");
-    --glyph-size: 16px;
+    --glyph-size: 20px;
+    width: 20px;
+    height: 20px;
   }
   .component_logout {
     padding-right: 5px;
@@ -329,60 +338,14 @@ body:has(.file-manager-header)
     width: 22px;
     height: 22px;
   }
-  .component_submenu .action.right button[data-action] img {
-    width: 22px;
-    height: 22px;
-    margin: 0;
-  }
-  [data-action="view"] img[alt="grid"] {
-    --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M4 6H5M4 12H5M4 18H5M10 6H20M10 12H20M10 18H20'/%3E%3C/svg%3E");
-  }
-  [data-action="view"] img[alt="list"] {
-    --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z'/%3E%3C/svg%3E");
-  }
-  [data-action="sort"] img {
-    --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6H20M4 12H15M4 18H10'/%3E%3C/svg%3E");
-  }
   [data-bind="clear"] img[alt="close"] {
     --glyph: var(--close);
-    --glyph-size: 18px;
+    --glyph-size: 20px;
     --ink: var(--color);
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     margin: 0;
-  }
-  .dropdown_container {
-    margin-top: 26px;
-    backdrop-filter: none;
-    box-shadow: none;
-    &::before {
-      content: none;
-    }
-    ul {
-      padding: 6px;
-      color: var(--color);
-      background: var(--bg-color);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      box-shadow: 0 4px 14px #1429461c;
-    }
-    li {
-      border-radius: 9px;
-      padding: 10px 12px;
-      &:hover {
-        background: var(--hover);
-      }
-    }
-    img[alt="check"] {
-      --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M12 4V20M6 14L12 20 18 14'/%3E%3C/svg%3E");
-      --ink: var(--accent);
-      --glyph-size: 17px;
-      width: 18px;
-      height: 18px;
-      border: none;
-      opacity: 1;
-    }
   }
 }
 #app
@@ -390,48 +353,78 @@ body:has(.file-manager-header)
     .file-manager-header,
     .component_page_viewerpage
   )
-  aside
+  > aside {
+  flex: none;
+  width: 256px;
   .component_sidebar {
-  padding: 0 8px 20px 16px;
-  scrollbar-width: thin;
+    padding: 0 16px 16px;
+    scrollbar-width: thin;
+  }
   h3 {
     align-items: center;
     margin: 11px 0 6px;
-    padding-left: 4px;
-    font-size: 13px;
-    opacity: 1;
-    input {
-      flex: 1;
-      min-width: 0;
-      font-weight: 500;
-    }
+    padding: 0;
+  }
+  ul {
+    margin-left: 16px;
+  }
+  li {
+    padding: 0;
   }
   a {
     align-items: center;
-    padding: 9px 12px;
-    gap: 10px;
-    border-radius: 22px;
+    gap: 12px;
+    height: 32px;
+    padding: 0 12px 0 16px;
+    border-radius: 16px;
     color: var(--color);
     letter-spacing: normal;
+    @media (pointer: coarse) {
+      height: 36px;
+      border-radius: 18px;
+    }
     > div {
       text-transform: none;
       padding: 0;
+    }
+    svg {
+      margin: 0;
     }
     &:hover {
       background: var(--hover);
     }
     &[aria-selected="true"] {
-      background: var(--selection);
-      font-weight: 600;
+      background: var(--nav);
+      color: var(--accent);
+      font-weight: 500;
       --ink: var(--accent);
     }
   }
   img[alt="directory"] {
-    --glyph-size: 22px;
-    width: 22px;
-    height: 22px;
+    --glyph-size: 20px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     opacity: 1;
+  }
+  .sidebar-new {
+    margin: 8px 0 16px;
+    background: light-dark(#fff, #37393b);
+    box-shadow:
+      0 1px 2px #0000004d,
+      0 1px 3px 1px #00000026;
+    &:hover {
+      background: light-dark(#edf2fa, #414345);
+    }
+  }
+  .sidebar-storage:not([hidden]) {
+    padding: 0 16px;
+    h4 {
+      gap: 12px;
+      margin-bottom: 6px;
+      margin-left: -0px;
+      font-weight: 400;
+    }
   }
   [data-bind="your-tags"]:has(.placeholder) {
     display: none;
@@ -441,7 +434,7 @@ body:has(.file-manager-header)
 #app .file-manager-header ~ aside + div {
   min-width: 0;
   background: var(--bg-color);
-  border-radius: 20px;
+  border-radius: 16px;
   overflow: hidden;
 }
 #app .file-manager-header ~ div .container {
@@ -456,18 +449,29 @@ body:has(.file-manager-header)
   padding: 0 var(--gutter);
 }
 #app .file-manager-header ~ div .breadcrumb .ul {
-  padding: 11px 0 2px;
+  padding: 14px 0 6px;
   align-items: center;
 }
 #app .file-manager-header ~ div .component_path-element-wrapper {
-  font-size: 20px;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: normal;
 }
 #app .file-manager-header ~ div .component_path-element .label {
   color: var(--color);
   opacity: 1;
+  border-radius: 8px;
 }
 #app .file-manager-header ~ div .component_path-element a.label:hover {
   background: var(--hover);
+}
+/* Filestash names the root after the instance. */
+#app .file-manager-header ~ div .component_path-element.n0 .label > div {
+  font-size: 0;
+  &::before {
+    content: var(--root-label);
+    font-size: 24px;
+  }
 }
 #app .file-manager-header ~ div main {
   border: none;
@@ -479,16 +483,19 @@ body:has(.file-manager-header)
 }
 #app .file-manager-header ~ div [is="component_submenu"] {
   margin: 0;
-  padding: 10px 0 14px;
+  padding: 0;
   background: var(--bg-color);
 }
 #app .file-manager-header ~ div [is="component_submenu"]::before {
   display: none;
 }
 #app .file-manager-header ~ div .component_submenu {
+  box-sizing: border-box;
+  height: 48px;
+  align-items: center;
   .action {
     display: flex;
-    gap: 5px;
+    gap: 4px;
     align-items: center;
     background: none;
     button {
@@ -518,43 +525,16 @@ body:has(.file-manager-header)
     gap: 8px;
     padding: 10px 12px;
     vertical-align: middle;
-    &:not(:has(svg))::before {
-      content: "";
-      background: currentColor;
-      mask: var(--tool) center / contain no-repeat;
-      width: 20px;
-      height: 20px;
-    }
-  }
-  [data-action="star"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linejoin='round' stroke-width='1.8'%3E%3Cpath d='m12 3 2.9 5.9 6.6 1-4.8 4.6 1.1 6.5L12 18l-5.8 3 1.1-6.5-4.8-4.6 6.6-1Z'/%3E%3C/svg%3E");
-  }
-  [data-action="move"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5H10L12 7H21V19H3ZM8 13H16M13 10L16 13 13 16'/%3E%3C/svg%3E");
-  }
-  [data-action="share"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 8A4 4 0 1 1 5 8A4 4 0 1 1 13 8ZM2 20V18Q2 15 9 15Q16 15 16 18V20ZM16 9H22M19 6V12'/%3E%3C/svg%3E");
-  }
-  [data-action="download"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 17V20H19V17M12 4V15M7 10L12 15 17 10'/%3E%3C/svg%3E");
-  }
-  [data-action="rename"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16L16 4Q17.5 2.5 19 4L20 5Q21.5 6.5 20 8L8 20L3 21ZM14 6L18 10'/%3E%3C/svg%3E");
-  }
-  [data-action="tag"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4H12L21 13 13 21 3 11ZM8 8H8.2'/%3E%3C/svg%3E");
-  }
-  [data-action="delete"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'/%3E%3C/svg%3E");
-    order: 2;
   }
   .action.left button[data-action="new"] {
     --panel: light-dark(#c2e7ff, #004a77);
     --accent: light-dark(#001d35, #c2e7ff);
+    width: 44px;
+    height: 44px;
     margin-right: 6px;
     svg {
-      width: 26px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
     }
     &:hover {
       background: light-dark(#adddff, #035787);
@@ -571,13 +551,30 @@ body:has(.file-manager-header)
       order: -1;
     }
     [data-bind="clear"] {
-      gap: 4px;
-      padding-inline: 8px;
+      gap: 8px;
+      padding-inline: 10px 14px;
       flex-direction: row-reverse;
+      &::before {
+        content: "selected";
+        font-weight: 400;
+      }
     }
     .action.left {
+      flex: 1;
       flex-wrap: nowrap;
       gap: 0;
+      min-width: 0;
+    }
+    /* Drive shows the selection commands as icons. Titles name them. */
+    .action.left > * {
+      flex: 0 1 40px;
+    }
+    .action.left button {
+      font-size: 0;
+      gap: 0;
+      min-width: 28px;
+      width: 100%;
+      padding: 10px 0;
     }
     .action button:hover {
       background: color-mix(in srgb, var(--color) 10%, transparent);
@@ -585,46 +582,30 @@ body:has(.file-manager-header)
     [data-action="delete"]:hover {
       color: var(--danger);
     }
-    @media (max-width: 960px) {
-      .action.left button {
-        /* Leave room for seven actions and the selection count on small phones. */
-        font-size: 0;
-        gap: 0;
-        min-width: clamp(32px, (100vw - 90px) / 7, 40px);
-        padding: 10px 6px;
-      }
-    }
   }
 }
-#app .file-actions-menu {
-  [data-action="new-folder"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM12 10V17M8.5 13.5H15.5'/%3E%3C/svg%3E");
+/* The shell raises these above the shared menu rules, which load later. */
+#app .component_filemanager_shell .file-actions-menu {
+  width: min(280px, 100vw - 16px);
+  padding: 8px 0;
+  border: 0;
+  border-radius: 8px;
+  background: light-dark(#fff, #1e1f20);
+  box-shadow:
+    0 1px 2px #0000004d,
+    0 2px 6px 2px #00000026;
+  button {
+    min-height: 36px;
+    padding: 6px 16px;
+    border-radius: 0;
+    font-weight: 400;
   }
-  [data-action="new-file"] {
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H5V21H19V8L14 3V8H19M12 11V17M9 14H15'/%3E%3C/svg%3E");
+  svg {
+    margin-right: 12px;
+    color: var(--light);
   }
-  [data-action="upload"] {
-    margin-top: 6px;
-    position: relative;
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -4px 6px auto;
-      border-top: 1px solid var(--border);
-    }
-    --tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 16V20H19V16M12 15V4M7 9L12 4 17 9'/%3E%3C/svg%3E");
-  }
-  :is(
-    [data-action="new-file"],
-    [data-action="new-folder"],
-    [data-action="upload"]
-  )::before {
-    content: "";
-    width: 20px;
-    height: 20px;
-    margin-right: 14px;
-    background: currentColor;
-    mask: var(--tool) center / contain no-repeat;
+  hr {
+    margin: 8px 0;
   }
 }
 #app .file-manager-header ~ div .component_newitem {
@@ -672,20 +653,54 @@ body:has(.file-manager-header)
 }
 /* Keep Filestash's fixed row heights for virtual scrolling. */
 #app .file-manager-header ~ div .list > .component_thing {
+  --row-hover: color-mix(in srgb, var(--color) 8%, var(--bg-color));
   color: var(--color);
   background: var(--bg-color);
   border-radius: 0;
   font-size: 14px;
 }
 #app .file-manager-header ~ div .list > .view-list {
-  padding: 10px 42px 10px 44px;
+  padding-block: 0;
+  padding-left: var(--row-start);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-  height: 45px;
+  height: 47px;
+  .component_icon {
+    visibility: visible;
+    flex: none;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    margin-right: 12px;
+  }
+  .file-details {
+    padding: 0;
+  }
 }
-#app .file-manager-header ~ div .list > .view-list .component_icon {
-  visibility: visible;
-  vertical-align: middle;
-  margin-right: 6px;
+/* Rows touch, as in Drive, and keep Filestash's 47px pitch. */
+#app .file-manager-header ~ div .list:has(> .view-list) {
+  gap: 0;
+}
+#app .file-manager-header ~ div .list:has(> .view-grid) {
+  margin-top: 12px;
+}
+#app .file-manager-header ~ div .list-header {
+  padding-left: calc(var(--row-start) + 28px);
+  @media (max-width: 720px) {
+    padding-left: 4px;
+  }
+  .view-switch button {
+    width: 56px;
+    border-color: light-dark(#747775, #8e918f);
+    &[aria-pressed="true"] {
+      background: var(--nav);
+      color: var(--accent);
+    }
+  }
+}
+/* Without the sidebar the toolbar stays above the list header. */
+#app .file-manager-header ~ aside.hidden + div .list-header {
+  position: sticky;
+  top: 48px;
 }
 #app .file-manager-header ~ div .list {
   > .component_thing {
@@ -748,7 +763,7 @@ body:has(.file-manager-header)
     [data-path$=".heic" i]
   ) {
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM6 18L9 13 11 15 14 11 18 18ZM7 9A1.5 1.5 0 1 0 10 9A1.5 1.5 0 1 0 7 9'/%3E%3C/svg%3E");
-    --ink: var(--file-purple);
+    --ink: var(--file-red);
   }
   > :is(
     [data-path$=".mp3" i],
@@ -758,7 +773,7 @@ body:has(.file-manager-header)
     [data-path$=".flac" i]
   ) {
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM12 10L16 11V13.2L14 12.6V16.4A2.8 2.6 0 1 1 12 14Z'/%3E%3C/svg%3E");
-    --ink: var(--file-purple);
+    --ink: var(--file-red);
   }
   > :is(
     [data-path$=".mp4" i],
@@ -768,7 +783,7 @@ body:has(.file-manager-header)
     [data-path$=".avi" i]
   ) {
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM8 11H13Q14 11 14 12V13.5L17 11.5V18.5L14 16.5V18Q14 19 13 19H8Q7 19 7 18V12Q7 11 8 11'/%3E%3C/svg%3E");
-    --ink: var(--file-purple);
+    --ink: var(--file-red);
   }
   > :is(
     [data-path$=".zip" i],
@@ -796,7 +811,7 @@ body:has(.file-manager-header)
 
 #app .file-manager-header ~ div .list > .view-grid {
   border: none;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--panel);
   overflow: hidden;
 }
@@ -825,12 +840,11 @@ body:has(.file-manager-header)
   display: none;
 }
 #app .file-manager-header ~ div .list > .component_thing:is(:hover, .hover) {
-  background: var(--hover);
+  background: var(--row-hover);
 }
 #app .file-manager-header ~ div .list > .component_thing.selected {
   background: var(--selection);
   &.view-list {
-    border-radius: 10px;
     border-color: transparent;
   }
 }
@@ -855,7 +869,8 @@ body:has(.file-manager-header)
     width: 40px;
     height: 40px;
     top: 2px;
-    right: 2px;
+    right: 4px;
+    color: var(--color);
     &::before {
       content: "";
       background: currentColor;
@@ -864,6 +879,13 @@ body:has(.file-manager-header)
       width: 22px;
       height: 22px;
     }
+  }
+  .component_action:hover,
+  .row-actions button:hover {
+    background: color-mix(in srgb, var(--color) 12%, transparent);
+  }
+  .row-actions button {
+    color: var(--color);
   }
   .component_checkbox {
     top: 2px;
@@ -889,24 +911,36 @@ body:has(.file-manager-header)
   .view-grid:has(.thumbnail) :is(.component_checkbox, .component_action) {
     background: color-mix(in srgb, var(--bg-color) 90%, transparent);
   }
+  .component_filename {
+    font-weight: 500;
+  }
   .component_datetime,
-  .component_filesize {
-    font-size: 12px;
+  .component_filesize,
+  .component_location {
+    font-size: 14px;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
-    color: color-mix(in srgb, var(--light) 90%, var(--bg-color));
+    color: var(--light);
+    opacity: 1;
   }
-  .component_datetime {
-    margin-right: 0;
+  .selected :is(.component_datetime, .component_filesize, .component_location) {
+    color: var(--color);
   }
-  .component_filesize {
-    padding-left: 6px;
-  }
+  /* With a mouse the checkbox takes the icon's place on hover, as in Drive. */
   @media (hover: hover) and (pointer: fine) {
+    .view-list .component_checkbox {
+      left: 4px;
+    }
+    .view-list:is(:hover, :focus-within, .selected) > .component_icon {
+      visibility: hidden;
+    }
     .component_thing.not-selected[data-selectable="true"]:not(
         :hover,
         :focus-within
       )
-      :is(.component_checkbox, .component_action) {
+      .component_checkbox,
+    .view-grid.not-selected[data-selectable="true"]:not(:hover, :focus-within)
+      .component_action {
       opacity: 0;
     }
   }
@@ -915,17 +949,6 @@ body:has(.file-manager-header)
   outline: 2px solid var(--accent) !important;
   outline-offset: -2px;
 }
-#app .file-actions-menu.shortcuts .shortcut a.file::before {
-  width: 22px;
-  clip-path: none;
-  background: var(--file-blue);
-  mask: var(--document) center / contain no-repeat;
-}
-#app
-  .component_filemanager_shell
-  .file-actions-menu.shortcuts
-  .shortcut
-  a.folder::before,
 #app .move-picker .move-folders button:not([data-more])::before {
   background: var(--folder-color);
   mask: var(--folder) center / contain no-repeat;

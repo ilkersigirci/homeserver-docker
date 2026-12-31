@@ -102,24 +102,32 @@ def smoke(image, root):
         def action(name):
             page.locator(f'button[data-action="{name}"]').click()
 
+        # The sidebar offers New on wide screens and the toolbar elsewhere.
+        def new():
+            page.locator('[popovertarget="file-menu-new"]:visible').click()
+
+        def thing(name):
+            return page.locator(".component_thing[href]").filter(has_text=name)
+
         for kind, name in [("folder", "Projects"), ("file", "Blank.txt")]:
-            action("new")
+            new()
             action("new-" + kind)
             field = page.locator("#newthing input[name=name]")
             expect(field).to_be_focused()
             field.fill(name)
             field.press("Enter")
-            expect(page.locator(".component_thing[href]").filter(has_text=name)).to_be_visible()
-        action("new")
+            expect(thing(name)).to_be_visible()
+        new()
         with page.expect_file_chooser() as upload:
             action("upload")
         with page.expect_response("**/api/files/save?**"):
             upload.value.set_files({"name": "Upload.txt", "mimeType": "text/plain", "buffer": b"ok"})
         page.reload()
-        expect(page.locator(".component_thing[href]").filter(has_text="Upload.txt")).to_be_visible()
+        expect(thing("Upload.txt")).to_be_visible()
         assert (files / "Blank.txt").is_file() and (files / "Upload.txt").read_text() == "ok"
+        expect(page.locator(".sidebar-storage small")).to_contain_text("used")
 
-        row = page.locator(".component_thing[href]").filter(has_text="Projects")
+        row = thing("Projects")
         row.click(button="right")
         page.locator(".file-actions-menu:popover-open").get_by_text("Move", exact=True).click()
         expect(page.locator(".move-picker")).to_be_visible()
@@ -138,9 +146,37 @@ def smoke(image, root):
         page.route("**/api/files/ls?**", disable_upload, times=1)
         page.get_by_role("button", name="Refresh files").click()
         expect(page.locator('[data-action="upload"]')).to_have_count(0)
-        action("new")
+        new()
         expect(page.locator('#file-menu-new [data-action="new-file"]')).to_be_visible()
         page.keyboard.press("Escape")
+
+        # The row strip stars one file without selecting it.
+        page.get_by_role("button", name="List layout").click()
+        thing("Blank.txt").hover()
+        quick = page.locator('.row-actions [data-quick="star"]')
+        for label in ["Remove from Starred", "Add to Starred"]:
+            with page.expect_response("**/api/shortcuts/starred") as star:
+                quick.click()
+            assert star.value.ok
+            expect(quick).to_have_attribute("aria-label", label)
+        name = page.locator('.list-header [data-sort="name"]')
+        for arrow in ["up", "down", ""]:
+            name.click()
+            expect(name).to_have_attribute("data-arrow", arrow)
+
+        page.locator(".sidebar-nav").get_by_text("Starred").click()
+        expect(page).to_have_url(url + "/files/?list=starred")
+        expect(thing("Projects")).to_be_visible()
+        expect(page.locator(".component_thing[href]")).to_have_count(1)
+        expect(thing("Projects").locator(".component_location")).to_have_count(1)
+        expect(page.locator(".sidebar-new")).to_be_disabled()
+        search = page.get_by_role("searchbox", name="Search in Starred")
+        search.fill("absent")
+        expect(page.locator(".component_thing[href]")).to_have_count(0)
+        search.press("Escape")
+        expect(page.locator(".component_thing[href]")).to_have_count(1)
+        page.locator(".sidebar-root").click()
+        expect(page).to_have_url(url + "/files/")
 
         row.locator(".component_checkbox").click()
         search = page.get_by_role("searchbox", name="Search this folder")
@@ -149,29 +185,30 @@ def smoke(image, root):
         search.press("Escape")
 
         with page.expect_response("**/api/shortcuts/recent") as recent:
-            page.locator(".component_thing[href]").filter(has_text=sample).click()
+            thing(sample).click()
         assert recent.value.ok
         expect(page.locator(".component_menubar .titlebar")).to_have_text(sample)
         page.context.close()
 
         # A clean mobile browser should see the same account's saved paths.
         page = login(browser, url, password, True, errors)
-        action("new")
+        new()
         expect(page.locator("#file-menu-new")).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.locator("#file-menu-new")).to_be_hidden()
         action("starred")
-        page.locator(".shortcut a").filter(has_text="Projects").click()
+        thing("Projects").click()
         expect(page).to_have_url(url + "/files/Projects/")
         action("starred")
-        page.get_by_role("button", name="Remove from Starred: Projects").click()
-        expect(page.locator(".shortcut")).to_have_count(0)
+        thing("Projects").locator(".component_checkbox").click()
+        unsafe = '[data-action="delete"], [data-action="rename"], [data-action="share"]'
+        expect(page.locator(unsafe)).to_have_count(0)
+        expect(page.locator('[data-action="locate"]')).to_be_visible()
+        action("unlist")
+        expect(page.locator(".component_thing[href]")).to_have_count(0)
         assert (files / "Projects").is_dir()
-        page.keyboard.press("Escape")
-        action("starred")
-        expect(page.locator("#file-menu-starred [role=status]")).to_contain_text("Select a file or folder")
         action("recent")
-        page.locator(".shortcut a").filter(has_text=sample).click()
+        thing(sample).click()
         expect(page.locator(".component_menubar .titlebar")).to_have_text(sample)
         share = page.request.put(
             "/api/share/readonly", data={"path": "/", "can_read": True},

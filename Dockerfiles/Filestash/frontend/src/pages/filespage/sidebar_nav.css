@@ -1,0 +1,97 @@
+/* The header search replaces the folder filter. */
+#app .component_sidebar h3 input {
+  display: none;
+}
+#app .component_sidebar .sidebar-nav:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  svg {
+    flex: none;
+  }
+  a[aria-selected="true"] {
+    font-weight: 600;
+  }
+}
+#app .component_sidebar .sidebar-new {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  margin: 8px 0 16px 5px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg-color);
+  color: var(--color);
+  box-shadow: 0 1px 4px #0000004d;
+  font:
+    500 14px system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+/* A read-only folder and both lists have nothing to create. */
+#app .component_sidebar .sidebar-new:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Filestash parks a collapsed sidebar off screen. Keep focus out of it. */
+#app aside.hidden .sidebar-nav {
+  visibility: hidden;
+}
+#app .component_sidebar .sidebar-root div::after {
+  content: var(--root-label, "My files");
+}
+#app .component_sidebar .sidebar-nav a svg {
+  margin-right: 6px;
+}
+#app .component_sidebar [data-bind="your-files"] {
+  margin-bottom: 16px;
+}
+#app .component_sidebar .sidebar-storage:not([hidden]) {
+  gap: 6px;
+  margin-top: 16px;
+  padding: 0 10px;
+  color: var(--light);
+  font-size: 13px;
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 2px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--color);
+  }
+  div div {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  span:empty {
+    display: none;
+  }
+  progress {
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    /* The viewer has no palette from the file list. */
+    --track: var(--panel, var(--border));
+    --fill: var(--accent, var(--color));
+    background: var(--track);
+    &::-webkit-progress-bar {
+      background: var(--track);
+    }
+    &::-webkit-progress-value {
+      background: var(--fill);
+    }
+    &::-moz-progress-bar {
+      background: var(--fill);
+    }
+  }
+}

@@ -8,14 +8,87 @@ Clearing a selection adds a live permission subscription each time. A
 later refresh can redraw the original buttons over New or the selection.
 Keep one subscription and listen only to the latest set of buttons.
 
+Starred and Recent hold paths from several folders. Pass them through the
+listing so the file list shows them in the server's order, and add New,
+the root and both lists to the sidebar. Ctrl+A and Shift ranges rebuild
+each path from one folder, so read the path from the entry as rows do.
+The list columns need a short date and a size without brackets.
+
 Remove when the stock file manager provides a multi-item destination
 picker, accessible per-file actions and persistent search on desktop
 and mobile. Remove the viewer hook when upstream records opens directly.
 Retire the subscription fix when a permission refresh after deselection
 keeps the active toolbar. Check with the default Filestash styles.
+Remove the listing and sidebar hooks when Filestash shows stars and
+history as pages, the selection paths when Ctrl+A over search results
+from several folders downloads the listed files, and the formats when
+the list view has date and size columns.
 
+diff --git a/public/assets/components/sidebar.js b/public/assets/components/sidebar.js
+index 76d20e3..09a1e93 100644
+--- a/public/assets/components/sidebar.js
++++ b/public/assets/components/sidebar.js
+@@ -10,4 +10,5 @@ import { generateSkeleton } from "./skeleton.js";
+ import ctrlNavigationPane from "./sidebar_files.js";
+ import ctrlTagPane from "./sidebar_tags.js";
++import installSidebarNav from "../pages/filespage/sidebar_nav.js";
+ 
+ export default async function ctrlSidebar(render, {}) {
+@@ -32,4 +33,5 @@ export default async function ctrlSidebar(render, {}) {
+     withInstantLoad($sidebar);
+     withResize($sidebar);
++    installSidebarNav($sidebar);
+ 
+     const path = getCurrentPath("(/view/|/files/)");
+diff --git a/public/assets/pages/ctrl_viewerpage.js b/public/assets/pages/ctrl_viewerpage.js
+index 307efb9..0b720bc 100644
+--- a/public/assets/pages/ctrl_viewerpage.js
++++ b/public/assets/pages/ctrl_viewerpage.js
+@@ -8,4 +8,5 @@ import { loadCSS } from "../helpers/loader.js";
+ import WithShell, { init as initShell } from "../components/decorator_shell_filemanager.js";
+ import { init as initMenubar } from "./viewerpage/component_menubar.js";
++import { remember } from "./filespage/shortcuts.js";
+ import { init as initCache } from "./filespage/cache.js";
+ 
+@@ -71,4 +72,5 @@ export default WithShell(async function(render) {
+         rxjs.mergeMap(([opener, opts]) => rxjs.from(loadModuleWithMemory(opener)).pipe(rxjs.switchMap(async(module) => {
+             module.default(createRender($page), { ...opts, acl$: options(), getFilename, getDownloadUrl });
++            remember(getCurrentPath());
+         }))),
+         rxjs.catchError(ctrlError()),
+diff --git a/public/assets/pages/filespage/ctrl_filesystem.js b/public/assets/pages/filespage/ctrl_filesystem.js
+index 4da434d..a190193 100644
+--- a/public/assets/pages/filespage/ctrl_filesystem.js
++++ b/public/assets/pages/filespage/ctrl_filesystem.js
+@@ -16,4 +16,5 @@ import { getState$ } from "./state_config.js";
+ import { ls, search, searchUrlParam } from "./model_files.js";
+ import { getPermission } from "./model_acl.js";
++import { currentList } from "./shortcuts.js";
+ 
+ const ICONS = {
+@@ -99,5 +100,5 @@ export default async function(render) {
+         rxjs.mergeMap(({ show_hidden, files, search, ...rest }) => {
+             if (show_hidden === false) files = files.filter(({ name }) => name[0] !== ".");
+-            if (!search) files = sort(files, rest["sort"], rest["order"]);
++            if (!search && !currentList()) files = sort(files, rest["sort"], rest["order"]);
+             return rxjs.of({ ...rest, files, search });
+         }),
+@@ -303,5 +304,5 @@ export default async function(render) {
+             addSelection({
+                 n: 0,
+-                path: path + el0.name + (el0.type === "directory" ? "/" : ""),
++                path: el0.path || path + el0.name + (el0.type === "directory" ? "/" : ""),
+                 shift: false,
+                 files: [],
+@@ -309,5 +310,5 @@ export default async function(render) {
+             if (elm1) addSelection({
+                 n: (files$.value || []).length - 1,
+-                path: path + elm1.name + (elm1.type === "directory" ? "/" : ""),
++                path: elm1.path || path + elm1.name + (elm1.type === "directory" ? "/" : ""),
+                 shift: true,
+                 files: (files$.value || []),
 diff --git a/public/assets/pages/filespage/ctrl_submenu.js b/public/assets/pages/filespage/ctrl_submenu.js
-index c91c786..7f592b3 100644
+index c91c786..8f11481 100644
 --- a/public/assets/pages/filespage/ctrl_submenu.js
 +++ b/public/assets/pages/filespage/ctrl_submenu.js
 @@ -13,4 +13,5 @@ import "../../components/icon.js";
@@ -35,7 +108,8 @@ index c91c786..7f592b3 100644
 +    installFileActions($page, getSelectionLength$);
      componentRight(createRender(qs($page, ".action.right")), { getSelectionLength$ });
  
-@@ -73,5 +75,4 @@
+@@ -72,7 +74,6 @@ export default async function(render) {
+ 
  function componentLeft(render, { $scroll, getSelectionLength$ }) {
 -    effect(getSelectionLength$.pipe(
 -        rxjs.filter((l) => l === 0),
@@ -43,7 +117,9 @@ index c91c786..7f592b3 100644
 +    effect(rxjs.combineLatest(getSelectionLength$, getPermission()).pipe(
 +        rxjs.filter(([length]) => length === 0),
          rxjs.map(() => render(createFragment(`
-@@ -88,4 +89,4 @@ function componentLeft(render, { $scroll, getSelectionLength$ }) {
+             <button data-action="new-file" title="${t("New File")}"${toggleDependingOnPermission(currentPath(), "new-file")} aria-controls="newthing">
+@@ -87,5 +88,5 @@ function componentLeft(render, { $scroll, getSelectionLength$ }) {
+             </button>
          `))),
 -        rxjs.mergeMap(($page) => rxjs.merge(
 +        rxjs.switchMap(($page) => rxjs.merge(
@@ -64,17 +140,75 @@ index c91c786..7f592b3 100644
 +        loadCSS(import.meta.url, "./file_actions.css"),
          loadCSS(import.meta.url, "./modal_share.css"),
          loadCSS(import.meta.url, "./modal_tag.css"),
-diff --git a/public/assets/pages/ctrl_viewerpage.js b/public/assets/pages/ctrl_viewerpage.js
---- a/public/assets/pages/ctrl_viewerpage.js
-+++ b/public/assets/pages/ctrl_viewerpage.js
-@@ -8,3 +8,4 @@
- import WithShell, { init as initShell } from "../components/decorator_shell_filemanager.js";
- import { init as initMenubar } from "./viewerpage/component_menubar.js";
-+import { remember } from "./filespage/shortcuts.js";
- import { init as initCache } from "./filespage/cache.js";
-@@ -71,4 +72,5 @@
-         rxjs.mergeMap(([opener, opts]) => rxjs.from(loadModuleWithMemory(opener)).pipe(rxjs.switchMap(async(module) => {
-             module.default(createRender($page), { ...opts, acl$: options(), getFilename, getDownloadUrl });
-+            remember(getCurrentPath());
-         }))),
-         rxjs.catchError(ctrlError()),
+diff --git a/public/assets/pages/filespage/model_files.js b/public/assets/pages/filespage/model_files.js
+index d8ac7fb..e25969d 100644
+--- a/public/assets/pages/filespage/model_files.js
++++ b/public/assets/pages/filespage/model_files.js
+@@ -13,4 +13,5 @@ import fscache from "./cache.js";
+ import { ls as middlewareLs } from "./model_virtual_layer.js";
+ import { tagFilter } from "./model_tag.js";
++import { shortcutList } from "./shortcuts.js";
+ 
+ /*
+@@ -173,4 +174,5 @@ export const ls = (path) => {
+         middlewareLs(path),
+         tagFilter(path),
++        shortcutList(),
+     );
+ };
+diff --git a/public/assets/pages/filespage/state_selection.js b/public/assets/pages/filespage/state_selection.js
+index 74ead24..99a0d18 100644
+--- a/public/assets/pages/filespage/state_selection.js
++++ b/public/assets/pages/filespage/state_selection.js
+@@ -107,7 +107,7 @@ function _selectionHelper(fn) {
+         for (let j=min; j<=max; j++) {
+             if (isSelected(j) === false) continue;
+-            const { offline, name, type } = selections[i].files[j];
++            const { offline, name, type, path } = selections[i].files[j];
+             if (offline === true) continue;
+-            set.add(basepath + name + (type === "directory" ? "/" : ""));
++            set.add(path || basepath + name + (type === "directory" ? "/" : ""));
+         }
+     }
+diff --git a/public/assets/pages/filespage/thing.js b/public/assets/pages/filespage/thing.js
+index 04d3afb..df841e9 100644
+--- a/public/assets/pages/filespage/thing.js
++++ b/public/assets/pages/filespage/thing.js
+@@ -213,16 +213,8 @@ export function createThing({
+ }
+ 
++const dateFormat = new Intl.DateTimeFormat(navigator.language, { dateStyle: "medium" });
+ function formatTime(unixTime) {
+     if (unixTime <= 0) return "";
+-    const date = new Date(unixTime);
+-    if (!date) return "";
+-    // Intl.DateTimeFormat is slow and in the hot path, so
+-    // let's render date manually if possible
+-    if (navigator.language.substr(0, 2) === "en") {
+-        return date.getFullYear() + "/" +
+-            (date.getMonth() + 1).toString().padStart(2, "0") + "/" +
+-            date.getDate().toString().padStart(2, "0");
+-    }
+-    return new Intl.DateTimeFormat(navigator.language).format(date);
++    return dateFormat.format(unixTime);
+ }
+ 
+@@ -240,13 +232,13 @@ function formatSize(bytes) {
+         return "";
+     } else if (bytes < 1024) {
+-        return "("+bytes+"B)";
++        return bytes+" B";
+     } else if (bytes < 1048576) {
+-        return "("+Math.round(bytes/1024*10)/10+"KB)";
++        return Math.round(bytes/1024*10)/10+" KB";
+     } else if (bytes < 1073741824) {
+-        return "("+Math.round(bytes/(1024*1024)*10)/10+"MB)";
++        return Math.round(bytes/(1024*1024)*10)/10+" MB";
+     } else if (bytes < 1099511627776) {
+-        return "("+Math.round(bytes/(1024*1024*1024)*10)/10+"GB)";
++        return Math.round(bytes/(1024*1024*1024)*10)/10+" GB";
+     } else {
+-        return "("+Math.round(bytes/(1024*1024*1024*1024))+"TB)";
++        return Math.round(bytes/(1024*1024*1024*1024))+" TB";
+     }
+ }
