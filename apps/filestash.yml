@@ -68,8 +68,7 @@ services:
       glance.description: "Collaborative Open-Source Document Editing"
 
   filestash:
-    # Build locally until the first custom image is available by digest.
-    build: $REPO_PATH/Dockerfiles/Filestash
+    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:5dfca680189ce3b8766ce88627573c90a0c90a785fc72369aad4ebff6dd16e6f
     container_name: filestash
     restart: $RESTART_POLICY_MEDIA
     profiles:

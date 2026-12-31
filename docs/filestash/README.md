@@ -1,8 +1,9 @@
 # Filestash
 
 Follow the [custom image guide](../../Dockerfiles/Filestash/README.md)
-to verify the SFTP gateway download or update Filestash. Rebuild only the
-[Filestash service](../../apps/filestash.yml) after changing the image.
+to verify the SFTP gateway download or update Filestash. After changing
+the image, pin the published digest in the
+[Filestash service](../../apps/filestash.yml).
 
 ## Configuration
 
