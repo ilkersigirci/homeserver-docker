@@ -1,0 +1,105 @@
+The MCP gateway normally decodes its own bearer token and calls storage
+directly. Use Drive's session checks on connect and on each operation.
+Keep shares out of MCP and use the session root for tools and completion.
+Pass the same request identity to runTool for per-tool tracing.
+
+Remove these hooks and the plg_handler_mcp overlays as upstream adds
+session validation, scoped storage and tool spans. Check a mapped root,
+a move, path completion and session expiry on a connected client.
+
+diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go
+index 68918d93..e7705bfc 100644
+--- a/server/plugin/plg_handler_mcp/handler.go
++++ b/server/plugin/plg_handler_mcp/handler.go
+@@ -2,5 +2,4 @@ package plg_handler_mcp
+ 
+ import (
+-	"context"
+ 	"encoding/json"
+ 	"fmt"
+@@ -9,6 +8,6 @@ import (
+ 
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/core"
+-	. "github.com/mickael-kerjean/filestash/server/pkg/env"
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/files"
++	"github.com/mickael-kerjean/filestash/server/pkg/session"
+ 	. "github.com/mickael-kerjean/filestash/server/pkg/utils"
+ 	. "github.com/mickael-kerjean/filestash/server/plugin/plg_handler_mcp/impl"
+@@ -40,5 +39,6 @@ func (this *Server) messageHandler(_ *App, w http.ResponseWriter, r *http.Reques
+ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 	token := ExtractToken(r)
+-	if token == "" {
++	app, err := getBackend(r, token)
++	if err != nil {
+ 		Log.Debug("plg_handler_mcp::sse msg=invalid_token")
+ 		w.Header().Set("Content-Type", "application/json")
+@@ -57,8 +57,9 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 	userSession := this.GetSession(uuid.New().String())
+ 	userSession.Token = token
+-	if b, err := getBackend(userSession.Token); err == nil {
+-		userSession.HomeDir, _ = GetHome(b, "/")
+-		userSession.CurrDir = ToString(userSession.HomeDir, "/")
++	userSession.HomeDir, err = GetHome(app.Backend, app.Session["path"])
++	if err != nil {
++		userSession.HomeDir = "/"
+ 	}
++	userSession.CurrDir = ToString(userSession.HomeDir, "/")
+ 
+ 	w.Header().Set("Content-Type", "text/event-stream")
+@@ -72,5 +73,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 		select {
+ 		case request := <-userSession.Chan:
+-			b, err := getBackend(userSession.Token)
++			app, err := getBackend(r, userSession.Token)
+ 			if err != nil {
+ 				if err == ErrNotAuthorized {
+@@ -83,5 +84,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 				break
+ 			}
+-			userSession.Backend = b
++			userSession.Backend = newDriveBackend(app)
+ 
+ 			switch request.Method {
+@@ -167,5 +168,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ 							Message: fmt.Sprintf("Unknown tool: %s", request.Params["name"]),
+ 						})
+-					} else if res, err := tool.Run(request.Params, &userSession); err != nil {
++					} else if res, err := runTool(app, tool, request.Params, &userSession); err != nil {
+ 						SendMessage(w, request.ID, ToolResponse{
+ 							Content: []TextContent{{"text", err.Error()}},
+@@ -227,15 +228,12 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+ }
+ 
+-func getBackend(token string) (IBackend, error) {
+-	str, err := DecryptString(SECRET_KEY_DERIVATE_FOR_USER, token)
+-	if err != nil {
++func getBackend(r *http.Request, token string) (*App, error) {
++	ctx := &App{Context: r.Context(), Authorization: token}
++	params, err := session.FromRequest(r, ctx)
++	if err != nil || len(params) == 0 {
+ 		return nil, ErrNotAuthorized
+ 	}
+-	session := map[string]string{}
+-	if err = json.Unmarshal([]byte(str), &session); err != nil {
+-		return nil, err
+-	}
+-	return NewBackend(&App{
+-		Context: context.Background(),
+-	}, session)
++	ctx.Session = params
++	ctx.Backend, err = NewBackend(ctx, params)
++	return ctx, err
+ }
+diff --git a/server/plugin/plg_handler_mcp/handler_auth.go b/server/plugin/plg_handler_mcp/handler_auth.go
+index 73d3966..145caec 100644
+--- a/server/plugin/plg_handler_mcp/handler_auth.go
++++ b/server/plugin/plg_handler_mcp/handler_auth.go
+@@ -139,4 +139,8 @@ func (this Server) RegisterHandler(ctx *App, w http.ResponseWriter, r *http.Requ
+ 
+ func (this Server) CallbackHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
++	if ctx.Share.Id != "" || ctx.Authorization == "" {
++		SendErrorResult(res, ErrPermissionDenied)
++		return
++	}
+ 	uri, err := url.Parse(req.URL.Query().Get("redirect_uri"))
+ 	if err != nil || uri.Host == "" || (uri.Scheme != "https" && uri.Scheme != "http") {

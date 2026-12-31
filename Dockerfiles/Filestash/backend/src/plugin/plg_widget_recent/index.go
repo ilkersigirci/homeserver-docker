@@ -40,7 +40,7 @@ func browserSession(next HandlerFunc) HandlerFunc {
 			return
 		}
 		credentials, err := session.FromRequest(req, ctx)
-		account, _ := ctx.Context.Value(session.OpenIDAccountKey{}).(string)
+		account := session.IdentityFromContext(ctx.Context).Account
 		// Direct logins have a storage identity only. Never fall back to
 		// that shared identity for a session issued before the SSO upgrade.
 		needsAccount := Config.Get("middleware.identity_provider.type").String() != ""
@@ -55,9 +55,8 @@ func browserSession(next HandlerFunc) HandlerFunc {
 }
 
 func scope(ctx *App, req *http.Request) (string, string) {
-	account, _ := ctx.Context.Value(session.OpenIDAccountKey{}).(string)
-	backend := Hash(GenerateID(ctx.Session)+ctx.Session["path"], 20)
-	return backend, mux.Vars(req)["list"] + ":" + account
+	account := session.IdentityFromContext(ctx.Context).Account
+	return session.BackendID(ctx.Session), mux.Vars(req)["list"] + ":" + account
 }
 
 func list(ctx *App, res http.ResponseWriter, req *http.Request) {

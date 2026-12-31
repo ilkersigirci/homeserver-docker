@@ -11,7 +11,7 @@ import (
 
 // Trace one registered tool invocation, never the SSE connection or raw arguments.
 func runTool(app *core.App, tool *types.Tool, params map[string]any, client *types.UserSession) (*types.ToolResponse, error) {
-	user, _ := app.Context.Value(session.OpenIDUsernameKey{}).(string)
+	user := session.IdentityFromContext(app.Context).Username
 	span := tracer.StartSpan(tracer.TraceContext{}, tool.Name, tracer.SpanOptions{
 		Kind: tracer.KindServer, Service: "gtw-mcp",
 		Attributes: map[string]string{"user.name": user, "filestash.backend": app.Session["type"]},

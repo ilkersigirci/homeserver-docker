@@ -67,6 +67,7 @@ func TestSSOOnlySession(t *testing.T) {
 	} {
 		payload, _ := json.Marshal(map[string]string{
 			"timestamp": time.Now().Add(-tc.age).Format(time.RFC3339), "filestash_auth": tc.method,
+			"filestash_user": "alice", "filestash_account": "stable-id",
 		})
 		token, err := utils.EncryptString(env.SECRET_KEY_DERIVATE_FOR_USER, string(payload))
 		if err != nil {
@@ -75,10 +76,38 @@ func TestSSOOnlySession(t *testing.T) {
 		req := httptest.NewRequest("GET", "/api/session", nil)
 		req.RemoteAddr = tc.peer
 		req.Header.Set("Authorization", "Bearer "+token)
-		got, err := session.FromRequest(req, &core.App{Authorization: token})
-		if (err == nil) != tc.allowed || got["filestash_auth"] != "" {
+		app := &core.App{Context: req.Context(), Authorization: token}
+		got, err := session.FromRequest(req, app)
+		if (err == nil) != tc.allowed || got["filestash_auth"] != "" ||
+			got["filestash_user"] != "" || got["filestash_account"] != "" {
 			t.Fatalf("unexpected session result for %+v", tc)
 		}
+		want := session.Identity{}
+		if tc.allowed && tc.method == "openid" {
+			want = session.Identity{Username: "alice", Account: "stable-id"}
+		}
+		if session.IdentityFromContext(app.Context) != want {
+			t.Fatalf("unexpected request identity for %+v", tc)
+		}
+	}
+}
+
+func TestShareKeepsItsOwnScope(t *testing.T) {
+	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	config.InitSecretDerivate("0123456789abcdef")
+	// A share can outlive the owner's login without inheriting their identity.
+	token, err := utils.EncryptString(env.SECRET_KEY_DERIVATE_FOR_USER, `{
+		"type":"local","path":"/","timestamp":"2020-01-01T00:00:00Z",
+		"filestash_auth":"openid","filestash_user":"alice","filestash_account":"stable-id"
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := &core.App{Context: t.Context(), Share: core.Share{Id: "link", Auth: token, Path: "/shared/"}}
+	got, err := session.FromRequest(httptest.NewRequest("GET", "/api/files/ls", nil), app)
+	if err != nil || len(got) != 3 || got["type"] != "local" || got["path"] != "/shared/" ||
+		session.IdentityFromContext(app.Context) != (session.Identity{}) {
+		t.Fatal("share must restore only its scoped storage credentials")
 	}
 }
 

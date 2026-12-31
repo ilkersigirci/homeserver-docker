@@ -155,7 +155,7 @@ func (p plugin) middleware(next core.HandlerFunc) core.HandlerFunc {
 		defer s.End()
 		var user string
 		if source == "web" {
-			user, _ = ctx.Value(session.OpenIDUsernameKey{}).(string)
+			user = session.IdentityFromContext(ctx).Username
 		}
 		operation(s, source, user, app.Session["type"])
 		if id, err := trace.TraceIDFromHex(r.Header.Get("X-Request-Id")); err == nil {

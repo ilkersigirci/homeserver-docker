@@ -79,7 +79,9 @@ gateway and individual links respectively.
 When enabling SSO-only mode, sign in again and reconnect MCP clients.
 Signing out clears browser cookies. The provider session stays active
 and issued MCP tokens work until the Drive session expires. Only approve
-trusted MCP clients because they receive the full storage session.
+trusted MCP clients because they receive the storage session's read and
+write access. Use paths as shown in Drive, relative to the connection
+root. Omit the container mount prefix from MCP prompts and saved paths.
 
 Use Traefik for HTTP access logs. Filestash's own request log includes
 callback query strings. Authentication events still appear in container

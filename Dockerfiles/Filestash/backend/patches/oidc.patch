@@ -134,7 +134,7 @@ index 34d628e..02db855 100644
  				c.SameSite = http.SameSiteNoneMode
  				c.Partitioned = true
 diff --git a/server/pkg/session/handler_auth_direct.go b/server/pkg/session/handler_auth_direct.go
-index 1a87a0a..631fddc 100644
+index 1a87a0a4..7ac4fa32 100644
 --- a/server/pkg/session/handler_auth_direct.go
 +++ b/server/pkg/session/handler_auth_direct.go
 @@ -14,4 +14,5 @@ import (
@@ -143,23 +143,21 @@ index 1a87a0a..631fddc 100644
 +	"github.com/mickael-kerjean/filestash/server/pkg/admin"
  	"github.com/mickael-kerjean/filestash/server/pkg/files"
  	"github.com/mickael-kerjean/filestash/server/pkg/journal"
-@@ -65,4 +66,8 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
+@@ -65,4 +66,6 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
  	}
  
 +	// Direct login parameters are client input, never an authentication method.
-+	delete(session, "filestash_auth")
-+	delete(session, "filestash_user")
-+	delete(session, "filestash_account")
++	takeIdentity(session)
  	s, err := json.Marshal(session)
  	if err != nil {
-@@ -78,4 +83,5 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
+@@ -78,4 +81,5 @@ func SessionAuthenticate(ctx *App, res http.ResponseWriter, req *http.Request) {
  	}
  	token.Inject(res, req, obfuscate)
 +	admin.SetSession(res, false)
  	if Config.Get("features.protection.iframe").String() != "" {
  		res.Header().Set("Bearer", obfuscate)
 diff --git a/server/pkg/session/handler_auth_idp.go b/server/pkg/session/handler_auth_idp.go
-index f952866..1ab9f10 100644
+index f9528669..d6922d07 100644
 --- a/server/pkg/session/handler_auth_idp.go
 +++ b/server/pkg/session/handler_auth_idp.go
 @@ -17,4 +17,5 @@ import (
@@ -209,7 +207,7 @@ index f952866..1ab9f10 100644
 +		Log.Warning("session::authMiddleware action=callback_error err=missing_label")
  	}
  	if decodedState, err := base64.StdEncoding.DecodeString(state); err == nil {
-@@ -287,7 +297,16 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
+@@ -287,7 +297,14 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
  
  	// Step4: persist connection with a cookie
 +	if openID {
@@ -219,15 +217,13 @@ index f952866..1ab9f10 100644
 +		session["filestash_account"] = pluginCallback["filestash_account"]
 +	}
  	s, err := json.Marshal(session)
-+	delete(session, "filestash_auth")
-+	delete(session, "filestash_user")
-+	delete(session, "filestash_account")
++	takeIdentity(session)
  	if err != nil {
 -		Log.Debug("session::authMiddleware 'session marshal error %+v'", session)
 +		Log.Debug("session::authMiddleware 'session marshal error %s'", err)
  		SendErrorResult(res, ErrNotValid)
  		return
-@@ -299,4 +318,8 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
+@@ -299,4 +316,8 @@ func SessionAuthMiddleware(ctx *App, res http.ResponseWriter, req *http.Request)
  		return
  	}
 +	if _, err := admin.SetSession(res, isAdmin); err != nil {
