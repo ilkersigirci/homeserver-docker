@@ -31,18 +31,31 @@ ping-default: &ping-default
     - type: gotify
       send-on-resolved: true
 
-# AdGuard never caches Quad9's NXDOMAIN for this name, so outages stay visible.
+# Gatus's DNS client can't set the DNSSEC Checking Disabled (CD) bit.
+# Send recursive TXT queries over UDP with RD+CD (0x0110) so AdGuard skips
+# its optimistic cache for these probes only.
 upstream-dns-default: &upstream-dns-default
-  group: Upstream-Dns-Default-Group
   interval: 1m
-  dns:
-    query-name: "isitblocked.org"
-    query-type: "A"
+  client:
+    timeout: 5s
+  ui:
+    dont-resolve-failed-conditions: true # Keep binary replies out of alerts.
+  # Both Quad9 and the fallback can resolve example.com's SPF record.
+  body: "[RANDOM_STRING_2]\x01\x10\0\x01\0\0\0\0\0\0\x07example\x03com\0\0\x10\0\x01"
   conditions:
-    - "[DNS_RCODE] == any(NXDOMAIN, NOERROR)"
+    - "[CONNECTED] == true"
+    - "[BODY] == pat(*v=spf1*)"
   alerts:
     - type: gotify
       send-on-resolved: true
+
+quad9-doh-default: &quad9-doh-default
+  <<: *upstream-dns-default
+  # Only Quad9 returns 'doh' for proto.on.quad9.net over HTTPS.
+  body: "[RANDOM_STRING_2]\x01\x10\0\x01\0\0\0\0\0\0\x05proto\x02on\x05quad9\x03net\0\0\x10\0\x01"
+  conditions:
+    - "[CONNECTED] == true"
+    - "[BODY] == pat(*doh)"
 
 maintenance-window-default: &maintenance-window-default
   start: 00:00
@@ -124,7 +137,12 @@ endpoints:
   - name: UpstreamDNS - remoteserver
     <<: *upstream-dns-default
     group: Remoteserver
-    url: "100.64.0.1"
+    url: &remoteserver-dns "udp://100.64.0.1:53"
+
+  - name: Quad9 DoH - remoteserver
+    <<: *quad9-doh-default
+    group: Remoteserver
+    url: *remoteserver-dns
 
   - name: $DOMAINNAME-DNS
     group: Remoteserver
@@ -193,14 +211,25 @@ endpoints:
   - name: UpstreamDNS - rpi1
     <<: *upstream-dns-default
     group: RPI1
-    url: "100.64.0.13"
+    url: &rpi1-dns "udp://100.64.0.13:53"
+
+  - name: Quad9 DoH - rpi1
+    <<: *quad9-doh-default
+    group: RPI1
+    url: *rpi1-dns
 
   ################# DELL #################
   - name: UpstreamDNS - dell
     <<: *upstream-dns-default
-    enabled: false # Host is offline
+    enabled: &dell-online false # Host is offline
     group: Dell
-    url: "100.64.0.94"
+    url: &dell-dns "udp://100.64.0.94:53"
+
+  - name: Quad9 DoH - dell
+    <<: *quad9-doh-default
+    enabled: *dell-online
+    group: Dell
+    url: *dell-dns
 
   ################# NAS #################
 
