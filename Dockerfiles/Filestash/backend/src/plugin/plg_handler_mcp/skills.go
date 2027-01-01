@@ -1,11 +1,11 @@
 package plg_handler_mcp
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
 	"fmt"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/extensions/skills"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,36 +18,34 @@ import (
 var skillFiles embed.FS
 
 func addSkills(server *mcp.Server, writable bool) error {
-	dirs, err := skillFiles.ReadDir("skills")
-	if err != nil {
-		return err
+	// New skills require an explicit grant before either catalog exposes them.
+	names := []string{"browse-drive"}
+	if writable {
+		names = append(names, "publish-artifact")
 	}
 	var entries []*skills.Skill
-	for _, dir := range dirs {
-		if !writable && dir.Name() == "publish-artifact" {
-			continue
-		}
-		data, err := skillFiles.ReadFile("skills/" + dir.Name() + "/SKILL.md")
+	for _, name := range names {
+		data, err := skillFiles.ReadFile("skills/" + name + "/SKILL.md")
 		if err != nil {
 			return err
 		}
-		content := string(data)
-		header, _, _ := strings.Cut(strings.TrimPrefix(content, "---\n"), "\n---\n")
+		// Frontmatter is the first YAML document. The SDK checks it against the manifest.
 		var fields skills.Frontmatter
-		if err := yaml.Unmarshal([]byte(header), &fields); err != nil {
+		if err := yaml.NewDecoder(bytes.NewReader(data)).Decode(&fields); err != nil {
 			return err
 		}
-		uri := "skill://" + dir.Name() + "/SKILL.md"
+		uri := "skill://" + name + "/SKILL.md"
 		entry := &skills.Skill{URI: uri, Frontmatter: fields, Resources: skills.StaticResources(&skills.Resource{
 			URI: uri, Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(data)), Size: int64(len(data)),
 		})}
 		if err := skills.VerifySkillMD(entry, data); err != nil {
 			return err
 		}
-		server.AddResource(&mcp.Resource{
-			URI: uri, Name: fields.Name(), Description: fields.Description(), MIMEType: "text/markdown",
-		}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: "text/markdown", Text: content}}}, nil
+		const mime = "text/markdown"
+		content := string(data)
+		resource := &mcp.Resource{URI: uri, Name: fields.Name(), Description: fields.Description(), MIMEType: mime}
+		server.AddResource(resource, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: mime, Text: content}}}, nil
 		})
 		entries = append(entries, entry)
 	}

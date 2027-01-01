@@ -9,11 +9,10 @@ diff --git a/server/plugin/plg_handler_site/index.go b/server/plugin/plg_handler
 index 08147b9..303d74c 100644
 --- a/server/plugin/plg_handler_site/index.go
 +++ b/server/plugin/plg_handler_site/index.go
-@@ -58,4 +58,9 @@ func SiteHandler(app *App, w http.ResponseWriter, r *http.Request) {
+@@ -58,4 +58,8 @@ func SiteHandler(app *App, w http.ResponseWriter, r *http.Request) {
  		}
  	}
-+	if app.Share.Id != "" && app.Share.Id == os.Getenv("FILESTASH_ARTIFACTS_SHARE_ID") &&
-+		path == EnforceDirectory(app.Session["path"])+"index.html" {
++	if IsGalleryShare(app.Share.Id) && path == EnforceDirectory(app.Session["path"])+"index.html" {
 +		serveGallery(app, w)
 +		return
 +	}

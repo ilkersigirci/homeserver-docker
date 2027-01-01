@@ -52,13 +52,9 @@ func (s *Server) streamable() (core.HandlerFunc, error) {
 func newServer(writable bool) (*mcp.Server, error) {
 	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}, Resources: &mcp.ResourceCapabilities{}}
 	caps.AddExtension(skills.ExtensionID, nil)
-	instructions := "Use absolute virtual paths. Each call starts at /."
-	if writable {
-		instructions += " Read skill://publish-artifact/SKILL.md before publishing a private site."
-	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "Filestash", Version: env.APP_VERSION}, &mcp.ServerOptions{
 		Capabilities: caps,
-		Instructions: instructions,
+		Instructions: "Use absolute virtual paths. Each call starts at /. Load the relevant Drive skill on demand.",
 	})
 	if err := addSkills(server, writable); err != nil {
 		return nil, err

@@ -3,7 +3,6 @@ package plg_application_shares
 
 import (
 	"net/http"
-	"os"
 
 	. "github.com/mickael-kerjean/filestash/server/common"
 	"github.com/mickael-kerjean/filestash/server/middleware"
@@ -37,10 +36,6 @@ type link struct {
 	Managed     bool    `json:"managed"`
 }
 
-func managed(id string) bool {
-	return id != "" && id == os.Getenv("FILESTASH_ARTIFACTS_SHARE_ID")
-}
-
 func list(_ *App, w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	// AdminOnly allows setup requests before an administrator exists.
@@ -58,7 +53,7 @@ func list(_ *App, w http.ResponseWriter, _ *http.Request) {
 		links[i] = link{
 			ID: s.Id, Path: s.Path, Users: s.Users, Expire: s.Expire,
 			CanRead: s.CanRead, CanWrite: s.CanWrite, CanUpload: s.CanUpload,
-			HasPassword: s.Password != nil, Managed: managed(s.Id),
+			HasPassword: s.Password != nil, Managed: IsGalleryShare(s.Id),
 		}
 	}
 	SendSuccessResults(w, links)
@@ -70,7 +65,7 @@ func revoke(ctx *App, w http.ResponseWriter, _ *http.Request) {
 		SendErrorResult(w, ErrNotValid)
 		return
 	}
-	if Config.Get("auth.admin").String() == "" || managed(id) {
+	if Config.Get("auth.admin").String() == "" || IsGalleryShare(id) {
 		SendErrorResult(w, ErrPermissionDenied)
 		return
 	}

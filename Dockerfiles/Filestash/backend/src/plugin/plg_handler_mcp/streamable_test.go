@@ -157,11 +157,13 @@ func TestStreamable(t *testing.T) {
 		call("mkdir", p, map[string]any{}, true)
 	}
 
+	const browse = "skill://browse-drive/SKILL.md"
+	const publish = "skill://publish-artifact/SKILL.md"
 	list, err := skills.ListPage(ctx, session, nil, nil)
 	if err != nil || len(list.Skills) != 2 {
 		t.Fatalf("unexpected skills: %v, %v", list, err)
 	}
-	for _, uri := range []string{"skill://browse-drive/SKILL.md", "skill://publish-artifact/SKILL.md"} {
+	for _, uri := range []string{browse, publish} {
 		entry, err := skills.Get(ctx, session, &skills.GetSkillParams{URI: uri})
 		if err != nil {
 			t.Fatal(err)
@@ -188,6 +190,20 @@ func TestStreamable(t *testing.T) {
 	tools, err = reader.ListTools(ctx, nil)
 	if err != nil || len(tools.Tools) != 2 {
 		t.Fatal("read-only grant should expose only read tools")
+	}
+	list, err = skills.ListPage(ctx, reader, nil, nil)
+	if err != nil || len(list.Skills) != 1 || list.Skills[0].URI != browse {
+		t.Fatal("read-only skill catalog should contain only browse-drive")
+	}
+	resources, err := reader.ListResources(ctx, nil)
+	if err != nil || len(resources.Resources) != 1 || resources.Resources[0].URI != browse {
+		t.Fatal("read-only resources should contain only browse-drive")
+	}
+	if _, err := skills.Get(ctx, reader, &skills.GetSkillParams{URI: publish}); err == nil {
+		t.Fatal("read-only grant retrieved publishing metadata")
+	}
+	if _, err := reader.ReadResource(ctx, &mcp.ReadResourceParams{URI: publish}); err == nil {
+		t.Fatal("read-only grant retrieved publishing instructions")
 	}
 	if res, err := reader.CallTool(ctx, &mcp.CallToolParams{Name: "save", Arguments: map[string]any{"path": file, "content": "bad", "overwrite": true}}); err == nil && !res.IsError {
 		t.Fatal("read-only grant wrote a file")
