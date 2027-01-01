@@ -215,14 +215,19 @@ the catalog lists the server. A failed connection rolls back the entry.
 Only a Pocket ID admin can authorize the [virtual filesystem](https://www.filestash.app/docs/guide/virtual-filesystem.html).
 Preview the folders by choosing MCP at sign-in. OAuth replaces the active
 Drive session in the same browser. Check the callback host and permissions
-before approving. Each transport needs its own grant. Legacy SSE stays
-read-only. Reconnect after changing transports or enabling SSO-only mode.
+before approving. Each transport needs its own grant. Choose **Allow read
+and write** to publish or edit files. The read-only choice omits the
+publishing skill and write tools. Legacy SSE stays read-only.
+Reconnect after changing transports or enabling SSO-only mode.
 If Drive restarts during consent, start the flow again.
 
 Limit Bifrost access to the intended virtual keys. A shared OAuth connection
 lets every allowed caller act as the same user. Restrict write tools to
 trusted callers and require approval before replacing files, especially
 in development trees and published sites.
+To revoke all write grants, advance the write version in
+[Compose](../../apps/filestash.yml) and recreate Filestash.
+Never reuse an earlier version. This preserves browser sessions and shares.
 
 An [MCP credential](../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/authorization.go)
 keeps the approved mount list until session expiry, even after browser

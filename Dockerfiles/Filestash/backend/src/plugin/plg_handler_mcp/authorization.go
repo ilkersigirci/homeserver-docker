@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ var verifierPattern = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
 type grant struct {
 	token, client, redirect, challenge, resource string
+	write                                        bool
 }
 
 func transportPath(r *http.Request) string {
@@ -57,15 +59,39 @@ func (s *Server) checkOrigin(next core.HandlerFunc) core.HandlerFunc {
 	}
 }
 
-func (s *Server) open(r *http.Request) (*core.App, error) {
-	if len(r.Header.Values("Authorization")) != 1 {
+// The version is a revocation switch, not a secret. Only /mcp can issue
+// or accept a write grant. The read key stays compatible with SSE clients.
+func (s *Server) canGrantWrite(r *http.Request, resource string) bool {
+	return resource == s.baseURL(r)+env.WithBase("/mcp") && os.Getenv("FILESTASH_MCP_WRITE_VERSION") != ""
+}
+
+func writeAccessKey(resource string) string {
+	return accessKey(resource + "#write:" + os.Getenv("FILESTASH_MCP_WRITE_VERSION"))
+}
+
+type access struct {
+	app      *core.App
+	writable bool
+}
+
+func (s *Server) open(r *http.Request) (*access, error) {
+	token := ExtractToken(r)
+	if len(r.Header.Values("Authorization")) != 1 || token == "" {
 		return nil, utils.ErrNotAuthorized
 	}
-	storage, err := utils.DecryptString(accessKey(s.resource(r)), ExtractToken(r))
+	resource := s.resource(r)
+	if s.canGrantWrite(r, resource) {
+		if storage, err := utils.DecryptString(writeAccessKey(resource), token); err == nil {
+			app, err := restoreSession(r, storage)
+			return &access{app, true}, err
+		}
+	}
+	storage, err := utils.DecryptString(accessKey(resource), token)
 	if err != nil {
 		return nil, err
 	}
-	return getBackend(r, storage)
+	app, err := restoreSession(r, storage)
+	return &access{app, false}, err
 }
 
 func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request) {
@@ -157,17 +183,17 @@ func callbackURL(q url.Values, resource string) (*url.URL, error) {
 	return url.Parse(q.Get("redirect_uri"))
 }
 
-func issueCode(token string, q url.Values, resource string) string {
+func issueCode(token string, q url.Values, resource string, write bool) string {
 	code := rand.Text()
-	codes.SetKey(code, grant{token, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"), resource})
+	codes.SetKey(code, grant{token, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"), resource, write})
 	return code
 }
 
-func redeem(form url.Values, resource string) (string, bool) {
+func redeem(form url.Values, resource string) (grant, bool) {
 	code := form.Get("code")
 	verifier := form.Get("code_verifier")
 	if !validResource(form, resource) || !verifierPattern.MatchString(verifier) {
-		return "", false
+		return grant{}, false
 	}
 	challenge := oauth2.S256ChallengeFromVerifier(verifier)
 	// Get and delete together so only one exchange can succeed.
@@ -176,10 +202,10 @@ func redeem(form url.Values, resource string) (string, bool) {
 	value, _ := codes.Cache.Get(code)
 	g, ok := value.(grant)
 	if !ok || g.resource != resource || g.client != form.Get("client_id") || g.redirect != form.Get("redirect_uri") || g.challenge != challenge {
-		return "", false
+		return grant{}, false
 	}
 	codes.Cache.Delete(code)
-	return g.token, true
+	return g, true
 }
 
 // The native VFS mount table is the entire MCP namespace. Refuse other

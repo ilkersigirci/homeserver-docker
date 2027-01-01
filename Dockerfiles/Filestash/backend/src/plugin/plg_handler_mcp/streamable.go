@@ -18,18 +18,49 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-type appKey struct{}
+type accessContextKey struct{}
 
 // The server shares protocol definitions. Every request, including discovery
 // and skill reads, must restore its own authenticated Filestash VFS.
 func (s *Server) streamable() (core.HandlerFunc, error) {
+	reader, err := newServer(false)
+	if err != nil {
+		return nil, err
+	}
+	writer, err := newServer(true)
+	if err != nil {
+		return nil, err
+	}
+	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if r.Context().Value(accessContextKey{}).(*access).writable {
+			return writer
+		}
+		return reader
+	},
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 2 << 20})
+	return func(_ *core.App, w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		grant, err := s.open(r)
+		if err != nil {
+			s.unauthorized(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), accessContextKey{}, grant)))
+	}, nil
+}
+
+func newServer(writable bool) (*mcp.Server, error) {
 	caps := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}, Resources: &mcp.ResourceCapabilities{}}
 	caps.AddExtension(skills.ExtensionID, nil)
+	instructions := "Use absolute virtual paths. Each call starts at /."
+	if writable {
+		instructions += " Read skill://publish-artifact/SKILL.md before publishing a private site."
+	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "Filestash", Version: env.APP_VERSION}, &mcp.ServerOptions{
 		Capabilities: caps,
-		Instructions: "Use absolute virtual paths. Each call starts at /. Read skill://publish-artifact/SKILL.md before publishing a private site.",
+		Instructions: instructions,
 	})
-	if err := addSkills(server); err != nil {
+	if err := addSkills(server, writable); err != nil {
 		return nil, err
 	}
 	// cd and pwd only make sense on the legacy, stateful SSE transport.
@@ -42,23 +73,14 @@ func (s *Server) streamable() (core.HandlerFunc, error) {
 			Name: tool.Name, Description: tool.Description, InputSchema: tool.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		}, func(ctx context.Context, _ *mcp.CallToolRequest, args map[string]any) (*mcp.CallToolResult, any, error) {
-			return invoke(ctx, tool, args)
+			return invoke(ctx, tool, args, false)
 		})
 	}
-	mcp.AddTool(server, &mcp.Tool{Name: "mkdir", Description: "Create one directory below an existing virtual folder."}, makeDirectory)
-	mcp.AddTool(server, &mcp.Tool{Name: "save", Description: "Create a file. Set overwrite only to replace a file the user asked to update."}, saveFile)
-
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 2 << 20})
-	return func(_ *core.App, w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "private, no-store")
-		app, err := s.open(r)
-		if err != nil {
-			s.unauthorized(w, r)
-			return
-		}
-		handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), appKey{}, app)))
-	}, nil
+	if writable {
+		mcp.AddTool(server, &mcp.Tool{Name: "mkdir", Description: "Create one directory below an existing virtual folder."}, makeDirectory)
+		mcp.AddTool(server, &mcp.Tool{Name: "save", Description: "Create a file. Set overwrite only to replace a file the user asked to update."}, saveFile)
+	}
+	return server, nil
 }
 
 type directoryInput struct {
@@ -73,7 +95,7 @@ type fileInput struct {
 }
 
 func makeDirectory(ctx context.Context, _ *mcp.CallToolRequest, in directoryInput) (*mcp.CallToolResult, any, error) {
-	return write(ctx, "mkdir", impl.ToolFSMkdir, map[string]any{"path": strings.TrimSuffix(in.Path, "/")}, false)
+	return invoke(ctx, &types.Tool{Name: "mkdir", Run: impl.ToolFSMkdir}, map[string]any{"path": strings.TrimSuffix(in.Path, "/")}, false)
 }
 
 func saveFile(ctx context.Context, _ *mcp.CallToolRequest, in fileInput) (*mcp.CallToolResult, any, error) {
@@ -87,23 +109,35 @@ func saveFile(ctx context.Context, _ *mcp.CallToolRequest, in fileInput) (*mcp.C
 	if len(in.Content) > 1<<20 {
 		return nil, nil, errors.New("file exceeds the 1 MiB MCP limit")
 	}
-	return write(ctx, "save", impl.ToolFSSave, map[string]any{"path": in.Path, "content": in.Content}, in.Overwrite)
+	return invoke(ctx, &types.Tool{Name: "save", Run: impl.ToolFSSave}, map[string]any{"path": in.Path, "content": in.Content}, in.Overwrite)
 }
 
-func write(ctx context.Context, name string, run types.Run, args map[string]any, overwrite bool) (*mcp.CallToolResult, any, error) {
-	filename := args["path"].(string)
-	if !path.IsAbs(filename) || filename == "/" || path.Clean(filename) != filename || strings.ContainsRune(filename, 0) {
-		return nil, nil, errors.New("use an absolute path inside a virtual folder")
+func invoke(ctx context.Context, tool *types.Tool, args map[string]any, overwrite bool) (out *mcp.CallToolResult, structured any, err error) {
+	// The SDK dispatches outside net/http's recovery boundary. Never log
+	// provider panic values, which may contain user input or credentials.
+	defer func() {
+		if recover() != nil {
+			utils.Log.Error("plg_handler_mcp::invoke tool=%s failed", tool.Name)
+			out, err = nil, utils.ErrInternal
+		}
+	}()
+	grant := ctx.Value(accessContextKey{}).(*access)
+	app := *grant.app
+	if tool.Name == "mkdir" || tool.Name == "save" {
+		if !grant.writable {
+			return nil, nil, utils.ErrPermissionDenied
+		}
+		filename, _ := args["path"].(string)
+		if !path.IsAbs(filename) || filename == "/" || path.Clean(filename) != filename || strings.ContainsRune(filename, 0) {
+			return nil, nil, errors.New("use an absolute path inside a virtual folder")
+		}
+		app.Context = virtualfs.WithWriteAccess(app.Context, overwrite)
 	}
-	app := ctx.Value(appKey{}).(*core.App)
-	app.Context = virtualfs.WithWriteAccess(app.Context, overwrite)
-	return invoke(ctx, &types.Tool{Name: name, Run: run}, args)
-}
-
-func invoke(ctx context.Context, tool *types.Tool, args map[string]any) (*mcp.CallToolResult, any, error) {
-	app := ctx.Value(appKey{}).(*core.App)
+	if err := initBackend(&app); err != nil {
+		return nil, nil, utils.ErrPermissionDenied
+	}
 	client := &types.UserSession{Backend: app.Backend, HomeDir: "/", CurrDir: "/"}
-	result, err := runTool(app, tool, map[string]any{"arguments": args}, client)
+	result, err := runTool(&app, tool, map[string]any{"arguments": args}, client)
 	if err != nil {
 		if errors.Is(err, utils.ErrConflict) {
 			return nil, nil, errors.New("file already exists or changed during the save")
@@ -111,7 +145,7 @@ func invoke(ctx context.Context, tool *types.Tool, args map[string]any) (*mcp.Ca
 		// Storage errors can include physical paths and provider details.
 		return nil, nil, errors.New("operation failed in the virtual filesystem")
 	}
-	out := &mcp.CallToolResult{IsError: result.IsError}
+	out = &mcp.CallToolResult{IsError: result.IsError}
 	if result.StructuredContent != nil {
 		out.StructuredContent = result.StructuredContent
 	}

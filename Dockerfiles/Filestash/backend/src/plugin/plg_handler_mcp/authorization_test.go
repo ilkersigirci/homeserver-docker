@@ -33,6 +33,7 @@ func registerClient(t *testing.T, redirects ...any) string {
 }
 
 func TestCodeExchange(t *testing.T) {
+	t.Setenv("FILESTASH_MCP_WRITE_VERSION", "1")
 	for _, endpoint := range []string{"/sse", "/mcp"} {
 		t.Run(endpoint, func(t *testing.T) { testCodeExchange(t, endpoint) })
 	}
@@ -88,7 +89,13 @@ func testCodeExchange(t *testing.T, endpoint string) {
 		denied.Query().Get("state") != params.Get("state") {
 		t.Fatal("invalid denial")
 	}
-	u, err := consent("same-origin", "allow").Result().Location()
+	choice, key := "allow", accessKey(resource)
+	if endpoint == "/mcp" {
+		choice, key = "write", writeAccessKey(resource)
+	} else if rejected, err := consent("same-origin", "write").Result().Location(); err != nil || rejected.Query().Has("code") {
+		t.Fatal("SSE allowed write consent")
+	}
+	u, err := consent("same-origin", choice).Result().Location()
 	if err != nil || u.Query().Get("state") != params.Get("state") || u.Query().Get("b") != "two" ||
 		u.Query().Get("iss")+endpoint != resource || !u.Query().Has("code") {
 		t.Fatal("lost issuer, code, state or redirect query")
@@ -134,7 +141,7 @@ func testCodeExchange(t *testing.T, endpoint string) {
 		t.Fatal("expected exactly one successful exchange")
 	}
 	bearer := body["access_token"]
-	if token, err := utils.DecryptString(accessKey(resource), bearer); err != nil || token != storage {
+	if token, err := utils.DecryptString(key, bearer); err != nil || token != storage {
 		t.Fatal("MCP could not restore the storage session")
 	}
 	if _, err := utils.DecryptString(env.SECRET_KEY_DERIVATE_FOR_USER, bearer); err == nil {

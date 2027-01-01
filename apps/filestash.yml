@@ -135,6 +135,8 @@ services:
       # Prevent accidental revocation of the site reader and publisher in the admin console.
       FILESTASH_PROTECTED_SHARES: "$FILESTASH_ARTIFACTS_SHARE_ID $FILESTASH_PUBLISH_SHARE_ID"
       FILESTASH_ARTIFACTS_SHARE_ID: $FILESTASH_ARTIFACTS_SHARE_ID
+      # Bump to revoke all MCP write grants. Clear to disable writes and write consent.
+      FILESTASH_MCP_WRITE_VERSION: "1"
       FILESTASH_DISCOVERY_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration
       FILESTASH_CLIENT_ID: $FILESTASH_CLIENT_ID
       FILESTASH_CLIENT_SECRET: $FILESTASH_CLIENT_SECRET

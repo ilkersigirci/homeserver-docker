@@ -17,13 +17,16 @@ import (
 //go:embed skills/*/SKILL.md
 var skillFiles embed.FS
 
-func addSkills(server *mcp.Server) error {
+func addSkills(server *mcp.Server, writable bool) error {
 	dirs, err := skillFiles.ReadDir("skills")
 	if err != nil {
 		return err
 	}
 	var entries []*skills.Skill
 	for _, dir := range dirs {
+		if !writable && dir.Name() == "publish-artifact" {
+			continue
+		}
 		data, err := skillFiles.ReadFile("skills/" + dir.Name() + "/SKILL.md")
 		if err != nil {
 			return err

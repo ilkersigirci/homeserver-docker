@@ -28,6 +28,7 @@ func TestStreamable(t *testing.T) {
 	config.Config, env.CONFIG_PATH = config.NewConfiguration(), t.TempDir()
 	t.Setenv("FILESTASH_SECRET_KEY", "0123456789abcdef")
 	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	t.Setenv("FILESTASH_MCP_WRITE_VERSION", "1")
 	const settings = `{"connections":[{"type":"virtualfs"}],"middleware":{
 		"identity_provider":{"type":"openid","params":{}},"attribute_mapping":{"params":{}}}}`
 	if err := os.WriteFile(filepath.Join(env.CONFIG_PATH, "config.json"), []byte(settings), 0600); err != nil {
@@ -65,7 +66,11 @@ func TestStreamable(t *testing.T) {
 	oldConfig.Get("auth.admin").Set(string(hash))
 	t.Cleanup(func() { oldConfig.Get("auth.admin").Set(oldPassword) })
 	dir := t.TempDir()
-	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "outside")); err != nil {
+	external := t.TempDir()
+	if err := os.WriteFile(filepath.Join(external, "private"), []byte("out of scope"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, filepath.Join(dir, "outside")); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := json.Marshal(map[string]string{
@@ -97,7 +102,8 @@ func TestStreamable(t *testing.T) {
 	if err := skills.AddMethods(client); err != nil {
 		t.Fatal(err)
 	}
-	token := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: encode(accessKey(endpoint), storage)})
+	bearer := encode(writeAccessKey(endpoint), storage)
+	token := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: bearer})
 	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
 		Endpoint: endpoint, HTTPClient: oauth2.NewClient(ctx, token),
 	}, nil)
@@ -132,6 +138,8 @@ func TestStreamable(t *testing.T) {
 	if !strings.Contains(call("ls", "/", map[string]any{}, false), "docs") {
 		t.Fatal("virtual mount missing")
 	}
+	call("cat", "/docs/outside/private", map[string]any{}, true)
+	call("ls", "/docs/outside/", map[string]any{}, true)
 	call("mkdir", "/docs/demo/", map[string]any{}, false)
 	const file = "/docs/demo/data.txt"
 	call("save", file, map[string]any{"content": "first"}, false)
@@ -165,5 +173,23 @@ func TestStreamable(t *testing.T) {
 		if err := skills.VerifySkillMD(entry.Skill, []byte(resource.Contents[0].Text)); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	t.Setenv("FILESTASH_MCP_WRITE_VERSION", "2")
+	if _, err := session.ListTools(ctx, nil); err == nil {
+		t.Fatal("old write grant survived revocation")
+	}
+	readToken := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: encode(accessKey(endpoint), storage)})
+	reader, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: oauth2.NewClient(ctx, readToken)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	tools, err = reader.ListTools(ctx, nil)
+	if err != nil || len(tools.Tools) != 2 {
+		t.Fatal("read-only grant should expose only read tools")
+	}
+	if res, err := reader.CallTool(ctx, &mcp.CallToolParams{Name: "save", Arguments: map[string]any{"path": file, "content": "bad", "overwrite": true}}); err == nil && !res.IsError {
+		t.Fatal("read-only grant wrote a file")
 	}
 }
