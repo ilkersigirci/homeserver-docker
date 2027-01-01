@@ -60,27 +60,48 @@ opens, including previews that fail to load. It is not an audit log.
 
 ## Search
 
-Search reads a full-text index of file names and document text. Each
-storage connection has one index in Filestash's state directory, shared
-by its accounts. A crawler fills it from every folder someone opens and
-works down from there, so the first pass over a large tree takes a
-while. A change made outside Filestash shows up when its folder is
-opened, or once the reindex time in
-[config.json](../../configs/filestash/settings/config.json) has passed.
+The [local search engine](../../Dockerfiles/Filestash/backend/src/plugin/plg_search_local/)
+keeps a filename index for each allowed ZFS dataset on the SSD that holds
+Filestash state. It assumes all local accounts have the same access to
+the storage root. Shared links and narrower local roots cannot query it.
+Other backends use Filestash's stateless search.
 
-That time is long because every indexed document is read again when it
-passes. The size limit keeps large documents out because a PDF is copied
-to `/tmp`, which counts against the memory limit. The service datasets
-are excluded so application data does not crowd the results.
+Search covers the current folder and its descendants. Short queries match
+the beginning of a name. From three characters, they also match inside a
+name. Combine words with spaces, or narrow a search with `ext:pdf`,
+`type:file` or `type:folder`. Opening a result can wake a disk. Searching
+and paging through results use the index alone.
 
-The index matches whole words. The
-[search patch](../../Dockerfiles/Filestash/backend/patches/search.patch)
-turns the word being typed into a prefix. End any other word with `*`
-for the same effect.
+The [allowlist](../../configs/filestash/settings/config.json) separates
+automatic SSD scans from deferred HDD scans. After the service starts,
+deferred datasets stay on the last completed index until explicitly
+refreshed. An empty index needs its first scan. During an awake window,
+send the running **search-enabled image** the refresh signal from the
+Docker host, for example at the end of a backup job.
 
-If search finds nothing, look for `cannot_create_crawler` in the log. To
-rebuild an index, stop Filestash and delete its files from `search/` in
-the state directory.
+```sh
+docker kill --signal=USR1 filestash
+```
+
+This refreshes all configured datasets and can wake sleeping disks. The signal goes
+to the server process and does not restart it. A scan installs directory
+watches for external changes, including SMB and SFTP writes. After a
+restart, a lost watch, a ZFS receive or a rollback, repeat the refresh
+while the disks are awake. The search bar reports cached, pending or
+incomplete coverage. For unavailable datasets, check the exact mount
+source and mountpoint inside the container, then restart after fixing
+the mounts. For partial results, check directory permissions. If live
+updates are unavailable, the last scan remains searchable. Check the
+host's inotify watch and instance limits before refreshing again. Leave
+room on the SSD for a write-ahead log as large as the biggest dataset
+index during a rebuild. Keep access-time updates disabled on the datasets
+to avoid writes while enumerating directories owned by other users.
+
+Keep the index directory private. To rebuild a corrupt dataset index,
+stop Filestash, move that database and its WAL and SHM companions out
+of the index directory, then restart and refresh deferred datasets.
+Older full-text databases can contain document text. Retire them
+separately after verifying the new image and rollback plan.
 
 ## Storage
 

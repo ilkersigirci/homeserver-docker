@@ -14,11 +14,8 @@
     "video": { "enable_transcoder": false },
     "office": { "enable": true },
     "search": {
-      "enable": true,
-      "folder_exclusion": "node_modules,bower_components,.cache,.npm,.git,/mnt/tank/services/,/mnt/jet/services/",
-      "process_par": 1,
-      "reindex_time": 720,
-      "max_size": 52428800
+      "datasets": "jet/media,jet/uncategorized",
+      "deferred_datasets": "tank/backups,tank/critical,tank/dev,tank/media,tank/uncategorized"
     }
   },
   "middleware": {

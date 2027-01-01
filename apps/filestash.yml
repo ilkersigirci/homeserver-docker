@@ -68,7 +68,7 @@ services:
       glance.description: "Collaborative Open-Source Document Editing"
 
   filestash:
-    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:5ebdb9a1bcbca622560cc61461bdd0a3c0493aeccd19aece68ab33eed88555e3
+    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:1e2c6c40e0fd25eda30bead0bdb5aad140caaef2da3c99e716a63cb37af364ec
     container_name: filestash
     restart: $RESTART_POLICY_MEDIA
     profiles:
@@ -89,7 +89,8 @@ services:
       - ALL
     cap_add: []
     pids_limit: 256
-    cpus: "1.0"
+    # Allow concurrent thumbnail requests without stalling folder listings.
+    cpus: "3.0"
     mem_limit: 1G
     ulimits:
       nofile:
