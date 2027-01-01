@@ -2,20 +2,16 @@
 
 ## MCP for coding agents
 
-Configure **one Streamable HTTP connection** to the active AI Gateway.
-Use the host and key from the [gateway environment](../ansible/roles/homeserver_rbw_env/defaults/main.yml).
+Use **one Streamable HTTP connection** to the active AI Gateway on each
+homeserver. [Sync the Vaultwarden environment](RUNNING.md#deploy-from-coding)
+to populate the Docker checkout's `.env` with the host and key from the
+[fleet-wide mapping](../ansible/roles/homeserver_rbw_env/defaults/main.yml).
 Build the MCP URL from the host because the model API base includes `/v1`.
 
 | Active gateway | MCP URL | Request header |
 | --- | --- | --- |
 | [Bifrost](https://docs.getbifrost.ai/mcp/gateway-auth) | `https://${AIGATEWAY_HOST}/mcp` | `Authorization: Bearer ${AIGATEWAY_API_KEY}` |
 | [LiteLLM](https://docs.litellm.ai/docs/mcp) | `https://${AIGATEWAY_HOST}/mcp/` | `x-litellm-api-key: Bearer ${AIGATEWAY_API_KEY}` |
-
-Substitute the host at setup. Pass the key to the client through its
-environment. For Bifrost, set [Codex's `bearer_token_env_var`](https://developers.openai.com/codex/mcp)
-to `AIGATEWAY_API_KEY`. [Claude Code](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcpjson)
-expands the header variable at runtime. Keep secrets out of command
-arguments, project files and prompts.
 
 Register [Drive](filestash/README.md#mcp) and future upstream servers once
 at the gateway. Keep their credentials and OAuth grants there. Grant each
@@ -25,6 +21,21 @@ OAuth grant lets every allowed caller act as the same user.
 Keep write approvals enabled. Tool arguments and results can contain file
 contents. For sensitive files, edit the Bifrost virtual key and choose
 **Content logging → Off for this key**.
+
+### Codex and Claude Code
+
+Install one executable header helper per user at `~/.config/aigateway/mcp-headers`.
+At connection time it checks the configured host against the synced `.env`,
+reads the key and returns the active gateway's header as JSON.
+
+In each client, create a user-wide `aigateway` entry. Set `url` to the
+expanded MCP URL above and use the helper's absolute path for the command.
+
+- **Codex** uses `http_headers_helper` under `[mcp_servers.aigateway]` in `~/.codex/config.toml`.
+- **Claude Code** uses `headersHelper` under `mcpServers.aigateway` in `~/.claude.json` with `type` set to `http`.
+
+Keep the key out of both configs. After rotating it, sync the environment
+and reconnect both clients.
 
 ### Tool and skill discovery
 
