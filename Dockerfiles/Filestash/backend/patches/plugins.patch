@@ -1,4 +1,4 @@
-The stock registry omits the SFTP gateway, authlock, full-text search,
+The stock registry omits the SFTP gateway, authlock, local filename search,
 image transcoding and our OpenID, shared link, transfer, key, tracing,
 recent and theme plugins. Filestash parses the imports in this file for
 /about, so a separate Go file would hide them.
@@ -19,7 +19,7 @@ index 4ba2a75..07b2261 100644
 +	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_filemanager_theme"
 +	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_image_transcode"
 +	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_middleware_transfer"
-+	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_search_sqlitefts"
++	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_search_local"
 +	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_security_authlock"
 +	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_sftp_keys"
 +	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_tracer_opentelemetry"

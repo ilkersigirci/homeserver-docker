@@ -46,7 +46,7 @@ COPY backend/tests/mcp_test.go server/plugin/plg_handler_mcp/
 COPY backend/tests/transfers_test.go server/plugin/plg_middleware_transfer/
 COPY backend/tests/openid_test.go server/plugin/plg_authenticate_openid/
 COPY backend/tests/otel_test.go server/plugin/plg_tracer_opentelemetry/
-COPY backend/tests/search_test.go server/plugin/plg_search_sqlitefts/crawler/
+COPY backend/tests/search_test.go server/plugin/plg_search_local/
 
 # The image plugins link static archives with GNU ld's -l:filename syntax.
 ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"
@@ -55,7 +55,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
     ./server/plugin/plg_middleware_transfer ./server/plugin/plg_tracer_opentelemetry \
     ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp \
-    ./server/plugin/plg_search_sqlitefts/crawler
+    ./server/plugin/plg_search_local
 
 ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
 COPY frontend/src/ public/assets/
@@ -63,7 +63,7 @@ COPY frontend/patches/ /tmp/frontend/
 RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/admin-*.patch \
         /tmp/frontend/html-viewer.patch && \
     if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
-        git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch; \
+        git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch /tmp/frontend/search.patch; \
     fi
 RUN --mount=type=cache,target=/root/.cache/go-build \
     go build -tags fts5 -ldflags="-s -w -X github.com/mickael-kerjean/filestash/server/pkg/env.BUILD_REF=${IMAGE_VERSION}" \

@@ -38,7 +38,7 @@ CONFIG = {
         "video": {"enable_transcoder": False},
         "sftp": {"enable": False},
         "protection": {"enable_chromecast": False},
-        "search": {"enable": True},
+        "search": {"datasets": "."},
     },
 }
 

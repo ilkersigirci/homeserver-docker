@@ -163,15 +163,12 @@ def check(url, password, files):
 
         row.locator(".component_checkbox").click()
         search = page.get_by_role("searchbox", name="Search this folder")
-        # The crawler indexes a folder a few seconds after its first listing.
-        for _ in range(60):
-            hits = page.request.get("/api/files/search?path=%2F&q=Previ", headers={"X-Requested-With": "XmlHttpRequest"})
-            if hits.json()["results"]:
-                break
-            page.wait_for_timeout(500)
-        # The start of a word in a file's text finds the file.
-        search.fill("Previ")
-        expect(search).to_have_value("Previ")
+        # The text inside the sample is deliberately absent from the index.
+        with page.expect_response("**/api/files/search?**") as hits:
+            search.fill("Previ")
+            search.press("Enter")
+        assert hits.value.json()["results"] == []
+        search.fill("tes #1 & Ü")
         expect(page.locator(".component_thing[href]")).to_have_count(1)
         expect(thing(sample)).to_be_visible()
         search.press("Escape")
@@ -219,6 +216,40 @@ def check(url, password, files):
         chapter = page.locator(".component_ebookviewer iframe")
         expect(chapter).to_have_attribute("sandbox", "allow-same-origin")
         expect(chapter.content_frame.locator("p")).to_have_text("Stored book")
+        # External changes arrive through inotify. A search deep link, even
+        # in grid mode, should never list this folder or request thumbnails.
+        def wait_for_album(first_page_size):
+            for _ in range(50):
+                hits = page.request.get("/api/files/search?path=%2F&q=album", headers={"X-Requested-With": "XmlHttpRequest"})
+                assert hits.ok
+                if len(hits.json()["results"]) == first_page_size:
+                    return
+                page.wait_for_timeout(100)
+            raise AssertionError("album changes were not indexed")
+
+        samples = [files / "Projects" / f"album-{i:02}.jpg" for i in range(53)]
+        for photo in samples:
+            photo.touch()
+        wait_for_album(50)
+        requests = []
+        page.on("request", lambda req: requests.append(req.url))
+        page.goto("/files/Projects/?q=album")
+        expect(page.locator(".component_thing[href]")).to_have_count(50)
+        page.get_by_role("button", name="Grid layout").click()
+        page.locator(".search-pages").get_by_text("Next").click()
+        expect(page.locator(".component_thing[href]")).to_have_count(3)
+        page.locator(".search-pages").get_by_text("Previous").click()
+        expect(page.locator(".component_thing[href]")).to_have_count(50)
+        # Refreshing the current search can produce an empty page. Old rows
+        # must disappear even when the query text has not changed.
+        for photo in samples:
+            photo.unlink()
+        wait_for_album(0)
+        with page.expect_response("**/api/files/search?**") as hits:
+            page.get_by_role("button", name="Refresh files").click()
+        assert hits.value.json()["results"] == []
+        expect(page.locator(".component_thing[href]")).to_have_count(0)
+        assert not any("/api/files/ls?" in url or "/api/files/cat?" in url for url in requests)
         page.context.close()
 
         # A clean mobile browser should see the same account's saved paths.
@@ -253,6 +284,7 @@ def check(url, password, files):
         expect(page.locator(".component_thing[href]").first).to_be_visible()
         expect(page.locator(".action.left button:visible")).to_have_count(0)
         expect(page.locator(".file-manager-admin")).to_have_count(0)
+        expect(page.locator(".file-manager-search")).to_be_hidden()
         assert not errors, errors
         browser.close()
     print("Filestash desktop and mobile smoke checks passed")

@@ -643,3 +643,25 @@ body:has(.file-manager-header) .component_notification {
 body:has(.file-manager-header) .component_notification--container {
   pointer-events: auto;
 }
+
+#app .search-pages:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+#app .search-pages button {
+  background: var(--panel);
+  color: var(--color);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+#app .search-pages button:hover {
+  background: var(--hover);
+}

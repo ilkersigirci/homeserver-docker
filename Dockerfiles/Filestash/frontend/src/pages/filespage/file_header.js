@@ -104,7 +104,8 @@ export default function installHeader(shell, list) {
   const hint = list ? "Search in " + listLabel(list) : "Search this folder";
   input.placeholder = window.innerWidth < 410 ? "Search" : hint;
   input.setAttribute("aria-label", hint);
-  input.parentElement.hidden = !getConfig("enable_search");
+  input.parentElement.hidden =
+    !getConfig("enable_search") || Boolean(currentShare());
   input.onfocus = () => setAction(null);
   // Both lists filter their own entries. Folders search the storage.
   input.oninput = () => {

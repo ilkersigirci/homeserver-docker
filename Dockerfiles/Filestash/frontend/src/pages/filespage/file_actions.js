@@ -252,7 +252,7 @@ export default function installFileActions(toolbar, selectionLength$) {
     { signal: controller.signal },
   );
 
-  const search = getConfig("enable_search");
+  const search = getConfig("enable_search") && !currentShare();
   window.addEventListener(
     "keydown",
     (event) => {
