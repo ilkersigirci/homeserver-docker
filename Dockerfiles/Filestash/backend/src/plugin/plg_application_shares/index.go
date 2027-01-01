@@ -4,8 +4,6 @@ package plg_application_shares
 import (
 	"net/http"
 	"os"
-	"slices"
-	"strings"
 
 	. "github.com/mickael-kerjean/filestash/server/common"
 	"github.com/mickael-kerjean/filestash/server/middleware"
@@ -40,7 +38,7 @@ type link struct {
 }
 
 func managed(id string) bool {
-	return slices.Contains(strings.Fields(os.Getenv("FILESTASH_PROTECTED_SHARES")), id)
+	return id != "" && id == os.Getenv("FILESTASH_ARTIFACTS_SHARE_ID")
 }
 
 func list(_ *App, w http.ResponseWriter, _ *http.Request) {

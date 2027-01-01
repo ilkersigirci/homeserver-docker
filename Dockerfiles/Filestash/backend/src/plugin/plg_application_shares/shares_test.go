@@ -15,7 +15,7 @@ import (
 func TestAdminShares(t *testing.T) {
 	all, del := common.ShareAll, common.ShareDelete
 	t.Cleanup(func() { common.ShareAll, common.ShareDelete = all, del })
-	t.Setenv("FILESTASH_PROTECTED_SHARES", "reader publisher")
+	t.Setenv("FILESTASH_ARTIFACTS_SHARE_ID", "reader")
 	password := "private-hash"
 	common.ShareAll = func() ([]common.Share, error) {
 		return []common.Share{
@@ -60,7 +60,7 @@ func TestAdminShares(t *testing.T) {
 		len(got.Results) != 2 || !got.Results[0].Managed || !got.Results[1].HasPassword || !got.Results[1].CanUpload {
 		t.Fatal("unexpected response or credentials exposed")
 	}
-	if request("DELETE", `{"id":"publisher"}`, token).Code != 403 ||
+	if request("DELETE", `{"id":"reader"}`, token).Code != 403 ||
 		request("DELETE", `{"id":true}`, token).Code < 400 || deleted != "" {
 		t.Fatal("invalid or managed link deletion")
 	}
