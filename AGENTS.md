@@ -12,14 +12,14 @@ Start with [Running The Stack](docs/RUNNING.md) and
 - Repository map, boundaries and invariants: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Public ingress and Cloudflare: [docs/EDGE_NETWORKING.md](docs/EDGE_NETWORKING.md)
 - Docker egress policy: [docs/EGRESS_CONTROL.md](docs/EGRESS_CONTROL.md)
-- AI gateway access tokens, clients and switching gateways:
-  [docs/AI_GATEWAY.md](docs/AI_GATEWAY.md)
+- [AI Gateway](docs/AI_GATEWAY.md) covers access tokens, clients and switching gateways.
+  Use its [single MCP connection](docs/AI_GATEWAY.md#mcp-for-coding-agents)
+  for all MCP servers, including private artifact publishing.
 - Telemetry and OTEL: [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
 - Headscale startup and OIDC recovery: [apps/headscale.yml](apps/headscale.yml)
 - Home Assistant: [docs/home-assistant/](docs/home-assistant/README.md)
 - Frigate: [docs/frigate/](docs/frigate/README.md)
 - Filestash themes, OIDC, SFTP and private sites: [docs/filestash/](docs/filestash/README.md)
-- Publish a private HTML artifact: [docs/skills/publish-artifact/SKILL.md](docs/skills/publish-artifact/SKILL.md)
 - Quartz publishing: [docs/quartz/](docs/quartz/README.md)
 - Immich: [docs/immich/](docs/immich/README.md)
 - Bambuddy and OrcaSlicer: [docs/bambuddy/](docs/bambuddy/README.md)

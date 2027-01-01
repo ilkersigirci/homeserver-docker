@@ -205,12 +205,14 @@ plain text or CSV export back over the original would lose information.
 
 ## MCP
 
-In Bifrost, choose **MCP Servers → MCP Catalog → Add MCP Server**.
+To register Drive in Bifrost, choose **MCP Servers → MCP Catalog → Add MCP Server**.
 Use **HTTP (Streamable)** with the [MCP endpoint](../../Dockerfiles/Filestash/backend/patches/mcp.patch)
 on the Drive origin and **OAuth 2.0**. Leave **Maintain Persistent Connection**
 off. If discovery blocks the private address, allow the exact Drive hostname
 under **MCP Servers → MCP Settings**. Keep the registration tab open until
-the catalog lists the server. A failed connection rolls back the entry.
+the catalog lists the server. The OAuth callback confirms consent. The
+original tab must still complete registration. If consent succeeds but the
+entry is missing, return to that tab before retrying.
 
 Only a Pocket ID admin can authorize the [virtual filesystem](https://www.filestash.app/docs/guide/virtual-filesystem.html).
 Preview the folders by choosing MCP at sign-in. OAuth replaces the active
@@ -221,10 +223,6 @@ publishing skill and write tools. Legacy SSE stays read-only.
 Reconnect after changing transports or enabling SSO-only mode.
 If Drive restarts during consent, start the flow again.
 
-Limit Bifrost access to the intended virtual keys. A shared OAuth connection
-lets every allowed caller act as the same user. Restrict write tools to
-trusted callers and require approval before replacing files, especially
-in development trees and published sites.
 To revoke all write grants, advance the write version in
 [Compose](../../apps/filestash.yml) and recreate Filestash.
 Never reuse an earlier version. This preserves browser sessions and shares.
@@ -259,10 +257,9 @@ The [local plugin](../../Dockerfiles/Filestash/backend/src/plugin/plg_applicatio
 uses Filestash's share store. Revoking a link leaves its files intact.
 To change access or expiry, use **Share** on the original file or folder.
 
-The [NAS service](../../apps/filestash.yml) marks both publishing links as
-managed so the admin screen cannot accidentally disable the private sites.
-If rotating one, configure and verify its replacement before revoking the
-old link. The original file manager can still revoke managed links.
+The [NAS service](../../apps/filestash.yml) marks the gallery reader as
+managed to prevent accidental revocation in the admin console. Verify
+its replacement before revoking the old link in the file manager.
 
 ## SFTP gateway
 
@@ -319,19 +316,17 @@ separate origin. Anyone on the allowed networks can read every file in
 the site folder. Keep source trees, secrets and private exports outside it.
 The sandbox allows interactive scripts with bundled assets and embedded data.
 
-To restore publishing, recover Filestash's share database and signing key
-together. If the shares are lost, create two non-expiring folder links for
-`jet/media/sites/`. Give the reader only read access. Protect the publisher
-with a separate password and allow reading, editing and uploading.
-Save both IDs and the publishing password in the [mapped vault item](../../ansible/host_vars/nas.yml)
-and recreate Filestash. A new local backend password also requires new shares.
+The [publishing skill](../AI_GATEWAY.md#tool-and-skill-discovery) needs a
+Drive write grant. The gallery lists the same folder on demand through a
+single read-only link.
 
-Use the [publishing skill](../skills/publish-artifact/SKILL.md) through
-MCP. Clients without Skills support can read the same Markdown as an MCP
-resource. The [local command](../skills/publish-artifact/scripts/publish-artifact)
-is available for large builds on the NAS. Only that command needs the
-publisher share. The reader builds the gallery on demand, so upload the
-entry page last. To refresh the map after changing the fleet,
+Recover the share database and signing key together. If the link is lost
+or the local backend password changes, create a non-expiring, read-only
+folder link for the sites directory in the [Drive mapping](../../configs/filestash/settings/config.json).
+Save its ID in the [mapped vault item](../../ansible/host_vars/nas.yml)
+and recreate Filestash.
+
+To refresh the map after changing the fleet,
 run the [map builder](../../scripts/filestash/homelab.py) with a new output
 directory and publish that directory over the existing homelab artifact.
 The map reflects Compose includes, even if an app's profile is inactive.

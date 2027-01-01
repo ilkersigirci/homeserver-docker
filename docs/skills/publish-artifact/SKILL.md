@@ -1,1 +1,0 @@
-../../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/skills/publish-artifact/SKILL.md

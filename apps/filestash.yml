@@ -68,7 +68,7 @@ services:
       glance.description: "Collaborative Open-Source Document Editing"
 
   filestash:
-    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:80f31030f75d2cdcac1d1bb776a5fecc0672dcf437b857093e333b782a5881bc
+    image: ghcr.io/ilkersigirci/homeserver-filestash:d9ccd0a6e438cb124d1b5a68fb6d9b959663e642@sha256:ff8725798ad22baf97de30135b547fb571f1ecfaaad5f74c6fc022365303d4ef
     container_name: filestash
     restart: $RESTART_POLICY_MEDIA
     profiles:
@@ -132,8 +132,7 @@ services:
       FILESTASH_SESSION_TIMEOUT:
       FILESTASH_SECRET_KEY: $FILESTASH_SECRET_KEY
       FILESTASH_THEME: Drive
-      # Prevent accidental revocation of the site reader and publisher in the admin console.
-      FILESTASH_PROTECTED_SHARES: "$FILESTASH_ARTIFACTS_SHARE_ID $FILESTASH_PUBLISH_SHARE_ID"
+      # The gallery and share admin use the same read-only link.
       FILESTASH_ARTIFACTS_SHARE_ID: $FILESTASH_ARTIFACTS_SHARE_ID
       # Bump to revoke all MCP write grants. Clear to disable writes and write consent.
       FILESTASH_MCP_WRITE_VERSION: "1"
@@ -194,12 +193,11 @@ services:
       traefik.http.routers.filestash-ls-rtr.priority: "1000"
       traefik.http.routers.filestash-ls-rtr.middlewares: "csp-drive@file,chain-tinyauth-base@file,filestash-ls-compress"
       traefik.http.routers.filestash-ls-rtr.service: "filestash-svc"
-      # Stored bytes never get the UI's script permissions. The publishing shares serve none here.
+      # Stored bytes never get the UI's script permissions. Serve the gallery only on its own origin.
       traefik.http.routers.filestash-files-rtr.entrypoints: "websecure"
       traefik.http.routers.filestash-files-rtr.rule: >-
         Host(`drive.$DOMAINNAME`) && !PathRegexp(`(?i)%2f`) && (Path(`/api/files/cat`) || PathPrefix(`/api/wopi/files/`) ||
-        (PathRegexp(`^/s/[^/]+/`) && !(Method(`GET`) && (PathPrefix(`/s/$FILESTASH_ARTIFACTS_SHARE_ID/`) ||
-        PathPrefix(`/s/$FILESTASH_PUBLISH_SHARE_ID/`)))))
+        (PathRegexp(`^/s/[^/]+/`) && !PathPrefix(`/s/$FILESTASH_ARTIFACTS_SHARE_ID/`)))
       traefik.http.routers.filestash-files-rtr.middlewares: "csp-raw-files@file,chain-tinyauth-base@file"
       traefik.http.routers.filestash-files-rtr.service: "filestash-svc"
       # A stored page's scripts run only in a frame that Drive itself opens, never for a share or a token.

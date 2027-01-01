@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 # Keep the Compose rules, priorities and file middleware. Use fixture values
-# for the host and both shares so the tests never need .env.
+# for the host and gallery reader so the tests never need .env.
 domain=nas.example.test
 model=$(docker compose --env-file /dev/null -f compose/nas.yml --profile '*' config \
   --no-interpolate --no-normalize --no-consistency --no-env-resolution --format json)
@@ -16,8 +16,7 @@ routers=$(printf '%s' "$model" | jq -ec --arg domain "$domain" '
     {
       rule: ($labels[$prefix + "rule"]
         | gsub("\\$DOMAINNAME"; $domain)
-        | gsub("\\$FILESTASH_ARTIFACTS_SHARE_ID"; "reader")
-        | gsub("\\$FILESTASH_PUBLISH_SHARE_ID"; "publisher")),
+        | gsub("\\$FILESTASH_ARTIFACTS_SHARE_ID"; "reader")),
       priority: ($labels[$prefix + "priority"] // "0" | tonumber),
       service: "ping@internal",
       middlewares: ($labels[$prefix + "middlewares"] | split(",")
@@ -151,8 +150,9 @@ for edge in 0 1; do
   raw_file "$preview&authorization=t" $frame
   raw_file drive/api/wopi/files/id/contents
   raw_file drive/s/share/a.html
-  for path in s/reader/a.html s/publisher/a.html public/share/a.html \
-    'api/files%2Fcat?path=a.html' 'api/files%2Fls?path=/' s/share%2fa.html public%2Fshare/a.html s/share/..%2Fpublisher/a.html; do
+  blocked drive/s/reader/a.html --post-data=x
+  for path in s/reader/a.html public/share/a.html \
+    'api/files%2Fcat?path=a.html' 'api/files%2Fls?path=/' s/share%2fa.html public%2Fshare/a.html s/share/..%2Freader/a.html; do
     blocked "drive/$path"
   done
 

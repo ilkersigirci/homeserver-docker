@@ -38,10 +38,6 @@ env_vars_mapping:
     item: "google.ilker4fun"
   FILESTASH_LOCAL_BACKEND_SECRET:
     item: "Homeserver.nas"
-  FILESTASH_PUBLISH_PASSWORD:
-    item: "Homeserver.nas"
-  FILESTASH_PUBLISH_SHARE_ID:
-    item: "Homeserver.nas"
   FILESTASH_SECRET_KEY:
     item: "Homeserver.nas"
   FILESTASH_SFTP_USER:
