@@ -21,9 +21,9 @@ routers=$(printf '%s' "$model" | jq -ec --arg domain "$domain" '
       priority: ($labels[$prefix + "priority"] // "0" | tonumber),
       service: "ping@internal",
       middlewares: ($labels[$prefix + "middlewares"] | split(",")
-        | map(select(endswith("@file"))) + ["upstream"])
+        | map(select(endswith("@file") or . == "filestash-ls-compress")) + ["upstream"])
     };
-  ["office", "filestash", "filestash-files", "filestash-html", "filestash-sites", "readeck", "open-webui"] |
+  ["office", "filestash", "filestash-ls", "filestash-files", "filestash-html", "filestash-sites", "readeck", "open-webui"] |
   map({key: ., value: router}) | from_entries |
   .legacy = {
     rule: "Host(`legacy.\($domain)`)", service: "ping@internal",
@@ -45,6 +45,8 @@ http:
       headers: {customResponseHeaders: {X-Edge: checked}}
     middlewares-tinyauth:
       headers: {customResponseHeaders: {X-Auth: checked}}
+    filestash-ls-compress:
+      headers: {customResponseHeaders: {X-Listing: checked}}
     upstream:
       headers:
         customResponseHeaders:
@@ -128,6 +130,10 @@ for edge in 0 1; do
   echo "$response" | grep -Fq "style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: https: blob:; font-src 'self' data: blob:;"
   check drive/s/share "script-src 'self' 'unsafe-inline' data:;" "" 1
   check 'drive/files/?next=%2F' "script-src 'self' 'unsafe-inline' data:;" "" 1
+  check 'drive/api/files/ls?path=%2F&compact=true' "form-action 'self' https://office.$DOMAINNAME;" "" 1
+  echo "$response" | grep -Fiq 'X-Listing: checked'
+  check drive/api/files/watch "form-action 'self' https://office.$DOMAINNAME;" "" 1
+  test "$(echo "$response" | grep -ic 'X-Listing:')" = 0
 
   check "$preview" "sandbox allow-scripts;" "" 1 $frame
   echo "$response" | grep -Fxq "  Content-Security-Policy: sandbox allow-scripts; default-src 'none'; form-action 'none'; base-uri 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-ancestors 'self';"
@@ -142,7 +148,7 @@ for edge in 0 1; do
   raw_file drive/api/wopi/files/id/contents
   raw_file drive/s/share/a.html
   for path in s/reader/a.html s/publisher/a.html public/share/a.html \
-    'api/files%2Fcat?path=a.html' s/share%2fa.html public%2Fshare/a.html s/share/..%2Fpublisher/a.html; do
+    'api/files%2Fcat?path=a.html' 'api/files%2Fls?path=/' s/share%2fa.html public%2Fshare/a.html s/share/..%2Fpublisher/a.html; do
     blocked "drive/$path"
   done
 

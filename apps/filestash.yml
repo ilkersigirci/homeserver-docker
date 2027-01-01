@@ -175,6 +175,13 @@ services:
         !PathPrefix(`/api/wopi/files/`) && !PathRegexp(`^/s/[^/]+/`)
       traefik.http.routers.filestash-rtr.middlewares: "csp-drive@file,chain-tinyauth-base@file"
       traefik.http.routers.filestash-rtr.service: "filestash-svc"
+      # Outrank the UI router only for directory listings. Leave transfers and event streams alone.
+      traefik.http.routers.filestash-ls-rtr.entrypoints: "websecure"
+      traefik.http.routers.filestash-ls-rtr.rule: >-
+        Host(`drive.$DOMAINNAME`) && !PathRegexp(`(?i)%2f`) && Method(`GET`) && Path(`/api/files/ls`)
+      traefik.http.routers.filestash-ls-rtr.priority: "1000"
+      traefik.http.routers.filestash-ls-rtr.middlewares: "csp-drive@file,chain-tinyauth-base@file,filestash-ls-compress"
+      traefik.http.routers.filestash-ls-rtr.service: "filestash-svc"
       # Stored bytes never get the UI's script permissions. The publishing shares serve none here.
       traefik.http.routers.filestash-files-rtr.entrypoints: "websecure"
       traefik.http.routers.filestash-files-rtr.rule: >-
@@ -202,6 +209,8 @@ services:
       traefik.http.routers.filestash-sites-rtr.middlewares: "filestash-sites-private,chain-filestash-sites@file,filestash-sites-path"
       traefik.http.routers.filestash-sites-rtr.service: "filestash-svc"
       ## Middlewares
+      traefik.http.middlewares.filestash-ls-compress.compress.encodings: "zstd,gzip"
+      traefik.http.middlewares.filestash-ls-compress.compress.includedcontenttypes: "application/json"
       traefik.http.middlewares.filestash-sites-private.ipallowlist.sourcerange: "$LOCAL_IPS"
       traefik.http.middlewares.filestash-sites-path.addprefix.prefix: "/public/$FILESTASH_ARTIFACTS_SHARE_ID"
       ## HTTP Services
