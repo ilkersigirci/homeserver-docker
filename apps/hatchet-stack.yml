@@ -104,7 +104,7 @@ services:
 
   hatchet-migrate:
     <<: *hatchet-service
-    image: ghcr.io/hatchet-dev/hatchet/hatchet-migrate:v0.124.3@sha256:299089061a0729b7ec57951d9aedb3c2e3125c2d6259c0c733979ec4e7d99001
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-migrate:v0.127.3@sha256:7c1c62380c6e0f243f11d8ec4e086388f146391857e192f4f26fd6cf9876bdbd
     container_name: hatchet-migrate
     restart: "no"
     command: ["/hatchet/hatchet-migrate"]
@@ -117,7 +117,7 @@ services:
 
   hatchet-setup:
     <<: *hatchet-service
-    image: ghcr.io/hatchet-dev/hatchet/hatchet-admin:v0.124.3@sha256:91ee5049ec921130628b3c22a2505eb6cad49794129a208ab2bde2454531f20b
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-admin:v0.127.3@sha256:ba0ef4e972ee4898e3657da7901ad5356c386a3c3ad7363c6da2f42d3ba6c0f6
     container_name: hatchet-setup
     restart: "no"
     # The upstream admin rewrites generated YAML during quickstart. Preserve the
@@ -147,7 +147,7 @@ services:
 
   hatchet-engine:
     <<: *hatchet-service
-    image: ghcr.io/hatchet-dev/hatchet/hatchet-engine:v0.124.3@sha256:0847195fbf3b66d32178211a98a870f72d57977a1cc73289cab7b2938789989a
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-engine:v0.127.3@sha256:c97a7d843ab9441416b56cdba6383775f9ead430d2be0cc12511fb41a6b1a514
     command: ["/hatchet/hatchet-engine", "--config", "/hatchet/config"]
     depends_on:
       hatchet-setup:
