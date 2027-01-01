@@ -52,4 +52,6 @@ func TestLocalMove(t *testing.T) {
 	}
 	move(200)
 	check(to, "source")
+	move(404)
+	check(to, "source")
 }

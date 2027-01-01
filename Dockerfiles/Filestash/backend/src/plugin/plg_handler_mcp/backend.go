@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/mickael-kerjean/filestash/server/pkg/core"
+	"github.com/mickael-kerjean/filestash/server/pkg/files"
 	"github.com/mickael-kerjean/filestash/server/pkg/kernel"
 	"github.com/mickael-kerjean/filestash/server/pkg/utils"
 )
@@ -22,6 +23,7 @@ func newDriveBackend(app *core.App) driveBackend {
 	// Keep this normalization local to MCP, even for an implicit root.
 	root := utils.EnforceDirectory(app.Session["path"])
 	return driveBackend{app: &core.App{
+		Context: app.Context,
 		Backend: app.Backend,
 		Session: map[string]string{"path": root},
 	}}
@@ -60,7 +62,7 @@ func (b driveBackend) Mv(from, to string) error {
 	if err != nil {
 		return err
 	}
-	return b.app.Backend.Mv(src, dst)
+	return files.Move(b.app.Backend, src, dst)
 }
 
 func (b driveBackend) change(p string, fn func(string) error) error {
@@ -76,5 +78,5 @@ func (b driveBackend) Touch(p string) error { return b.change(p, b.app.Backend.T
 func (b driveBackend) Rm(p string) error    { return b.change(p, b.app.Backend.Rm) }
 
 func (b driveBackend) Save(p string, r io.Reader) error {
-	return b.change(p, func(name string) error { return b.app.Backend.Save(name, r) })
+	return b.change(p, func(name string) error { return files.Save(b.app, name, r) })
 }

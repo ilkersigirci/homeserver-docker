@@ -1,5 +1,5 @@
-Filestash saves plugin defaults during startup. Ignore the expected
-read-only result while keeping explicit admin writes forbidden. Report
+Filestash saves plugin defaults during startup. Skip serializing the
+read-only settings while keeping explicit admin writes forbidden. Report
 startup errors before the log level is available. An inherited admin
 password must never override an SSO-only configuration. The read-only
 console has no use for the session key or password hashes.
@@ -9,10 +9,16 @@ settings, redacted credentials and disabling local passwords. Verify
 startup, the locked admin account and HTTP 403 on writes.
 
 diff --git a/server/pkg/config/config.go b/server/pkg/config/config.go
-index c160803..9574428 100644
+index c160803..c1f6a6d 100644
 --- a/server/pkg/config/config.go
 +++ b/server/pkg/config/config.go
-@@ -140,5 +140,6 @@ func (this *Configuration) Load() error {
+@@ -2,5 +2,4 @@ package config
+ 
+ import (
+-	"bytes"
+ 	"encoding/json"
+ 	"os"
+@@ -140,5 +139,6 @@ func (this *Configuration) Load() error {
  	cFile, err := LoadConfig()
  	if err != nil {
 -		Log.Error("config::load %s", err)
@@ -20,29 +26,50 @@ index c160803..9574428 100644
 +		Log.Stdout("config::load %s", err)
  		return err
  	}
-@@ -200,5 +201,5 @@ func flattenJSON(prefix string, m map[string]any) map[string]any {
+@@ -200,5 +200,5 @@ func flattenJSON(prefix string, m map[string]any) map[string]any {
  func (this *Configuration) Initialise() {
  	shouldSave := false
 -	if env := os.Getenv("ADMIN_PASSWORD"); env != "" {
 +	if env := os.Getenv("ADMIN_PASSWORD"); env != "" && !SSOOnly() {
  		shouldSave = true
  		this.Get("auth.admin").Set(env)
-@@ -236,5 +237,6 @@ func (this *Configuration) Save() {
- 	buf.Write(conn)
- 	buf.WriteByte('}')
+@@ -218,26 +218,6 @@ func (this *Configuration) Initialise() {
+ }
+ 
+-func (this *Configuration) Save() {
+-	s := this.state.Load()
+-	formBytes, err := FormToJSON(Form{Form: s.forms}, func(el FormElement) any { return el.Value })
+-	conn, _ := json.Marshal(s.conn)
+-	if err != nil {
+-		Log.Error("config::save marshal %s", err.Error())
+-		return
+-	}
+-	var buf bytes.Buffer
+-	buf.WriteByte('{')
+-	inner := formBytes[1 : len(formBytes)-1]
+-	if len(inner) > 0 {
+-		buf.Write(inner)
+-		buf.WriteByte(',')
+-	}
+-	buf.WriteString(`"connections":`)
+-	buf.Write(conn)
+-	buf.WriteByte('}')
 -	if err := SaveConfig(PrettyPrint(buf.Bytes())); err != nil {
-+	// Plugins also call Save when registering their defaults at startup.
-+	if err := SaveConfig(PrettyPrint(buf.Bytes())); err != nil && err != errReadOnly {
- 		Log.Error("config::save %s", err.Error())
- 	}
-@@ -376,5 +378,5 @@ func (this *Configuration) MarshalJSON() ([]byte, error) {
+-		Log.Error("config::save %s", err.Error())
+-	}
+-}
++// Plugin defaults are in-memory only. Explicit admin writes go through SaveConfig.
++func (this *Configuration) Save() {}
+ 
+ func (this *Configuration) Get(key string) ConfigElement {
+@@ -376,5 +356,5 @@ func (this *Configuration) MarshalJSON() ([]byte, error) {
  		}
  	}
 -	return Form{Form: append(this.state.Load().forms, Form{
 +	return FormToJSON(Form{Form: append(this.state.Load().forms, Form{
  		Title: "constant",
  		Elmnts: []FormElement{
-@@ -382,5 +384,10 @@ func (this *Configuration) MarshalJSON() ([]byte, error) {
+@@ -382,5 +362,10 @@ func (this *Configuration) MarshalJSON() ([]byte, error) {
  			{Name: "license", Type: "text", ReadOnly: true, Value: LICENSE},
  		},
 -	})}.MarshalJSON()

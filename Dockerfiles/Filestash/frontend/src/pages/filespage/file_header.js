@@ -9,7 +9,7 @@ import { refresh } from "./model_files.js";
 import { getState$, setState } from "./state_config.js";
 import { clearSelection } from "./state_selection.js";
 import { setAction } from "./state_newthing.js";
-import { listLabel, loadStarred, reloadList, searchList } from "./shortcuts.js";
+import { listLabel, loadStarred, searchList } from "./shortcuts.js";
 import icon from "./icons.js";
 
 function createHeader() {
@@ -58,7 +58,7 @@ export default function installHeader(shell, list) {
   ]);
   reload.onclick = () => {
     loadStarred(true);
-    list ? reloadList(list) : refresh();
+    refresh();
   };
   // Filestash keeps the collapse state. Proxy its own two controls.
   header.querySelector("[data-do=sidebar]").onclick = () =>

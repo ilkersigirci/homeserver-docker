@@ -39,8 +39,8 @@ type filter struct {
 }
 
 func parse(text string, hide bool) filter {
-	f := filter{hide: hide}
-	for _, term := range strings.Fields(fold(text)) {
+	f := filter{hide: hide, text: fold(strings.TrimSpace(text))}
+	for _, term := range strings.Fields(f.text) {
 		switch {
 		case strings.HasPrefix(term, "ext:") && len(term) > 4:
 			f.ext = strings.TrimPrefix(term[4:], ".")
@@ -50,9 +50,7 @@ func parse(text string, hide bool) filter {
 			f.terms = append(f.terms, term)
 		}
 	}
-	if f.ext == "" && f.kind == "" {
-		f.text = fold(strings.TrimSpace(text))
-	} else {
+	if f.ext != "" || f.kind != "" {
 		f.text = strings.Join(f.terms, " ")
 	}
 	return f

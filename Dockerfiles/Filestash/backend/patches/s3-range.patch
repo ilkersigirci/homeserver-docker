@@ -1,0 +1,109 @@
+A non-seekable S3 read makes Filestash copy the entire object to its
+temporary cache for a byte range. Ask the SDK for just the requested
+bytes after all content hooks. Always serve a filter's own output in full.
+
+Remove with pkg/files/range.go when upstream can serve S3 byte ranges
+larger than the cache without downloading the original. Run TestS3Range.
+
+diff --git a/server/pkg/files/handler_cat.go b/server/pkg/files/handler_cat.go
+index d8c2a3a..76b97d7 100644
+--- a/server/pkg/files/handler_cat.go
++++ b/server/pkg/files/handler_cat.go
+@@ -74,6 +74,7 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 
+ 	// use our cache if necessary (range request) when possible
+-	var mtime string
+-	if isRangeRequest {
++	var mtime, contentRange string
++	remote := remoteRange(ctx.Backend, path, req)
++	if isRangeRequest && remote == nil {
+ 		if finfo, err := ctx.Backend.Stat(path); err == nil {
+ 			mtime = strconv.FormatInt(finfo.ModTime().Unix(), 10)
+@@ -88,5 +89,8 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	mType := GetMimeType(query.Get("path"))
+ 	if file == nil {
+-		if file, err = ctx.Backend.Cat(path); err != nil {
++		if remote != nil {
++			file = remote
++			defer remote.Close()
++		} else if file, err = ctx.Backend.Cat(path); err != nil {
+ 			if req.Method == http.MethodHead {
+ 				if finfo, err := ctx.Backend.Stat(path); err == nil && finfo.IsDir() {
+@@ -155,5 +159,15 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	// 1. backend support Seek: use what the current backend gives us
+ 	// 2. backend doesn't support Seek: build up a cache so that subsequent call don't trigger multiple downloads
+-	if isRangeRequest && isCacheMiss {
++	if remote != nil {
++		// A filter can replace or empty the object. Send only its result.
++		if !fileMutation {
++			file, contentRange, contentLength, err = remote.backend.CatRange(path, remote.value)
++			if err != nil {
++				SendErrorResult(res, err)
++				return
++			}
++		}
++		isRangeRequest = false
++	} else if isRangeRequest && isCacheMiss {
+ 		if obj, ok := file.(io.Seeker); ok == true {
+ 			if size, err := obj.Seek(0, io.SeekEnd); err == nil {
+@@ -244,5 +258,9 @@ func FileCat(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	}
+ 	defer bufferPool.Put(buf)
+-	if f, ok := file.(io.ReadSeeker); ok && len(ranges) > 0 {
++	if contentRange != "" {
++		header.Set("Content-Range", contentRange)
++		res.WriteHeader(http.StatusPartialContent)
++		io.CopyBuffer(res, file, *buf)
++	} else if f, ok := file.(io.ReadSeeker); ok && len(ranges) > 0 {
+ 		if _, err = f.Seek(ranges[0][0], io.SeekStart); err == nil {
+ 			header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", ranges[0][0], ranges[0][1], contentLength))
+diff --git a/server/plugin/plg_backend_s3/index.go b/server/plugin/plg_backend_s3/index.go
+index 3c8bb4a..487b014 100644
+--- a/server/plugin/plg_backend_s3/index.go
++++ b/server/plugin/plg_backend_s3/index.go
+@@ -339,7 +339,29 @@ func (this S3Backend) Stat(path string) (os.FileInfo, error) {
+ 
+ func (this S3Backend) Cat(path string) (io.ReadCloser, error) {
++	obj, err := this.getObject(path, nil)
++	if err != nil {
++		return nil, err
++	}
++	return obj.Body, nil
++}
++
++func (this S3Backend) CatRange(path, value string) (io.ReadCloser, string, int64, error) {
++	obj, err := this.getObject(path, &value)
++	if err != nil {
++		return nil, "", 0, err
++	}
++	if obj.ContentLength == nil {
++		obj.Body.Close()
++		return nil, "", 0, ErrNotValid
++	}
++	// If the store ignored Range, retain its full response and HTTP 200.
++	return obj.Body, aws.StringValue(obj.ContentRange), *obj.ContentLength, nil
++}
++
++func (this S3Backend) getObject(path string, value *string) (*s3.GetObjectOutput, error) {
+ 	p := this.path(path)
+ 	client := s3.New(this.createSession(p.bucket))
+ 	input := &s3.GetObjectInput{
++		Range:  value,
+ 		Bucket: aws.String(p.bucket),
+ 		Key:    aws.String(p.path),
+@@ -358,6 +380,7 @@ func (this S3Backend) Cat(path string) (io.ReadCloser, error) {
+ 			input.SSECustomerAlgorithm = nil
+ 			input.SSECustomerKey = nil
+-			obj, err = client.GetObjectWithContext(this.app.Context, input)
+-			return obj.Body, err
++			return client.GetObjectWithContext(this.app.Context, input)
++		} else if failure, ok := err.(awserr.RequestFailure); ok && failure.StatusCode() == 416 {
++			return nil, NewError("Range Not Satisfiable", 416)
+ 		} else if awsErr.Code() == "InvalidArgument" && strings.Contains(awsErr.Message(), "secret key was invalid") {
+ 			return nil, NewError("This file is encrypted file, you need the correct key!", 400)
+@@ -369,4 +392,4 @@ func (this S3Backend) Cat(path string) (io.ReadCloser, error) {
+ 		return nil, err
+ 	}
+-	return obj.Body, nil
++	return obj, nil
+ }

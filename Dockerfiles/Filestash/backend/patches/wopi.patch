@@ -7,7 +7,7 @@ If discovery fails, show how to download a copy instead of a JSON error.
 Remove when the stock WOPI integration selects the correct action,
 shows the editor promptly and handles discovery failures. Check saving
 a .DOCX, read-only shares and an editor outage. Run
-backend/tests/wopi_test.go against the unpatched plugin.
+backend/src/plugin/plg_editor_wopi/wopi_test.go against the unpatched plugin.
 
 diff --git a/server/plugin/plg_editor_wopi/handler.go b/server/plugin/plg_editor_wopi/handler.go
 index 807b348..f84004a 100644

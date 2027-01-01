@@ -5,12 +5,17 @@ import (
 	"io"
 	"os"
 	"path"
+	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
 
 func excluded(name string) bool {
+	// SaveAtomic publishes a separate event for the completed destination.
+	if strings.HasPrefix(name, ".filestash-") && strings.HasSuffix(name, ".part") {
+		return true
+	}
 	switch name {
 	case ".zfs", ".git", ".npm", ".cache", "node_modules", "bower_components":
 		return true

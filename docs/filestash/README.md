@@ -102,6 +102,13 @@ The sidebar meter comes from the
 Used space matches `df` for the datasets mounted in the local storage
 mapping, so snapshots and datasets outside the mapping are left out.
 
+The S3 connection uses the VersityGW root account. Anyone admitted to
+that connection, including an approved MCP client, can modify files in
+every bucket. To restrict access, provision a [dedicated IAM user](../versitygw/README.md#app-access-keys)
+for the required buckets, map its keys in [Compose](../../apps/filestash.yml)
+and recreate Filestash. Existing sessions and shares keep their original
+credentials. Revoke old shares and rotate the old keys to invalidate them.
+
 ## Office documents
 
 Office documents open in Collabora through Filestash's WOPI integration.
@@ -161,12 +168,8 @@ and every other connection at `/login` to OpenID so the chooser has no
 password forms. SSH keys and share passwords still grant access to the
 gateway and individual links respectively.
 
-When enabling SSO-only mode, sign in again and reconnect MCP clients.
-Signing out clears browser cookies. The provider session stays active
-and issued MCP tokens work until the Drive session expires. Only approve
-trusted MCP clients because they receive the storage session's read and
-write access. Use paths as shown in Drive, relative to the connection
-root. Omit the container mount prefix from MCP prompts and saved paths.
+Sign in again after enabling SSO-only mode. Signing out clears browser
+cookies. The provider session stays active.
 
 Use Traefik for HTTP access logs. Filestash's own request log includes
 callback query strings. Authentication events still appear in container
@@ -178,6 +181,19 @@ Apply the changes and test in a private window.
 Restart Filestash if the provider changes its advertised endpoints.
 Signing key rotation is automatic.
 
+## MCP
+
+Use a client with dynamic registration, S256 PKCE and bearer authentication
+on every request. If Drive rejects a saved registration, remove the
+connection in the client and add it again. Reconnect after enabling
+SSO-only mode. If Drive restarts during consent, start the flow again.
+
+Check the callback host before approving. An [MCP credential](../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/authorization.go)
+works only with the MCP gateway, where it grants read, write and delete
+access to the chosen storage connection. It lasts until the Drive session
+expires, even after browser sign-out. Use paths as shown in Drive,
+relative to the connection root.
+
 ## Transfers
 
 Open **Admin console → Transfers** to monitor or cancel active web,
@@ -186,6 +202,11 @@ shared link and SFTP gateway transfers. The
 counts bytes at the server. Buffered data can still reach the client
 after cancellation. Local overwrites need space for both versions until
 the upload finishes. Other backends may leave partial files.
+
+After an unclean shutdown, stop Filestash before inspecting leftover
+[staged uploads](../../Dockerfiles/Filestash/backend/src/plugin/plg_backend_local/save_linux.go).
+Remove only confirmed abandoned `.filestash-*.part` files from affected
+folders. Search skips these files.
 
 ## Shared links
 

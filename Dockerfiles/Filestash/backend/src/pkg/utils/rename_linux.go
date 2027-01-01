@@ -13,6 +13,10 @@ func RenameNoReplace(from, to string) error {
 		return NewError("Move requires both folders to be on the same filesystem", 409)
 	case unix.EEXIST:
 		return ErrConflict
+	case unix.ENOENT:
+		return ErrNotFound
+	case unix.EACCES, unix.EPERM:
+		return ErrPermissionDenied
 	default:
 		return err
 	}

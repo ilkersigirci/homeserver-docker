@@ -289,6 +289,7 @@ func TestScanAndEvents(t *testing.T) {
 		check(t, os.WriteFile(at(dir+"/needle.txt"), []byte("documents"), 0600))
 	}
 	check(t, os.Symlink(at("old"), at("needle-link")))
+	check(t, os.WriteFile(at(".filestash-needle.part"), nil, 0600))
 	check(t, unix.Mkfifo(at("needle-fifo"), 0600))
 	fd, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
 	check(t, err)
@@ -310,7 +311,8 @@ func TestScanAndEvents(t *testing.T) {
 	expect(t, v, "old/", "needle")
 	expect(t, v, "moved/", "needle", "needle.txt")
 	check(t, os.Remove(at("moved/needle.txt")))
-	check(t, os.WriteFile(at("moved/notes.md"), nil, 0600))
+	check(t, os.WriteFile(at("moved/.filestash-needle.part"), nil, 0600))
+	check(t, os.Rename(at("moved/.filestash-needle.part"), at("moved/notes.md")))
 	refresh()
 	expect(t, v, "", "eed")
 	expect(t, v, "", "otes", "notes.md")

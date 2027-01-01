@@ -24,6 +24,16 @@ http:
           frame-ancestors 'self' https://*.{{ env "DOMAINNAME" }};
           form-action 'self' https://office.{{ env "DOMAINNAME" }};
 
+    # A same-origin POST redirects to the client's registered callback.
+    # Drive's usual form-action would block that redirect in Chromium.
+    csp-drive-consent:
+      headers:
+        # Preserve Origin on the consent POST for browsers without Fetch Metadata.
+        referrerPolicy: same-origin
+        customResponseHeaders:
+          Cache-Control: private, no-store
+        contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; base-uri 'self'; frame-ancestors 'none';"
+
     # Opening a file directly must never run scripts on the Drive origin.
     csp-raw-files:
       headers:

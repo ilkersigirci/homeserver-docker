@@ -1,14 +1,46 @@
-Request compact listings in the file browser. Other API clients keep the
-default response. Remove together with backend/patches/compact-list.patch
+Share one compact request between the browser and the Move picker. Redraw
+cached entries when only timestamps or provider metadata change.
+Remove together with backend/patches/compact-list.patch
 when upstream supports compact listings.
 
 diff --git a/public/assets/pages/filespage/model_files.js b/public/assets/pages/filespage/model_files.js
+index d8ac7fb..c4264ac 100644
 --- a/public/assets/pages/filespage/model_files.js
 +++ b/public/assets/pages/filespage/model_files.js
-@@ -109,5 +109,5 @@
+@@ -82,4 +82,9 @@ export const save = () => rxjs.of(null).pipe(rxjs.delay(1000));
+ const bc = new BroadcastChannel("filestash::ls::refresh");
+ 
++export const listDirectory = (path) => ajax({
++    url: withURLParams(`api/files/ls?path=${encodeURIComponent(path)}&compact=true`),
++    responseType: "json",
++}).pipe(rxjs.map(({ responseJSON }) => responseJSON));
++
+ export const ls = (path) => {
+     const lsFromCache = (fullpath) => rxjs.from(fscache().get(fullpath));
+@@ -107,14 +112,7 @@ export const ls = (path) => {
+         }),
      ).pipe(
-         rxjs.switchMap(() => ajax({
+-        rxjs.switchMap(() => ajax({
 -            url: withURLParams(`api/files/ls?path=${encodeURIComponent(fullpath)}`),
-+            url: withURLParams(`api/files/ls?path=${encodeURIComponent(fullpath)}&compact=true`),
-             method: "GET",
-             responseType: "json",
+-            method: "GET",
+-            responseType: "json",
+-        })),
++        rxjs.switchMap(() => listDirectory(fullpath)),
+         handleErrorRedirectLogin,
+-        rxjs.map(({ responseJSON }) => ({
+-            files: responseJSON.results,
+-            permissions: responseJSON.permissions,
+-        })),
++        rxjs.map(({ results, permissions }) => ({ files: results, permissions })),
+         rxjs.tap(({ files, permissions }) => {
+             fscache().store(path, { files, permissions });
+@@ -162,5 +160,8 @@ export const ls = (path) => {
+                         curr.files[i].size !== prev.files[i].size ||
+                         curr.files[i].name !== prev.files[i].name ||
+-                        curr.files[i].offline !== prev.files[i].offline) {
++                        curr.files[i].time !== prev.files[i].time ||
++                        curr.files[i].offline !== prev.files[i].offline ||
++                        (curr.files[i].metadata !== prev.files[i].metadata &&
++                            JSON.stringify(curr.files[i].metadata) !== JSON.stringify(prev.files[i].metadata))) {
+                         refresh = true;
+                         break;

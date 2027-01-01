@@ -2,6 +2,7 @@ import rxjs from "../../lib/rx.js";
 import ajax from "../../lib/ajax.js";
 import notification from "../../components/notification.js";
 import { currentBackend, currentShare } from "./cache.js";
+import { clearSelection } from "./state_selection.js";
 
 const LABELS = { starred: "Starred", recent: "Recent" };
 const changes$ = new rxjs.Subject();
@@ -9,14 +10,13 @@ const query$ = new rxjs.BehaviorSubject("");
 let starred = new Set();
 let loaded = { backend: null, at: 0 };
 
-async function request(list, method, path) {
-  const response = await ajax({
+function request(list, method, path) {
+  return ajax({
     url: "api/shortcuts/" + list,
     method,
     body: path ? { path } : undefined,
     responseType: "json",
-  }).toPromise();
-  return response.responseJSON.results;
+  }).pipe(rxjs.map(({ responseJSON }) => responseJSON.results));
 }
 
 // Shared links have no account to keep shortcuts for.
@@ -32,40 +32,48 @@ export const listLabel = (list) => LABELS[list];
 export function remember(path) {
   if (!currentShare() && currentBackend()) {
     // History is best effort. Never block the viewer or interrupt playback.
-    request("recent", "PUT", path).catch(() => {});
+    request("recent", "PUT", path)
+      .toPromise()
+      .catch(() => {});
   }
 }
 
-// Every page asks. Reuse the last answer for a minute unless told otherwise.
+function rememberStars(backend, files) {
+  starred = new Set(files.map((file) => file.path));
+  loaded = { backend, at: Date.now() };
+}
+
+// The Starred page loads its own rows. Other pages only need the paths.
 export async function loadStarred(force) {
   const backend = currentBackend();
-  if (!shortcutsEnabled()) return;
+  if (!shortcutsEnabled() || currentList() === "starred") return;
   if (loaded.backend !== backend) starred = new Set();
   else if (!force && Date.now() - loaded.at < 60000) return;
-  loaded = { backend, at: Date.now() };
+  const pending = { backend, at: Date.now() };
+  loaded = pending;
   try {
-    const files = await request("starred", "GET");
-    if (currentBackend() === backend)
-      starred = new Set(files.map((file) => file.path));
+    const files = await request("starred", "GET").toPromise();
+    if (pending === loaded && currentBackend() === backend)
+      rememberStars(backend, files);
   } catch {
-    loaded.at = 0;
+    if (pending === loaded) loaded.at = 0;
   }
 }
 
 export const isStarred = (path) => starred.has(path);
-
-export const reloadList = (list) => changes$.next(list);
 
 export const searchList = (text) => query$.next(text.trim().toLowerCase());
 
 export async function setShortcut(list, paths, add) {
   try {
     for (const path of paths) {
-      await request(list, add ? "PUT" : "DELETE", path);
+      await request(list, add ? "PUT" : "DELETE", path).toPromise();
       if (list === "starred") starred[add ? "add" : "delete"](path);
     }
     changes$.next(list);
-    notification.info((add ? "Added to " : "Removed from ") + LABELS[list]);
+    notification.info(
+      add ? `Added to ${LABELS[list]}` : `Removed from ${LABELS[list]}`,
+    );
   } catch {
     notification.error(
       "Could not update " + LABELS[list] + ". Try signing in again.",
@@ -73,35 +81,34 @@ export async function setShortcut(list, paths, add) {
   }
 }
 
-// Swap the root listing for the saved paths, as Filestash's tag filter does,
-// so both lists reuse the file rows, thumbnails and selection.
-export const shortcutList = () =>
-  rxjs.switchMap((listing) => {
-    const list = currentList();
-    if (!list) return rxjs.of(listing);
-    return changes$.pipe(
-      rxjs.startWith(list),
-      rxjs.filter((changed) => changed === list),
+// These paths belong to the account. They need no folder listing or watch.
+export function shortcutList(list, refresh$) {
+  return rxjs
+    .merge(refresh$, changes$.pipe(rxjs.filter((name) => name === list)))
+    .pipe(
+      rxjs.startWith(null),
       rxjs.switchMap(() =>
-        request(list, "GET").catch(() => {
-          notification.error("Could not load " + LABELS[list] + ".");
-          return [];
-        }),
+        request(list, "GET").pipe(
+          rxjs.tap((files) => {
+            if (list === "starred") rememberStars(currentBackend(), files);
+          }),
+          rxjs.catchError((err) => {
+            if (err.code?.() === "Unauthorized") throw err;
+            notification.error(`Could not load ${LABELS[list]}. Try Refresh.`);
+            return rxjs.of([]);
+          }),
+        ),
       ),
-      rxjs.tap((files) => {
-        if (list === "starred")
-          starred = new Set(files.map((file) => file.path));
-      }),
+      rxjs.tap(() => clearSelection()),
       rxjs.switchMap((files) =>
         query$.pipe(
           rxjs.distinctUntilChanged(),
           rxjs.map((query) => ({
-            ...listing,
-            files: files.filter((file) =>
-              file.name.toLowerCase().includes(query),
-            ),
+            files: query
+              ? files.filter((file) => file.name.toLowerCase().includes(query))
+              : files,
           })),
         ),
       ),
     );
-  });
+}

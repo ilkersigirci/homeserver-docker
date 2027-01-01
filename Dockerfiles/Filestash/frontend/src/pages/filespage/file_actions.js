@@ -111,7 +111,7 @@ export default function installFileActions(toolbar, selectionLength$) {
   });
   const unlist = command(
     "unlist",
-    "Remove from " + listLabel(list),
+    `Remove from ${listLabel(list)}`,
     () => {
       setShortcut(list, selected(), false);
       clearSelection();
@@ -158,10 +158,11 @@ export default function installFileActions(toolbar, selectionLength$) {
             else command.remove();
           }
         }
-        // Filestash learns what a folder allows when it lists it. Until
-        // then New stays as the last folder had it, so it rarely moves.
+        // A search deep link never lists the folder to learn its permissions.
         const none =
-          list || permissions ? !createMenu.childElementCount : lastNone;
+          list || permissions
+            ? !createMenu.childElementCount
+            : !!state.search || lastNone;
         if (permissions && !list) lastNone = none;
         createMenu.toggleAttribute("data-none", none);
         for (const el of shell.querySelectorAll(".sidebar-new"))

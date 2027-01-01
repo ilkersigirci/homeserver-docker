@@ -23,7 +23,7 @@ routers=$(printf '%s' "$model" | jq -ec --arg domain "$domain" '
       middlewares: ($labels[$prefix + "middlewares"] | split(",")
         | map(select(endswith("@file") or . == "filestash-ls-compress")) + ["upstream"])
     };
-  ["office", "filestash", "filestash-ls", "filestash-files", "filestash-html", "filestash-sites", "readeck", "open-webui"] |
+  ["office", "filestash", "filestash-mcp", "filestash-ls", "filestash-files", "filestash-html", "filestash-sites", "readeck", "open-webui"] |
   map({key: ., value: router}) | from_entries |
   .legacy = {
     rule: "Host(`legacy.\($domain)`)", service: "ping@internal",
@@ -130,6 +130,10 @@ for edge in 0 1; do
   echo "$response" | grep -Fq "style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: https: blob:; font-src 'self' data: blob:;"
   check drive/s/share "script-src 'self' 'unsafe-inline' data:;" "" 1
   check 'drive/files/?next=%2F' "script-src 'self' 'unsafe-inline' data:;" "" 1
+  check 'drive/api/mcp?state=test' "frame-ancestors 'none';" "" 1
+  echo "$response" | grep -Fq "default-src 'none'; style-src 'unsafe-inline';"
+  echo "$response" | grep -Fxiq '  Cache-Control: private, no-store'
+  echo "$response" | grep -Fxiq '  Referrer-Policy: same-origin'
   check 'drive/api/files/ls?path=%2F&compact=true' "form-action 'self' https://office.$DOMAINNAME;" "" 1
   echo "$response" | grep -Fiq 'X-Listing: checked'
   check drive/api/files/watch "form-action 'self' https://office.$DOMAINNAME;" "" 1

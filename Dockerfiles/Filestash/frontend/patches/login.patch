@@ -1,7 +1,8 @@
 Filestash opens the connection chooser even when the NAS already has a
 preferred connection. Send signed-out visits to the bare home page through
 the local connection's normal authentication flow. Keep the chooser, shared
-links and error pages reachable.
+links and error pages reachable. Encode the chooser state as one query
+value so a plus sign in a base64 callback survives the OpenID round trip.
 
 Remove when Filestash can select a default SSO connection at the root
 while keeping the other connections available at /login.
@@ -25,3 +26,14 @@ index 274ec67..31fa3b2 100644
 +            }
              if (is_authenticated !== true) return navigate(forwardURLParams(toHref("/login"), ["share", "next"]));
              return navigate(forwardURLParams(toHref(`/files${home}`), ["share"]));
+diff --git a/public/assets/pages/connectpage/ctrl_form.js b/public/assets/pages/connectpage/ctrl_form.js
+index 3bdfe30..8b14ce3 100644
+--- a/public/assets/pages/connectpage/ctrl_form.js
++++ b/public/assets/pages/connectpage/ctrl_form.js
+@@ -175,5 +175,5 @@ export default async function(render) {
+             const p = getURLParams();
+             if (Object.keys(p).length > 0) {
+-                url += "&state=" + btoa(JSON.stringify(p));
++                url += "&state=" + encodeURIComponent(btoa(JSON.stringify(p)));
+             }
+             toggleLoader(true);

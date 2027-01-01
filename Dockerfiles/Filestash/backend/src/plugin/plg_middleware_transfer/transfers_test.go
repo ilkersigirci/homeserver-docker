@@ -135,7 +135,7 @@ func TestAdminTransfers(t *testing.T) {
 		}
 	}
 	check("original")
-	app := &App{Backend: &local.Local{}, Session: session}
+	app := &App{Context: t.Context(), Backend: &local.Local{}, Session: session}
 	req := httptest.NewRequest("POST", "/api/files/save?path=/file", strings.NewReader("replacement"))
 	w := httptest.NewRecorder()
 	m.track(files.FileSave)(app, w, req)
@@ -143,13 +143,46 @@ func TestAdminTransfers(t *testing.T) {
 		t.Fatal("replacement failed")
 	}
 	check("replacement")
-	app = &App{Backend: &local.Local{}, Session: session}
+	app = &App{Context: t.Context(), Backend: &local.Local{}, Session: session}
 	req = httptest.NewRequest("GET", "/api/files/cat?path=/file", nil)
 	req.Header.Set("Range", "bytes=0-3")
 	w = httptest.NewRecorder()
 	m.track(files.FileCat)(app, w, req)
 	if w.Code != 206 || w.Body.String() != "repl" || len(m.active) != 0 {
 		t.Fatal("incorrect range response")
+	}
+}
+
+// Simulate another writer committing after the upload-only directory check.
+type concurrentUpload struct{ local.Local }
+
+func (b concurrentUpload) Ls(dir string) ([]os.FileInfo, error) {
+	entries, err := b.Local.Ls(dir)
+	if err != nil {
+		return nil, err
+	}
+	return entries, os.WriteFile(filepath.Join(dir, "file"), []byte("first"), 0600)
+}
+
+func TestUploadOnlyShare(t *testing.T) {
+	m := &monitor{active: make(map[string]*transfer)}
+	for _, content := range []string{"", "upload"} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "file")
+		app := &App{Context: t.Context(), Backend: concurrentUpload{}, Session: map[string]string{"path": dir + "/"}}
+		app.Share.Id = "drop"
+		app.Share.CanUpload = true
+		req := httptest.NewRequest("POST", "/api/files/save?path=/file", strings.NewReader(content))
+		w := httptest.NewRecorder()
+		m.track(files.FileSave)(app, w, req)
+		if w.Code != http.StatusConflict {
+			t.Fatalf("expected a conflict, got %d", w.Code)
+		}
+		entries, _ := os.ReadDir(dir)
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != "first" || len(entries) != 1 {
+			t.Fatal("upload replaced another writer's file or left a partial upload")
+		}
 	}
 }
 

@@ -1,25 +1,17 @@
 import { currentPath, extractPath, isDir } from "./helper.js";
 import { files$ } from "./ctrl_filesystem.js";
-import { hooks, refresh } from "./model_files.js";
-import ajax from "../../lib/ajax.js";
+import {
+  hooks,
+  listDirectory,
+  mkdirRequest,
+  mvRequest,
+  refresh,
+} from "./model_files.js";
 import { createElement } from "../../lib/skeleton/index.js";
-import { forwardURLParams } from "../../lib/path.js";
 import notification from "../../components/notification.js";
 import cache from "./cache.js";
 import { expandSelection, clearSelection } from "./state_selection.js";
 import { button } from "./controls.js";
-
-// The normal listing opens a watch and the rename command announces each
-// file. Use Filestash's one-shot API here and refresh once per batch.
-async function request(action, params) {
-  const url = "api/files/" + action + "?" + new URLSearchParams(params);
-  const result = await ajax({
-    url: forwardURLParams(url, ["share"]),
-    method: action === "ls" ? "GET" : "POST",
-    responseType: "json",
-  }).toPromise();
-  return result.responseJSON;
-}
 
 function checkDestination(target, listing, paths) {
   if (!listing.permissions || listing.permissions.can_move === false)
@@ -149,7 +141,7 @@ export default function chooseDestination(shell, permissions, showHidden) {
     crumbs.lastElementChild.setAttribute("aria-current", "location");
     crumbs.scrollLeft = crumbs.scrollWidth;
     try {
-      const listing = initial || (await request("ls", { path }));
+      const listing = initial || (await listDirectory(path).toPromise());
       if (id !== revision || !dialog.open) return;
       showFolders(path, listing.results);
       message.textContent =
@@ -177,7 +169,7 @@ export default function chooseDestination(shell, permissions, showHidden) {
     const id = revision;
     create.disabled = submit.disabled = true;
     try {
-      await request("mkdir", { path });
+      await mkdirRequest(path).toPromise();
       created = true;
       await cache().remove(parent);
       if (!dialog.open) refresh();
@@ -200,7 +192,7 @@ export default function chooseDestination(shell, permissions, showHidden) {
       // guarantee no replacement during the rename itself.
       const problem = checkDestination(
         target,
-        await request("ls", { path: target }),
+        await listDirectory(target).toPromise(),
         paths,
       );
       if (problem) throw new Error(problem);
@@ -210,7 +202,7 @@ export default function chooseDestination(shell, permissions, showHidden) {
         message.textContent =
           "Moving " + (moved + 1) + " of " + paths.length + "…";
         const to = target + extractPath(from)[1] + (isDir(from) ? "/" : "");
-        await request("mv", { from, to });
+        await mvRequest(from, to).toPromise();
         moved++;
         // Replay the confirmed change as the built-in file watcher does.
         // A refresh alone leaves newly uploaded files in the virtual listing.

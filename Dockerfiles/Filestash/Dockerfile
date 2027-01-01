@@ -26,28 +26,15 @@ RUN ! grep -q allowScriptedContent public/assets/lib/vendor/epub/epub.min.js && 
     tar -xzf /tmp/epubjs.tgz -C /tmp package/dist/epub.min.js package/license && \
     cp /tmp/package/dist/epub.min.js public/assets/lib/vendor/epub/epub.min.js
 
-# Filestash's build-time configuration adapter replaces pkg/config/config_state.go.
-COPY backend/src/ server/
-COPY backend/patches/ /tmp/backend/
-RUN git apply /tmp/backend/*.patch
-
 # A frontend checkout takes the same epub.js: docker build --target epubjs --output.
 FROM scratch AS epubjs
 COPY --from=source /src/public/assets/lib/vendor/epub/epub.min.js /
 
 FROM source AS build
-COPY backend/tests/config_state_test.go server/pkg/config/
-COPY backend/tests/listing_test.go server/pkg/files/
-COPY backend/tests/local_*_test.go server/plugin/plg_backend_local/
-COPY backend/tests/sftp_keys_test.go server/plugin/plg_sftp_keys/
-COPY backend/tests/wopi_test.go server/plugin/plg_editor_wopi/
-COPY backend/tests/shares_test.go server/plugin/plg_application_shares/
-COPY backend/tests/recent_test.go server/plugin/plg_widget_recent/
-COPY backend/tests/mcp_test.go server/plugin/plg_handler_mcp/
-COPY backend/tests/transfers_test.go server/plugin/plg_middleware_transfer/
-COPY backend/tests/openid_test.go server/plugin/plg_authenticate_openid/
-COPY backend/tests/otel_test.go server/plugin/plg_tracer_opentelemetry/
-COPY backend/tests/search_test.go server/plugin/plg_search_local/
+# Filestash's build-time configuration adapter replaces pkg/config/config_state.go.
+COPY backend/src/ server/
+COPY backend/patches/ /tmp/backend/
+RUN git apply /tmp/backend/*.patch
 
 # The image plugins link static archives with GNU ld's -l:filename syntax.
 ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"

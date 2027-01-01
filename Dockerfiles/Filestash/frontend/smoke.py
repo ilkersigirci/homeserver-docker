@@ -142,6 +142,15 @@ def check(url, password, files):
             name.click()
             expect(name).to_have_attribute("data-arrow", arrow)
 
+        thing("Upload.txt").locator(".component_checkbox").click()
+        action("move")
+        picker = page.locator(".move-picker")
+        with page.expect_response("**/api/files/ls?**compact=true*"):
+            picker.get_by_role("button", name="Projects", exact=True).click()
+        picker.get_by_role("button", name="Move here").click()
+        expect(thing("Upload.txt")).to_have_count(0)
+        assert (files / "Projects" / "Upload.txt").read_text() == "ok"
+
         # Filestash learns what a folder allows only after it opens it. A
         # selection left behind must not decide for the next folder.
         thing("Blank.txt").locator(".component_checkbox").click()
@@ -150,6 +159,8 @@ def check(url, password, files):
         new()
         expect(page.locator('#file-menu-new [data-action="new-folder"]')).to_be_visible()
         page.keyboard.press("Escape")
+        requests = []
+        page.on("request", lambda req: requests.append(req.url))
         page.locator(".sidebar-nav").get_by_text("Starred").click()
         expect(page).to_have_url(url + "/files/?list=starred")
         expect(thing("Projects")).to_be_visible()
@@ -161,6 +172,11 @@ def check(url, password, files):
         expect(page.locator(".component_thing[href]")).to_have_count(0)
         search.press("Escape")
         expect(page.locator(".component_thing[href]")).to_have_count(1)
+        assert requests.count(url + "/api/shortcuts/starred") == 1
+        with page.expect_response("**/api/shortcuts/starred"):
+            page.get_by_role("button", name="Refresh files").click()
+        assert requests.count(url + "/api/shortcuts/starred") == 2
+        assert not any("/api/files/ls?" in req or "/api/files/watch" in req for req in requests)
         page.locator(".sidebar-root").click()
         expect(page).to_have_url(url + "/files/")
 
@@ -234,15 +250,18 @@ def check(url, password, files):
         for photo in samples:
             photo.touch()
         wait_for_album(50)
-        requests = []
-        page.on("request", lambda req: requests.append(req.url))
+        requests.clear()
         page.goto("/files/Projects/?q=album")
         expect(page.locator(".component_thing[href]")).to_have_count(50)
+        expect(page.locator(".sidebar-new")).to_be_disabled()
         page.get_by_role("button", name="Grid layout").click()
         page.locator(".search-pages").get_by_text("Next").click()
         expect(page.locator(".component_thing[href]")).to_have_count(3)
+        page.get_by_role("button", name="List layout").click()
+        expect(page.locator(".search-pages")).to_contain_text("Page 2")
         page.locator(".search-pages").get_by_text("Previous").click()
         expect(page.locator(".component_thing[href]")).to_have_count(50)
+        assert sum("/api/files/search?" in req for req in requests) == 3
         # Refreshing the current search can produce an empty page. Old rows
         # must disappear even when the query text has not changed.
         for photo in samples:
@@ -277,12 +296,18 @@ def check(url, password, files):
         assert page.evaluate("window.bare") == 0
         thing(sample).click()
         expect(page.locator(".component_menubar .titlebar")).to_have_text(sample)
-        share = page.request.put(
-            "/api/share/readonly", data={"path": "/", "can_read": True},
-            headers={"X-Requested-With": "XmlHttpRequest", "Origin": url},
-        )
-        assert share.ok
+        headers = {"X-Requested-With": "XmlHttpRequest", "Origin": url}
+        for name, permission in [("readonly", "can_read"), ("drop", "can_upload")]:
+            share = page.request.put(
+                "/api/share/" + name, data={"path": "/", permission: True}, headers=headers,
+            )
+            assert share.ok
         page.context.clear_cookies()
+        for name, content in [("empty", b""), ("upload", b"shared")]:
+            endpoint = "/api/files/save?share=drop&path=/" + name
+            assert page.request.post(endpoint, data=content, headers=headers).ok
+            assert page.request.post(endpoint, data=b"replace", headers=headers).status == 409
+            assert (files / name).read_bytes() == content
         page.goto("/files/?share=readonly")
         expect(page.locator(".component_thing[href]").first).to_be_visible()
         expect(page.locator(".action.left button:visible")).to_have_count(0)

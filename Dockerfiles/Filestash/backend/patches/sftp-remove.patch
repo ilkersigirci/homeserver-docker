@@ -5,7 +5,7 @@ created file. Leave web folder deletion unchanged.
 
 Remove with the Linux helper when the stock gateway refuses to remove
 nonempty directories and distinguishes files from directories. Verify
-both behaviors with backend/tests/local_remove_test.go.
+both behaviors with backend/src/plugin/plg_backend_local/local_remove_test.go.
 
 diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/storage.go b/filestash-enterprise/plugins/plg_gateway_sftp/storage.go
 index bdaac32..0111db5 100644

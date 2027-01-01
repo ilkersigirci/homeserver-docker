@@ -1,0 +1,38 @@
+Share the local backend's write policy between Drive and MCP. User moves
+must never overwrite another file. Ordinary saves should preserve the
+original if interrupted. Leave the native TUS and differential save paths
+alone. The latter needs Backend.Mv to replace the old revision.
+
+Remove with the write helpers when upstream protects both operations.
+Check interrupted saves, upload-only shares, and moves to existing targets
+or another filesystem in the local, transfer and MCP tests.
+
+diff --git a/server/pkg/files/handler_mv.go b/server/pkg/files/handler_mv.go
+index a5a98e2..d30f23e 100644
+--- a/server/pkg/files/handler_mv.go
++++ b/server/pkg/files/handler_mv.go
+@@ -47,5 +47,5 @@ func FileMv(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	}
+ 
+-	err = ctx.Backend.Mv(from, to)
++	err = Move(ctx.Backend, from, to)
+ 	if err != nil {
+ 		Log.Debug("mv::backend '%s'", err.Error())
+diff --git a/server/pkg/files/handler_save.go b/server/pkg/files/handler_save.go
+index 55001e1..a9b7477 100644
+--- a/server/pkg/files/handler_save.go
++++ b/server/pkg/files/handler_save.go
+@@ -113,8 +113,12 @@ func handlerClassic(ctx *App, res http.ResponseWriter, req *http.Request, path s
+ 		}
+ 	}
+-	err := ctx.Backend.Save(path, req.Body)
++	err := Save(ctx, path, req.Body)
+ 	req.Body.Close()
+ 	if err != nil {
+ 		Log.Debug("files::save action=backend_save err=%s", err.Error())
++		if err == ErrConflict {
++			SendErrorResult(res, err)
++			return
++		}
+ 		SendErrorResult(res, NewError(err.Error(), 403))
+ 		return

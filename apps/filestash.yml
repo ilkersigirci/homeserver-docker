@@ -175,6 +175,12 @@ services:
         !PathPrefix(`/api/wopi/files/`) && !PathRegexp(`^/s/[^/]+/`)
       traefik.http.routers.filestash-rtr.middlewares: "csp-drive@file,chain-tinyauth-base@file"
       traefik.http.routers.filestash-rtr.service: "filestash-svc"
+      # Consent must never be framed, even by another app on this domain.
+      traefik.http.routers.filestash-mcp-rtr.entrypoints: "websecure"
+      traefik.http.routers.filestash-mcp-rtr.rule: "Host(`drive.$DOMAINNAME`) && Path(`/api/mcp`)"
+      traefik.http.routers.filestash-mcp-rtr.priority: "1000"
+      traefik.http.routers.filestash-mcp-rtr.middlewares: "csp-drive-consent@file,chain-tinyauth-base@file"
+      traefik.http.routers.filestash-mcp-rtr.service: "filestash-svc"
       # Outrank the UI router only for directory listings. Leave transfers and event streams alone.
       traefik.http.routers.filestash-ls-rtr.entrypoints: "websecure"
       traefik.http.routers.filestash-ls-rtr.rule: >-

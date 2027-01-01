@@ -4,20 +4,25 @@ surface the page cursor and dataset freshness in the file manager.
 Remove when upstream supports paged search without reading result files.
 
 diff --git a/public/assets/pages/filespage/ctrl_filesystem.js b/public/assets/pages/filespage/ctrl_filesystem.js
-index a190193..8358842 100644
+index a190193..a69dbba 100644
 --- a/public/assets/pages/filespage/ctrl_filesystem.js
 +++ b/public/assets/pages/filespage/ctrl_filesystem.js
-@@ -15,3 +15,4 @@ import { clearSelection, addSelection, getSelection$, isSelected } from "./state
+@@ -14,5 +14,6 @@ import { createThing } from "./thing.js";
+ import { clearSelection, addSelection, getSelection$, isSelected } from "./state_selection.js";
  import { getState$ } from "./state_config.js";
 -import { ls, search, searchUrlParam } from "./model_files.js";
 +import { ls, searchUrlParam } from "./model_files.js";
 +import searchPages from "./search_pages.js";
  import { getPermission } from "./model_acl.js";
-@@ -32,2 +33,3 @@ export default async function(render) {
+ import { currentList } from "./shortcuts.js";
+@@ -31,4 +32,5 @@ export default async function(render) {
+         <div class="component_filesystem container">
              <div data-target="dragselect" style="display:none;"></div>
 +            <div class="search-pages" aria-live="polite"></div>
              <div data-target="header" style="text-align:center;"></div>
-@@ -75,24 +77,24 @@ export default async function(render) {
+ 
+@@ -74,28 +76,20 @@ export default async function(render) {
+ 
      let count = 0;
 -    effect(ls(path).pipe(
 -        rxjs.switchMap(({ files, ...rest }) => getState$().pipe(rxjs.switchMap((state) => {
@@ -35,40 +40,41 @@ index a190193..8358842 100644
 -                    )),
 -                    removeLoader,
 -                    rxjs.tap(() => searchUrlParam(state.search)),
-+    const $pages = qs($page, ".search-pages");
-+    effect(getState$().pipe(
-+        rxjs.map(({ search }) => Boolean(search)),
-+        rxjs.distinctUntilChanged(),
-+        rxjs.switchMap((searching) => (searching ? rxjs.of({}) : ls(path)).pipe(
-+            rxjs.switchMap((listing) => getState$().pipe(rxjs.switchMap((state) => {
-+                $header.replaceChildren();
-+                $list.replaceChildren();
-+                $pages.replaceChildren();
-+                $listBefore.style.height = "";
-+                $listAfter.style.height = "";
-+                searchUrlParam(state.search || null);
-+                if (!state.search) return rxjs.of({ ...listing, ...state });
-+                return searchPages(state, $pages).pipe(
-+                    rxjs.map((files) => ({ files, ...state })),
-+                    createLoader($header),
-+                    // Detach the previous folder's virtual scroller while the query is pending.
-+                    rxjs.startWith({ ...state, files: [], pending: true }),
-                 );
+-                );
 -            }
 -            searchUrlParam(null);
 -            return rxjs.of({ files, ...state, ...rest });
 -        }))),
 -        rxjs.mergeMap((obj) => getPermission(path).pipe(
-+            }))),
-+        )),
-+        rxjs.switchMap((obj) => getPermission(path).pipe(
-             rxjs.map((permissions) => ({ ...obj, permissions })),
-@@ -107,11 +109,10 @@ export default async function(render) {
+-            rxjs.map((permissions) => ({ ...obj, permissions })),
+-        )),
++    const $pages = qs($page, ".search-pages");
++    effect(getState$().pipe(
++        // Layout and sort changes redraw the current page without fetching it again.
++        rxjs.distinctUntilChanged((a, b) => a.search === b.search && (!a.search || a.show_hidden === b.show_hidden)),
++        rxjs.switchMap((state) => {
++            $pages.replaceChildren();
++            searchUrlParam(state.search || null);
++            const listing$ = !state.search ? ls(path) : searchPages(state, $pages).pipe(
++                rxjs.map((files) => ({ files })),
++                createLoader($header),
++                // Detach the previous folder's virtual scroller while the query is pending.
++                rxjs.startWith({ files: [], pending: true }),
++            );
++            return rxjs.combineLatest(listing$, getState$(), getPermission(path));
++        }),
++        rxjs.map(([listing, state, permissions]) => ({ ...listing, ...state, permissions })),
+         rxjs.mergeMap(({ show_hidden, files, search, ...rest }) => {
+             if (show_hidden === false) files = files.filter(({ name }) => name[0] !== ".");
+@@ -106,13 +100,14 @@ export default async function(render) {
+         removeLoader,
          rxjs.switchMap((obj) => refreshScreen$.pipe(rxjs.mapTo(obj))),
 -        rxjs.mergeMap(({ files, search, ...rest }) => {
 +        rxjs.mergeMap(({ files, view, search, count, permissions, pending }) => { // STEP1: setup the list of files
              files$.next(files);
 +            $header.replaceChildren();
++            $listBefore.style.height = "";
++            $listAfter.style.height = "";
              if (files.length === 0) {
 -                renderEmpty(createRender(qs($page, `[data-target="header"]`)), search ? ICONS.EMPTY_SEARCH : ICONS.EMPTY_FILES);
 -                return rxjs.EMPTY;
@@ -80,11 +86,13 @@ index a190193..8358842 100644
 -        }),
 -        rxjs.mergeMap(({ files, view, search, count, permissions }) => { // STEP1: setup the list of files
              $list.closest(".scroll-y").scrollTop = 0;
+             let FILE_HEIGHT, COLUMN_PER_ROW;
 diff --git a/public/assets/pages/filespage/model_files.js b/public/assets/pages/filespage/model_files.js
-index e25969d..102b630 100644
+index 912e9c2..bdb6f1c 100644
 --- a/public/assets/pages/filespage/model_files.js
 +++ b/public/assets/pages/filespage/model_files.js
-@@ -184,7 +184,9 @@ export const refresh = () => {
+@@ -190,9 +190,11 @@ export const refresh = () => {
+ };
  
 -export const search = (term) => ajax({
 -    url: withURLParams(`api/files/search?path=${encodeURIComponent(currentPath())}&q=${encodeURIComponent(term)}`),
@@ -97,6 +105,7 @@ index e25969d..102b630 100644
 +    next: xhr.getResponseHeader("X-Search-Next"),
 +    status: JSON.parse(xhr.getResponseHeader("X-Search-Index") || "[]"),
  })));
+ 
 diff --git a/public/assets/pages/filespage/thing.js b/public/assets/pages/filespage/thing.js
 index df841e9..152258e 100644
 --- a/public/assets/pages/filespage/thing.js

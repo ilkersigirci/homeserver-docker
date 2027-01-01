@@ -6,10 +6,7 @@ import (
 	"crypto/rand"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,8 +15,6 @@ import (
 	. "github.com/mickael-kerjean/filestash/server/common"
 	"github.com/mickael-kerjean/filestash/server/middleware"
 	httpmw "github.com/mickael-kerjean/filestash/server/pkg/middleware"
-	"github.com/mickael-kerjean/filestash/server/pkg/utils"
-	local "github.com/mickael-kerjean/filestash/server/plugin/plg_backend_local"
 )
 
 func init() {
@@ -95,12 +90,12 @@ func (m *monitor) track(next HandlerFunc) HandlerFunc {
 		q := r.URL.Query()
 		path := q.Get("path")
 		thumbnail := download && route == "/api/files/cat" && q.Get("thumbnail") == "true"
-		if path == "" || thumbnail || (upload && r.ContentLength == 0) {
+		if path == "" || thumbnail || upload && r.ContentLength == 0 {
 			next(app, w, r)
 			return
 		}
 
-		ctx, cancel := context.WithCancel(r.Context())
+		ctx, cancel := context.WithCancel(app.Context)
 		defer cancel()
 		app.Context = ctx
 		r = r.WithContext(ctx)
@@ -134,11 +129,6 @@ func (m *monitor) track(next HandlerFunc) HandlerFunc {
 			t.direction = "upload"
 			t.total.Store(r.ContentLength)
 			r.Body = &body{r.Body, ctx, t, finish}
-			_, isLocal := app.Backend.(*local.Local)
-			if isLocal && r.Method == "POST" && r.Header.Get("Tus-Resumable") == "" &&
-				!strings.HasPrefix(r.Header.Get("Content-Type"), "application/vnd.filestash.delta.rdiff") {
-				app.Backend = localUpload{app.Backend, ctx}
-			}
 		} else {
 			if route == "/api/files/zip" {
 				t.direction = "zip"
@@ -208,69 +198,4 @@ func (w *response) Write(p []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(p)
 	w.t.bytes.Add(int64(n))
 	return n, err
-}
-
-// Local.Save truncates the destination before reading the request body.
-// Stage ordinary uploads beside it, after FileSave has checked permissions.
-// Differential saves already stage their own output.
-type localUpload struct {
-	IBackend
-	ctx context.Context
-}
-
-func (u localUpload) Save(path string, src io.Reader) (err error) {
-	if strings.HasSuffix(path, "/") {
-		return ErrNotValid
-	}
-	old, err := u.Stat(path)
-	if err != nil && err != ErrNotFound {
-		return err
-	}
-	if old != nil {
-		if !old.Mode().IsRegular() {
-			return ErrNotValid
-		}
-		// Directory write access alone must not authorize overwriting a file.
-		f, err := SafeOsOpenFile(path, os.O_WRONLY, 0)
-		if err != nil {
-			return err
-		}
-		f.Close()
-	}
-	tmp := filepath.Join(filepath.Dir(path), ".filestash-"+rand.Text()+".part")
-	mode := os.FileMode(0664)
-	if old != nil {
-		mode = 0600
-	}
-	f, err := SafeOsOpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			SafeOsRemove(tmp)
-		}
-	}()
-	_, err = io.Copy(f, src)
-	if err == nil && old != nil {
-		err = f.Chmod(old.Mode().Perm())
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err = u.ctx.Err(); err != nil {
-		return err
-	}
-	if old == nil {
-		return utils.RenameNoReplace(tmp, path)
-	}
-	current, err := u.Stat(path)
-	if err != nil || !os.SameFile(old, current) || !old.ModTime().Equal(current.ModTime()) ||
-		old.Size() != current.Size() || old.Mode() != current.Mode() {
-		return ErrConflict
-	}
-	return u.Mv(tmp, path)
 }
