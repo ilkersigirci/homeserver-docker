@@ -13,12 +13,11 @@ function freshness(status) {
     const label = {
       pending: "awaiting first scan",
       scanning: "updating",
-      unavailable: "unavailable",
+      unavailable: "unavailable, will retry automatically",
       partial: "some folders inaccessible",
-      stale: "refresh needed",
-      cached: "cached",
-      unwatched: "cached, live updates unavailable",
-      missed: "refresh window missed",
+      stale: "update failed, will retry automatically",
+      cached: "cached, updates automatically",
+      unwatched: "cached, will retry live updates",
     }[state];
     const key = pool + " · " + label;
     // Show the oldest completed pass for each group.

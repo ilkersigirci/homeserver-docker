@@ -118,7 +118,7 @@ func (w *watcher) changes(buf []byte) (map[string]bool, error) {
 // opens a dataset. No filesystem access is performed by a search request.
 func (v *volume) update(ctx context.Context, w *watcher, changes map[string]bool) error {
 	start := time.Now()
-	root, err := v.openRoot()
+	root, err := v.openRoot(changes == nil)
 	if err != nil {
 		return err
 	}
@@ -211,7 +211,7 @@ func (v *volume) run(ctx context.Context) {
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			v.mark("stale", v.status.Load().Scanned)
-			Log.Warning("search: refresh required dataset=%s error=%s", v.name, err)
+			Log.Warning("search: will retry dataset=%s error=%s", v.name, err)
 		}
 		if done != nil {
 			close(done)

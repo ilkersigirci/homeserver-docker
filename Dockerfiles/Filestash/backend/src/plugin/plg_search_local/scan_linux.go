@@ -29,7 +29,7 @@ func openDirectory(parent int, name string) (int, error) {
 	return fd, err
 }
 
-func (v *volume) openRoot() (int, error) {
+func (v *volume) openRoot(full bool) (int, error) {
 	fd, err := openDirectory(unix.AT_FDCWD, v.root)
 	if err != nil {
 		return -1, err
@@ -37,13 +37,26 @@ func (v *volume) openRoot() (int, error) {
 	var st unix.Statx_t
 	err = unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &st)
 	if err == nil && st.Mnt_id != v.mountID {
-		err = unix.ESTALE
+		var mounts []byte
+		if mounts, err = os.ReadFile("/proc/self/mountinfo"); err == nil {
+			err = v.remount(string(mounts), st.Mnt_id, full)
+		}
 	}
 	if err != nil {
 		unix.Close(fd)
 		return -1, err
 	}
 	return fd, nil
+}
+
+// A watch follows the old inode. Only a full scan can switch to a
+// remounted dataset and install a complete new set of watches.
+func (v *volume) remount(mounts string, id uint64, full bool) error {
+	if !full || id == 0 || v.findMount(mounts) != id {
+		return unix.ESTALE
+	}
+	v.mountID = id
+	return nil
 }
 
 type scan struct {

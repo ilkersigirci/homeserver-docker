@@ -73,35 +73,27 @@ name. Combine words with spaces, or narrow a search with `ext:pdf`,
 and paging through results use the index alone.
 
 The [allowlist](../../configs/filestash/settings/config.json) separates
-automatic SSD scans from deferred HDD scans. After the service starts,
-deferred datasets stay on the last completed index until explicitly
-refreshed. An empty index needs its first scan. During an awake window,
-send the running **search-enabled image** the refresh signal from the
-Docker host, for example at the end of a backup job.
+SSD datasets from HDD datasets. After a restart, Filestash scans the SSD
+and serves saved HDD results immediately. A new HDD index stays pending
+until the pool is active. The [activity check](../../Dockerfiles/Filestash/backend/src/plugin/plg_search_local/activity_linux.go)
+reads OpenZFS statistics from memory. It uses recent disk activity as a
+signal to catch up on changes and restore directory watches automatically.
+A copy into a sleeping pool can take until ZFS commits the write, plus
+the time to scan the dataset, to appear in search.
 
-```sh
-docker kill --signal=USR1 filestash
-```
+Once installed, watches track changes from Filestash, SMB and SFTP even
+across disk sleep cycles. Lost watches are retried automatically. Periodic
+scans catch changes that can bypass watches, such as a ZFS rollback. HDD
+scans always wait for pool activity. If statistics are unavailable, search
+keeps serving the last index. The search bar shows pending, cached or
+incomplete coverage.
 
-This refreshes all configured datasets and can wake sleeping disks. The signal goes
-to the server process and does not restart it. A scan installs directory
-watches for external changes, including SMB and SFTP writes. After a
-restart, a lost watch, a ZFS receive or a rollback, repeat the refresh
-while the disks are awake. The search bar reports cached, pending or
-incomplete coverage. For unavailable datasets, check the exact mount
-source and mountpoint inside the container, then restart after fixing
-the mounts. For partial results, check directory permissions. If live
-updates are unavailable, the last scan remains searchable. Check the
-host's inotify watch and instance limits before refreshing again. Leave
-room on the SSD for a write-ahead log as large as the biggest dataset
-index during a rebuild. Keep access-time updates disabled on the datasets
-to avoid writes while enumerating directories owned by other users.
-
-Keep the index directory private. To rebuild a corrupt dataset index,
-stop Filestash, move that database and its WAL and SHM companions out
-of the index directory, then restart and refresh deferred datasets.
-Older full-text databases can contain document text. Retire them
-separately after verifying the new image and rollback plan.
+The activity check ignores memory cache misses when the host has a populated
+secondary read cache (L2ARC) or its size is unknown. Directory access times
+must stay disabled to avoid writes during scans. Mount mismatches,
+directory permissions and host inotify limits can affect coverage. Keep the
+index private and reserve SSD space for a write-ahead log as large as the
+largest dataset index.
 
 ## Storage
 

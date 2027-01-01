@@ -120,6 +120,9 @@ func page(ctx context.Context, volumes []*volume, base, text, cursor string, hid
 	}
 	scopes := make([]subtree, len(volumes))
 	for i, v := range volumes {
+		if v == nil {
+			continue
+		}
 		scope, err := v.subtree(ctx, base, f)
 		if err != nil {
 			return nil, "", err
@@ -134,7 +137,7 @@ func page(ctx context.Context, volumes []*volume, base, text, cursor string, hid
 			continue
 		}
 		for i, v := range volumes {
-			if phase == start.Phase && i < start.Volume {
+			if v == nil || phase == start.Phase && i < start.Volume {
 				continue
 			}
 			pos := position{Phase: phase, Volume: i}

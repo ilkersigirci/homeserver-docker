@@ -25,11 +25,16 @@ func check(t *testing.T, err error) {
 
 func fixture(t *testing.T) *volume {
 	t.Helper()
-	v := &volume{name: "jet/media", root: t.TempDir()}
+	return testVolume(t, "jet/media", t.TempDir(), t.TempDir())
+}
+
+func testVolume(t *testing.T, name, root, index string) *volume {
+	t.Helper()
+	v := &volume{name: name, root: root}
 	var st unix.Statx_t
 	check(t, unix.Statx(unix.AT_FDCWD, v.root, 0, unix.STATX_MNT_ID, &st))
 	v.mountID = st.Mnt_id
-	check(t, v.open(t.TempDir()))
+	check(t, v.open(index))
 	t.Cleanup(func() { v.db.Close() })
 	return v
 }
@@ -53,12 +58,49 @@ func TestMounts(t *testing.T) {
 9 3 0:3 / /mnt/tank/services rw - zfs tank/services rw
 10 3 0:4 /folder /mnt/tank/sub rw - zfs tank/sub rw
 11 3 0:5 / /mnt/tank/other rw - zfs tank/other@snapshot rw`
-	got := datasets(mounts, "jet/media,tank/media,../oops", "tank/media,tank/services,tank/sub,tank/other")
-	if len(got) != 4 || got[0].mountID != 8 || !got[0].deferred || got[1].mountID != 0 || got[2].mountID != 0 || got[3].mountID != 7 || got[3].deferred {
+	got := datasets("jet/media,tank/media,../oops", "tank/media,tank/services,tank/sub,tank/other")
+	if len(got) != 4 || got[0].findMount(mounts) != 8 || !got[0].deferred || got[1].findMount(mounts) != 0 || got[2].findMount(mounts) != 0 || got[3].findMount(mounts) != 7 || got[3].deferred {
 		t.Fatal(got)
 	}
-	if datasets(mounts, ".", "")[0].mountID != 0 {
+	if datasets(".", "")[0].findMount(mounts) != 0 {
 		t.Fatal("accepted nested fixture mounts")
+	}
+	covered := mounts + "\n12 8 0:6 / /mnt/tank/media rw - zfs tank/services rw"
+	if got[0].findMount(covered) != 0 {
+		t.Fatal("accepted an overmounted dataset")
+	}
+}
+
+func TestLateMountAndIndex(t *testing.T) {
+	e := engine{volumes: datasets("", "tank/media")}
+	v := e.volumes[0]
+	dir := t.TempDir()
+	if v.openIndex("8 3 0:2 / /mnt/tank/media rw - zfs tank/services rw", dir) || v.db != nil {
+		t.Fatal("published an index for the wrong mount")
+	}
+	const mount = "9 3 0:2 / /mnt/tank/media rw - zfs tank/media rw"
+	file := filepath.Join(dir, "blocked")
+	check(t, os.WriteFile(file, nil, 0600))
+	if v.openIndex(mount, file) || v.status.Load().State != "unavailable" || v.retryAt.IsZero() {
+		t.Fatal("missing retry for unavailable SSD index")
+	}
+	if !v.openIndex(mount, dir) {
+		t.Fatal("did not recover after mount and index became available")
+	}
+	defer v.db.Close()
+	if v.mountID != 9 || !v.retryAt.IsZero() || v.status.Load().State != "pending" {
+		t.Fatal("late mount did not enter the normal deferred scan path")
+	}
+	const replacement = "10 3 0:2 / /mnt/tank/media rw - zfs tank/media rw"
+	if !errors.Is(v.remount(replacement, 10, false), unix.ESTALE) || v.mountID != 9 {
+		t.Fatal("carried watches across a remount")
+	}
+	if !errors.Is(v.remount(replacement, 11, true), unix.ESTALE) || v.mountID != 9 {
+		t.Fatal("accepted an unverified mount ID")
+	}
+	check(t, v.remount(replacement, 10, true))
+	if v.mountID != 10 {
+		t.Fatal("full scan failed to adopt the verified remount")
 	}
 }
 
@@ -207,6 +249,38 @@ func TestPagesAndAuthorization(t *testing.T) {
 	}
 }
 
+func TestPageAcrossLateMount(t *testing.T) {
+	late := datasets("", "tank/media")[0]
+	ssd := fixture(t)
+	ssd.root = "/mnt/jet/media"
+	b, err := ssd.begin(t.Context(), true)
+	check(t, err)
+	for i := 0; i < pageSize+1; i++ {
+		check(t, b.save(fmt.Sprintf("%d/movie.mkv", i), false, 1, 1))
+	}
+	_, err = b.finish()
+	check(t, err)
+	e := engine{volumes: []*volume{late, ssd}}
+	app := App{Session: map[string]string{"type": "local", "path": localRoot}}
+	res := httptest.NewRecorder()
+	first, err := e.QueryPage(app, localRoot, "movie.mkv", nil, res)
+	check(t, err)
+	cursor := res.Header().Get("X-Search-Next")
+	if len(first) != pageSize || cursor == "" {
+		t.Fatal("missing first page")
+	}
+	if !late.openIndex("9 3 0:2 / /mnt/tank/media rw - zfs tank/media rw", t.TempDir()) {
+		t.Fatal("late mount failed")
+	}
+	defer late.db.Close()
+	req := httptest.NewRequest("GET", "/?cursor="+cursor, nil)
+	second, err := e.QueryPage(app, localRoot, "movie.mkv", req, nil)
+	check(t, err)
+	if len(second) != 1 || second[0].Path() != fmt.Sprintf("%s/%d/movie.mkv", ssd.root, pageSize) {
+		t.Fatalf("late mount shifted the search cursor, got %d results", len(second))
+	}
+}
+
 func TestScanAndEvents(t *testing.T) {
 	v := fixture(t)
 	at := func(s string) string { return filepath.Join(v.root, s) }
@@ -283,64 +357,209 @@ func TestRemovedDuringRead(t *testing.T) {
 	expect(t, v, "", "file")
 }
 
-// An absent deferred source remains searchable across automatic passes.
-// Only an explicit current request may attempt to open it.
-func TestDeferredIndex(t *testing.T) {
-	v := fixture(t)
-	v.deferred = true
-	b, err := v.begin(t.Context(), true)
-	check(t, err)
-	check(t, b.save("saved.jpg", false, 42, 1))
-	scanned, err := b.finish()
-	check(t, err)
-	v.mark("cached", scanned)
-	check(t, os.Remove(v.root))
-	startWorker(t, v)
-	e := engine{volumes: []*volume{v}}
-	e.reconcile(t.Context(), time.Time{})
-	if v.status.Load().State != "cached" {
-		t.Fatal("unsolicited deferred scan")
+func TestPoolActivity(t *testing.T) {
+	const header = "txg birth state ndirty nread nwritten reads writes otime qtime wtime stime\n"
+	const idle = "40 190000000000 C 0 0 0 0 0 5000 0 0 0\n41 195000000000 O 0 0 0 0 0 0 0 0 0\n"
+	stats := func(created, now, arc, direct int) string {
+		return fmt.Sprintf("159 1 0x01 26 7072 %d %d000000000\nname type data\n"+
+			"arc_read_count 4 %d\narc_write_count 4 99\ndirect_read_count 4 %d\n", created, now, arc, direct)
 	}
-	requested := time.Now().Add(-time.Hour)
-	e.reconcile(t.Context(), requested)
-	if v.status.Load().State != "cached" {
-		t.Fatal("expired duplicate request hid a newer scan")
+	noL2 := func() bool { return true }
+	var pool poolActivity
+	for _, tc := range []struct {
+		name, io, txgs string
+		want           bool
+	}{
+		{"initial counts", stats(1, 200, 10, 4), idle, false},
+		{"unchanged", stats(1, 205, 10, 4), idle, false},
+		{"cache miss", stats(1, 210, 11, 4), idle, true},
+		{"retry window", stats(1, 270, 11, 4), idle, true},
+		{"expired", stats(1, 340, 11, 4), idle, false},
+		{"direct read", stats(1, 345, 11, 5), idle, true},
+		{"counter reset", stats(1, 350, 0, 1), idle, false},
+		{"pool reimport", stats(2, 355, 100, 99), idle, false},
+		{"long sampling gap", stats(2, 620, 101, 99), idle, false},
+		{"old write", stats(2, 625, 101, 99), "42 300000000000 C 0 0 4096 0 1 0 0 0 0\n", false},
+		{"unsynced", stats(2, 630, 101, 99), "43 624000000000 S 0 0 4096 0 1 0 0 0 0\n", false},
+		{"committed before restart", stats(3, 635, 0, 0), "43 624000000000 C 0 0 4096 0 1 0 0 0 0\n", true},
+	} {
+		got, err := pool.observe(tc.io, header+tc.txgs, noL2)
+		if err != nil || got != tc.want {
+			t.Fatalf("%s: active=%t error=%v", tc.name, got, err)
+		}
 	}
-	v.mark("cached", requested.Unix()-1)
-	e.reconcile(t.Context(), requested)
-	if v.status.Load().State != "missed" {
-		t.Fatal("expired request")
+	for _, bad := range []struct{ io, txgs string }{
+		{"", header + idle},
+		{stats(1, 200, 0, 0), "missing history"},
+		{strings.ReplaceAll(stats(1, 200, 0, 0), "arc_read_count", "unknown"), header + idle},
+		{stats(1, 200, 0, 0), header + "40 190000000000 C 0 0 ?\n"},
+	} {
+		if active, err := pool.observe(bad.io, bad.txgs, noL2); active || err == nil {
+			t.Fatal("accepted invalid pool statistics")
+		}
 	}
-	expect(t, v, "", "aved", "saved.jpg")
-	e.reconcile(t.Context(), time.Now())
-	if v.status.Load().State != "stale" {
-		t.Fatal("missing source overwrote the saved index")
+	// A memory cache miss alone is ambiguous if a secondary cache exists.
+	var cached poolActivity
+	for _, tc := range []struct {
+		io   string
+		want bool
+	}{
+		{stats(1, 200, 10, 4), false},
+		{stats(1, 205, 11, 4), false},
+		{stats(1, 210, 11, 5), true},
+	} {
+		active, err := cached.observe(tc.io, header+idle, func() bool { return false })
+		if err != nil || active != tc.want {
+			t.Fatalf("unexpected activity with L2ARC: %t, error=%v", active, err)
+		}
 	}
-	expect(t, v, "", "aved", "saved.jpg")
 }
 
-func TestRefreshGroup(t *testing.T) {
-	first, second, ssd := fixture(t), fixture(t), fixture(t)
-	first.deferred, second.deferred = true, true
-	e := engine{volumes: []*volume{first, second, ssd}}
+func TestDeferredRestart(t *testing.T) {
+	root, index := t.TempDir(), t.TempDir()
+	old := testVolume(t, "tank/media", root, index)
+	b, err := old.begin(t.Context(), true)
+	check(t, err)
+	check(t, b.save("saved.jpg", false, 42, 1))
+	_, err = b.finish()
+	check(t, err)
+	check(t, old.db.Close())
+
+	v := testVolume(t, "tank/media", root, index)
+	v.deferred = true
+	check(t, os.Remove(root))
+	startWorker(t, v)
+	e := engine{volumes: []*volume{v}}
+	awake := false
+	poll := func() { e.reconcile(t.Context(), nil, func(string) bool { return awake }) }
+	poll()
+	if v.status.Load().State != "cached" {
+		t.Fatal("probed idle dataset")
+	}
+	expect(t, v, "", "aved", "saved.jpg")
+	awake = true
+	poll()
+	if v.status.Load().State != "stale" || !v.retryAt.After(time.Now()) {
+		t.Fatal("missing source did not schedule recovery")
+	}
+	expect(t, v, "", "aved", "saved.jpg")
+	check(t, os.Mkdir(root, 0700))
+	check(t, os.WriteFile(filepath.Join(root, "movie.mkv"), nil, 0600))
+	poll()
+	if v.status.Load().State != "stale" {
+		t.Fatal("repeated scan during backoff")
+	}
+	v.retryAt = time.Time{}
+	awake = false
+	poll()
+	if v.status.Load().State != "stale" {
+		t.Fatal("retry probed idle dataset")
+	}
+	awake = true
+	poll()
+	if v.status.Load().State != "watching" || v.backoff != 0 {
+		t.Fatal("failed to restore watches")
+	}
+	expect(t, v, "", "aved")
+	expect(t, v, "", "ovie", "movie.mkv")
+
+	// A second external file must arrive via inotify alone.
+	check(t, os.WriteFile(filepath.Join(root, "movie2.mkv"), nil, 0600))
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var count int
+		check(t, v.db.QueryRow("SELECT count(*) FROM names WHERE path='movie2.mkv'").Scan(&count))
+		if count == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("live watch did not index the second file")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	expect(t, v, "", "ovie", "movie.mkv", "movie2.mkv")
+}
+
+func TestAutomaticScans(t *testing.T) {
+	first, second, other, ssd := fixture(t), fixture(t), fixture(t), fixture(t)
+	first.name, second.name, other.name = "tank/media", "tank/dev", "archive/media"
+	first.deferred, second.deferred, other.deferred = true, true, true
+	e := engine{volumes: []*volume{first, second, other, ssd}}
 	for _, v := range e.volumes {
 		check(t, os.WriteFile(filepath.Join(v.root, "sample"), nil, 0600))
 		startWorker(t, v)
 	}
-	e.reconcile(t.Context(), time.Time{})
+	awake, probes := false, 0
+	poll := func() {
+		e.reconcile(t.Context(), nil, func(pool string) bool {
+			if pool != "tank" {
+				return false
+			}
+			probes++
+			return awake
+		})
+	}
+	poll()
 	expect(t, first, "", "sample")
 	expect(t, second, "", "sample")
 	expect(t, ssd, "", "sample", "sample")
 	ssd.mark("stale", time.Now().Unix())
-	e.reconcile(t.Context(), time.Time{})
-	if ssd.status.Load().State != "watching" {
-		t.Fatal("automatic recovery failed")
-	}
-	e.reconcile(t.Context(), time.Now())
-	for _, v := range e.volumes {
+	awake = true
+	poll()
+	for _, v := range []*volume{first, second, ssd} {
 		expect(t, v, "", "sample", "sample")
 		if v.status.Load().State != "watching" {
 			t.Fatal("incomplete group")
+		}
+	}
+	expect(t, other, "", "sample")
+	poll()
+	if probes != 2 {
+		t.Fatalf("expected one probe per pending pool, got %d", probes)
+	}
+	first.mark("unwatched", time.Now().Unix())
+	second.mark("watching", time.Now().Add(-7*time.Hour).Unix())
+	awake = false
+	poll()
+	if first.status.Load().State != "unwatched" || time.Since(time.Unix(second.status.Load().Scanned, 0)) < 6*time.Hour {
+		t.Fatal("maintenance touched idle pool")
+	}
+	awake = true
+	poll()
+	if first.status.Load().State != "watching" || time.Since(time.Unix(second.status.Load().Scanned, 0)) > time.Minute {
+		t.Fatal("watch recovery or periodic scan failed")
+	}
+}
+
+func TestActivityDuringLongScan(t *testing.T) {
+	for _, stillActive := range []bool{false, true} {
+		first, second := fixture(t), fixture(t)
+		first.deferred, second.deferred = true, true
+		e := engine{volumes: []*volume{first, second}}
+		first.passes = make(chan chan struct{})
+		startWorker(t, second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		tick := make(chan time.Time)
+		go func() {
+			select {
+			case done := <-first.passes:
+				// Hold the first pass open across a sampling interval.
+				select {
+				case tick <- time.Now():
+				case <-ctx.Done():
+				}
+				close(done)
+			case <-ctx.Done():
+			}
+		}()
+		probes := 0
+		e.reconcile(ctx, tick, func(string) bool {
+			probes++
+			return probes == 1 || stillActive
+		})
+		cancel()
+		if probes != 2 || (second.status.Load().State == "watching") != stillActive {
+			t.Fatal("next dataset ignored activity during a long scan")
 		}
 	}
 }
