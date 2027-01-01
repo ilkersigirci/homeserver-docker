@@ -179,7 +179,7 @@ func TestMessages(t *testing.T) {
 	go func() { delivered <- send("owner") }()
 	select {
 	case req := <-client.Chan:
-		if req.Method != "ping" || <-delivered != 204 {
+		if req.Method != "ping" || <-delivered != 202 {
 			t.Fatal("message delivery failed")
 		}
 	case <-ctx.Done():

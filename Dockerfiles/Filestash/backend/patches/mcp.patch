@@ -5,12 +5,13 @@ Restrict registration to the read tools and their corresponding prompts.
 Keep shares out of MCP, pass the user to tracing and bind the event stream
 to its bearer. Bind the callback at registration, preserve the PKCE
 challenge across sign-in and exchange a one-time code for an MCP bearer.
+Match the MCP SDKs' 202 response to message POSTs. Bifrost rejects 204.
 
 Retire as upstream supplies equivalent OAuth, session and read-only controls.
 Check consent, old grants, tool discovery, completion and session expiry.
 
 diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go
-index 68918d9..438c1ea 100644
+index 68918d9..f3316e7 100644
 --- a/server/plugin/plg_handler_mcp/handler.go
 +++ b/server/plugin/plg_handler_mcp/handler.go
 @@ -2,5 +2,4 @@ package plg_handler_mcp
@@ -51,7 +52,7 @@ index 68918d9..438c1ea 100644
 -	w.WriteHeader(http.StatusNoContent)
 +	select {
 +	case client.Chan <- request:
-+		w.WriteHeader(http.StatusNoContent)
++		w.WriteHeader(http.StatusAccepted)
 +	case <-client.Done:
 +		w.WriteHeader(http.StatusGone)
 +	case <-r.Context().Done():
