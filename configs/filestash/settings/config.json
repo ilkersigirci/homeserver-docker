@@ -29,7 +29,7 @@
       }
     },
     "attribute_mapping": {
-      "related_backend": "local, S3, samba, Google Drive",
+      "related_backend": "local, S3, samba, Google Drive, MCP",
       "params": {
         "local": {
           "type": "local",
@@ -52,6 +52,10 @@
         "Google Drive": {
           "type": "{{ if eq .filestash_admin \"true\" }}gdrive{{ end }}",
           "refresh": "{{ .ENV_FILESTASH_GDRIVE_REFRESH_TOKEN }}"
+        },
+        "MCP": {
+          "type": "{{ if eq .filestash_admin \"true\" }}virtualfs{{ end }}",
+          "specs": "{{ range split \" \" \"/jet/media/sites/ /jet/uncategorized/ /tank/uncategorized/ /tank/dev/\" }}{{ . }} {\"type\":\"local\",\"path\":\"/mnt{{ . }}\",\"password\":{{ printf \"%q\" $.ENV_LOCAL_BACKEND_SECRET }}}\n{{ end }}"
         }
       }
     }
@@ -60,6 +64,7 @@
     { "label": "S3", "type": "s3" },
     { "label": "local", "type": "local" },
     { "label": "samba", "type": "samba" },
-    { "label": "Google Drive", "type": "gdrive" }
+    { "label": "Google Drive", "type": "gdrive" },
+    { "label": "MCP", "type": "virtualfs" }
   ]
 }

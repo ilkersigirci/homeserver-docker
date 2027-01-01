@@ -1,7 +1,7 @@
 # Filestash
 
 Follow the [custom image guide](../../Dockerfiles/Filestash/README.md)
-to verify the SFTP gateway download or update Filestash. After changing
+to verify plugin downloads or update Filestash. After changing
 the image, pin the published digest in the
 [Filestash service](../../apps/filestash.yml).
 
@@ -103,8 +103,8 @@ Used space matches `df` for the datasets mounted in the local storage
 mapping, so snapshots and datasets outside the mapping are left out.
 
 The S3 connection uses the VersityGW root account. Anyone admitted to
-that connection, including an approved MCP client, can modify files in
-every bucket. To restrict access, provision a [dedicated IAM user](../versitygw/README.md#app-access-keys)
+that connection can modify files in every bucket. To restrict access,
+provision a [dedicated IAM user](../versitygw/README.md#app-access-keys)
 for the required buckets, map its keys in [Compose](../../apps/filestash.yml)
 and recreate Filestash. Existing sessions and shares keep their original
 credentials. Revoke old shares and rotate the old keys to invalidate them.
@@ -193,7 +193,7 @@ Choose Google Drive at `/login` and sign in through Pocket ID. The
 [storage mapping](../../configs/filestash/settings/config.json) uses the
 same verified membership as the admin console. All admins use one Google
 account with read and write access. Removing membership blocks new logins.
-Existing sessions, MCP grants and shared links can outlive that change.
+Existing sessions and shared links can outlive that change.
 Revoke the Google grant and replace the refresh token to cut off access.
 
 Restore deleted items in [Google Drive Trash](https://developers.google.com/workspace/drive/api/guides/delete).
@@ -210,11 +210,20 @@ on every request. If Drive rejects a saved registration, remove the
 connection in the client and add it again. Reconnect after enabling
 SSO-only mode. If Drive restarts during consent, start the flow again.
 
-Check the callback host before approving. An [MCP credential](../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/authorization.go)
-works only with the MCP gateway, where it grants read, write and delete
-access to the chosen storage connection. It lasts until the Drive session
-expires, even after browser sign-out. Use paths as shown in Drive,
-relative to the connection root.
+Only a Pocket ID admin can authorize the read-only [virtual filesystem](https://www.filestash.app/docs/guide/virtual-filesystem.html).
+Preview the folders by choosing MCP at sign-in. OAuth opens that connection
+directly and replaces the active Drive session in the same browser.
+Verify the callback host before approving. In Bifrost, limit
+access to the intended virtual keys. A shared OAuth connection lets every
+allowed caller read the same files.
+
+An [MCP credential](../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/authorization.go)
+keeps the approved mount list until session expiry, even after browser
+sign-out. Reauthorize after changing the [mounts](../../configs/filestash/settings/config.json).
+For a Google Drive folder, add a separate VFS mount with its own virtual
+name and an absolute folder path ending in a slash. Use the Google Drive
+mapping's refresh-token template and keep the role check on the connection.
+Only mount folders whose entire contents may be sent to a model.
 
 ## Transfers
 
