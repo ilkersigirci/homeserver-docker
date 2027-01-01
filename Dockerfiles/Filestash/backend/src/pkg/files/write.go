@@ -16,12 +16,14 @@ func Move(backend IBackend, from, to string) error {
 	return backend.Mv(from, to)
 }
 
+type AtomicSaver interface {
+	SaveAtomic(context.Context, string, io.Reader, bool) error
+}
+
 // Let local storage commit a completed upload after FileSave checks access.
 // Remote backends keep their native streaming implementation.
 func Save(app *App, path string, src io.Reader) error {
-	if b, ok := app.Backend.(interface {
-		SaveAtomic(context.Context, string, io.Reader, bool) error
-	}); ok {
+	if b, ok := app.Backend.(AtomicSaver); ok {
 		return b.SaveAtomic(app.Context, path, src, !permissions.CanEdit(app))
 	}
 	return app.Backend.Save(path, src)

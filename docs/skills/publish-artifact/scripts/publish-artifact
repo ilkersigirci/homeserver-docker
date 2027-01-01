@@ -3,7 +3,6 @@
 
 import argparse
 import base64
-import html
 import http.client
 import os
 import re
@@ -59,7 +58,7 @@ def credentials():
     return share, "Basic " + token
 
 
-def request(method, path, data=None, *, check=(200,), auth=None, limit=None):
+def request(method, path, data=None, *, check=(200,), auth=None):
     # Keep the two origins separate. Never forward WebDAV credentials on redirects.
     host = DRIVE if auth else SITES
     headers = {"Authorization": auth, "Depth": "1"} if auth else {}
@@ -73,7 +72,7 @@ def request(method, path, data=None, *, check=(200,), auth=None, limit=None):
             )
         if res.status == 404:
             return None
-        return res.read(limit)
+        return res.read()
     finally:
         conn.close()
 
@@ -111,45 +110,19 @@ def folders(dav, auth):
             yield name
 
 
-def catalog(dav, auth):
-    cards = []
-    for name in sorted(folders(dav, auth)):
-        # A report can embed a large dataset. Read only its head for the gallery.
-        page = request("GET", f"/{name}/", check=(200, 404), limit=16384)
-        if page is None:
-            continue
-        title = re.search(rb"<title>(.*?)</title>", page, re.IGNORECASE | re.DOTALL)
-        label = (
-            html.escape(html.unescape(title[1].decode(errors="replace").strip()))
-            if title
-            else name
-        )
-        cards.append(
-            f'<a class="card" href="/{name}/"><span>/{name}/</span><b>{label}</b></a>'
-        )
-    template = (SKILL / "assets" / "index.html").read_text()
-    return template.replace("<!-- cards -->", "\n".join(cards)).encode()
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("slug", nargs="?")
-    parser.add_argument("directory", nargs="?", type=Path)
+    parser.add_argument("slug")
+    parser.add_argument("directory", type=Path)
     parser.add_argument(
         "--update",
         action="store_true",
         help="Replace matching files in an existing artifact",
     )
-    parser.add_argument(
-        "--reindex", action="store_true", help="Refresh the landing page only"
-    )
     args = parser.parse_args()
-    if args.reindex:
-        if args.slug or args.directory or args.update:
-            parser.error("Use --reindex on its own")
-    elif not args.directory or not SLUG.fullmatch(args.slug or ""):
+    if not SLUG.fullmatch(args.slug):
         parser.error("Provide a lowercase hyphenated name and a directory")
-    paths = [] if args.reindex else files(args.directory)
+    paths = files(args.directory)
     share, auth = credentials()
     dav = f"/s/{share}/"
 
@@ -158,30 +131,30 @@ def main():
         if request("GET", "/" + path) != content:
             sys.exit(f"Verification failed for {path}")
 
-    if paths:
-        if (args.slug in folders(dav, auth)) != args.update:
-            sys.exit(
-                "Use --update only for an existing artifact. Choose a new name to keep the old one."
+    if (args.slug in folders(dav, auth)) != args.update:
+        sys.exit(
+            "Use --update only for an existing artifact. Choose a new name to keep the old one."
+        )
+    created = set()
+    for path in paths:
+        remote = Path(args.slug) / path
+        for parent in reversed(remote.parents):
+            if parent == Path(".") or parent in created:
+                continue
+            allowed = (201, 405) if args.update else (201,)
+            request(
+                "MKCOL", dav + quote(str(parent)) + "/", auth=auth, check=allowed
             )
-        created = set()
-        for path in paths:
-            remote = Path(args.slug) / path
-            for parent in reversed(remote.parents):
-                if parent == Path(".") or parent in created:
-                    continue
-                allowed = (201, 405) if args.update else (201,)
-                request(
-                    "MKCOL", dav + quote(str(parent)) + "/", auth=auth, check=allowed
-                )
-                created.add(parent)
-            upload(quote(str(remote)), (args.directory / path).read_bytes())
-        if (
-            request("GET", f"/{args.slug}/")
-            != (args.directory / "index.html").read_bytes()
-        ):
-            sys.exit("The directory URL did not serve the uploaded index.")
-    upload("index.html", catalog(dav, auth))
-    print(f"https://{SITES}/" + (f"{args.slug}/" if args.slug else ""))
+            created.add(parent)
+        upload(quote(str(remote)), (args.directory / path).read_bytes())
+    if (
+        request("GET", f"/{args.slug}/")
+        != (args.directory / "index.html").read_bytes()
+    ):
+        sys.exit("The directory URL did not serve the uploaded index.")
+    if f'href="/{args.slug}/"'.encode() not in request("GET", "/"):
+        sys.exit("The gallery did not list the artifact.")
+    print(f"https://{SITES}/{args.slug}/")
 
 
 if __name__ == "__main__":

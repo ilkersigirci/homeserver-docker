@@ -55,7 +55,7 @@
         },
         "MCP": {
           "type": "{{ if eq .filestash_admin \"true\" }}virtualfs{{ end }}",
-          "specs": "{{ range split \" \" \"/jet/media/sites/ /jet/uncategorized/ /tank/uncategorized/ /tank/dev/\" }}{{ . }} {\"type\":\"local\",\"path\":\"/mnt{{ . }}\",\"password\":{{ printf \"%q\" $.ENV_LOCAL_BACKEND_SECRET }}}\n{{ end }}"
+          "specs": "{{ range split \" \" \"/jet/media/sites/ /jet/uncategorized/ /tank/uncategorized/ /tank/dev/\" }}{{ . }} {\"type\":\"local\",\"path\":\"/mnt{{ . }}\",\"writable\":\"true\",\"password\":{{ printf \"%q\" $.ENV_LOCAL_BACKEND_SECRET }}}\n{{ end }}"
         }
       }
     }

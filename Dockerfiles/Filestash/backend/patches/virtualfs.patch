@@ -1,11 +1,10 @@
-Filestash virtualfs ships without its enterprise plugin helpers. Use the
-native OpenID role mapping to admit readers, the connector's own chroot
-for each mount and kernel.Nothing for operations absent from this build.
-Decode each mount once per session restore, independent of driver count.
-Keep the real driver type when opening a mount. Only open subdirectories.
+Use the personal VFS plugin without enterprise middleware. Keep native
+mount resolution and chroot. Require both an explicitly writable mount
+and a per-request write grant. Use the same atomic local saves as Drive.
+Leave browser sessions and unconfigured backends read-only.
 
-Retire this patch when the distributed connector includes its dependencies
-and supports a read-only profile. Verify both the storage and MCP tests.
+Retire when the distributed connector supports these permissions and
+safe saves directly. Test virtual roots, storage boundaries and MCP.
 
 diff --git a/filestash-enterprise/plugins/plg_backend_virtualfs/index.go b/filestash-enterprise/plugins/plg_backend_virtualfs/index.go
 index 6805efa..b2e3d44 100644
@@ -127,3 +126,73 @@ index bfab8d9..8de31e6 100644
 +	Backend.Register("mock", &kernel.Nothing{})
  	t.Cleanup(func() { delete(Backend.Drivers(), "mock") })
  }
+diff --git a/filestash-enterprise/plugins/plg_backend_virtualfs/utils.go b/filestash-enterprise/plugins/plg_backend_virtualfs/utils.go
+index 5bbe702..639111a 100644
+--- a/filestash-enterprise/plugins/plg_backend_virtualfs/utils.go
++++ b/filestash-enterprise/plugins/plg_backend_virtualfs/utils.go
+@@ -10,8 +10,10 @@ package plg_backend_virtualfs
+ 
+ import (
++	"context"
+ 	"io"
+ 	"os"
+ 
+ 	. "github.com/mickael-kerjean/filestash/server/common"
++	"github.com/mickael-kerjean/filestash/server/pkg/files"
+ )
+ 
+@@ -25,7 +27,16 @@ func withChroot(chroot string) func(IBackend) IBackend {
+ }
+ 
++type writeKey struct{}
++
++// The caller grants writes for this request only. The mount must opt in separately.
++func WithWriteAccess(ctx context.Context, overwrite bool) context.Context {
++	return context.WithValue(ctx, writeKey{}, overwrite)
++}
++
+ type chrootBackend struct {
+-	root  string
+-	inner IBackend
++	writeContext context.Context
++	overwrite    bool
++	root         string
++	inner        IBackend
+ }
+ 
+@@ -43,5 +54,11 @@ func (this *chrootBackend) Init(params map[string]string, app *App) (IBackend, e
+ 		return nil, err
+ 	}
+-	return &chrootBackend{root: this.root, inner: b}, nil
++	mount := &chrootBackend{root: this.root, inner: b}
++	if params["writable"] == "true" && app.Context != nil {
++		if overwrite, ok := app.Context.Value(writeKey{}).(bool); ok {
++			mount.writeContext, mount.overwrite = app.Context, overwrite
++		}
++	}
++	return mount, nil
+ }
+ 
+@@ -71,4 +88,7 @@ func (this *chrootBackend) Stat(path string) (os.FileInfo, error) {
+ 
+ func (this *chrootBackend) Mkdir(path string) error {
++	if this.writeContext == nil || path == "/" {
++		return ErrPermissionDenied
++	}
+ 	path, err := this.chroot(path)
+ 	if err != nil {
+@@ -99,9 +119,13 @@ func (this *chrootBackend) Mv(from string, to string) error {
+ 
+ func (this *chrootBackend) Save(path string, f io.Reader) error {
++	saver, ok := this.inner.(files.AtomicSaver)
++	if this.writeContext == nil || path == "/" || !ok {
++		return ErrPermissionDenied
++	}
+ 	path, err := this.chroot(path)
+ 	if err != nil {
+ 		return err
+ 	}
+-	return this.inner.Save(path, f)
++	return saver.SaveAtomic(this.writeContext, path, f, !this.overwrite)
+ }
+ 

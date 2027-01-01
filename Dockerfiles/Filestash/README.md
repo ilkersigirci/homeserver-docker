@@ -5,8 +5,10 @@
 The [Dockerfile](Dockerfile) pins the personal-use SFTP and Virtual
 Filesystem plugin archives by SHA-256. The [VFS patch](backend/patches/virtualfs.patch)
 uses the connector's own mounts and directory confinement. Its distribution
-omits the enterprise middleware package. Drive assigns the reader role
-through its OpenID mapping and the build excludes VFS write operations.
+omits the enterprise middleware package. The OpenID mapping admits admins
+and marks writable mounts. Only the stateless MCP transport grants writes
+for individual calls. The [SDK patch](backend/patches/streamable-http.patch)
+supplies the official protocol and Skills implementation.
 
 ### Check for an upstream change
 
@@ -21,7 +23,7 @@ through its OpenID mapping and the build excludes VFS write operations.
     license. A change to ZIP timestamps alone can alter the digest.
 4. Update the checksum and any affected patches together. Build the image,
     check SFTP key authentication and nonempty directory protection or
-    MCP consent and read-only folder access, then save the approved ZIP
+    MCP consent, write boundaries and atomic saves, then save the approved ZIP
     under its new digest. These backups are manual and stay
     outside Git. Keep the previous copy for comparison and recovery.
 

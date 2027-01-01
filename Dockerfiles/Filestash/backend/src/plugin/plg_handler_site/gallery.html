@@ -43,7 +43,7 @@ section {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(340px,1
   <h1>Artifacts</h1>
   <p>Interactive maps, reports and experiments from the homelab.</p>
   <nav><small id="count" role="status"></small><input type="search" placeholder="Find an artifact" aria-label="Find an artifact"></nav>
-  <section><!-- cards --></section>
+  <section>{{range .}}<a class="card" href="/{{.Slug}}/"><span>/{{.Slug}}/</span><b>{{.Title}}</b></a>{{end}}</section>
 </main>
 <script>
 const input = document.querySelector("input")

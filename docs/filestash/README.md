@@ -205,17 +205,24 @@ plain text or CSV export back over the original would lose information.
 
 ## MCP
 
-Use a client with dynamic registration, S256 PKCE and bearer authentication
-on every request. If Drive rejects a saved registration, remove the
-connection in the client and add it again. Reconnect after enabling
-SSO-only mode. If Drive restarts during consent, start the flow again.
+In Bifrost, choose **MCP Servers → MCP Catalog → Add MCP Server**.
+Use **HTTP (Streamable)** with the [MCP endpoint](../../Dockerfiles/Filestash/backend/patches/mcp.patch)
+on the Drive origin and **OAuth 2.0**. Leave **Maintain Persistent Connection**
+off. If discovery blocks the private address, allow the exact Drive hostname
+under **MCP Servers → MCP Settings**. Keep the registration tab open until
+the catalog lists the server. A failed connection rolls back the entry.
 
-Only a Pocket ID admin can authorize the read-only [virtual filesystem](https://www.filestash.app/docs/guide/virtual-filesystem.html).
-Preview the folders by choosing MCP at sign-in. OAuth opens that connection
-directly and replaces the active Drive session in the same browser.
-Verify the callback host before approving. In Bifrost, limit
-access to the intended virtual keys. A shared OAuth connection lets every
-allowed caller read the same files.
+Only a Pocket ID admin can authorize the [virtual filesystem](https://www.filestash.app/docs/guide/virtual-filesystem.html).
+Preview the folders by choosing MCP at sign-in. OAuth replaces the active
+Drive session in the same browser. Check the callback host and permissions
+before approving. Each transport needs its own grant. Legacy SSE stays
+read-only. Reconnect after changing transports or enabling SSO-only mode.
+If Drive restarts during consent, start the flow again.
+
+Limit Bifrost access to the intended virtual keys. A shared OAuth connection
+lets every allowed caller act as the same user. Restrict write tools to
+trusted callers and require approval before replacing files, especially
+in development trees and published sites.
 
 An [MCP credential](../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/authorization.go)
 keeps the approved mount list until session expiry, even after browser
@@ -223,7 +230,8 @@ sign-out. Reauthorize after changing the [mounts](../../configs/filestash/settin
 For a Google Drive folder, add a separate VFS mount with its own virtual
 name and an absolute folder path ending in a slash. Use the Google Drive
 mapping's refresh-token template and keep the role check on the connection.
-Only mount folders whose entire contents may be sent to a model.
+New mounts default to read-only. Only mount folders whose entire contents
+may be sent to a model.
 
 ## Transfers
 
@@ -313,8 +321,12 @@ with a separate password and allow reading, editing and uploading.
 Save both IDs and the publishing password in the [mapped vault item](../../ansible/host_vars/nas.yml)
 and recreate Filestash. A new local backend password also requires new shares.
 
-Use the [publishing skill](../skills/publish-artifact/SKILL.md) to upload
-a build and update the gallery. To refresh the map after changing the fleet,
+Use the [publishing skill](../skills/publish-artifact/SKILL.md) through
+MCP. Clients without Skills support can read the same Markdown as an MCP
+resource. The [local command](../skills/publish-artifact/scripts/publish-artifact)
+is available for large builds on the NAS. Only that command needs the
+publisher share. The reader builds the gallery on demand, so upload the
+entry page last. To refresh the map after changing the fleet,
 run the [map builder](../../scripts/filestash/homelab.py) with a new output
 directory and publish that directory over the existing homelab artifact.
 The map reflects Compose includes, even if an app's profile is inactive.

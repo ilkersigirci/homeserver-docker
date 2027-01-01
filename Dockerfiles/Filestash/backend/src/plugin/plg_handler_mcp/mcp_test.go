@@ -48,7 +48,7 @@ func TestMCPVirtualFolders(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "file"), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
-		fmt.Fprintf(&specs, "/%s/docs/ {\"type\":\"local\",\"path\":%q,\"password\":\"fixture\"}\n", name, dir+"/")
+		fmt.Fprintf(&specs, "/%s/docs/ {\"type\":\"local\",\"path\":%q,\"password\":\"fixture\",\"writable\":\"true\"}\n", name, dir+"/")
 	}
 	if err := os.WriteFile(filepath.Join(root, "private"), []byte("outside"), 0600); err != nil {
 		t.Fatal(err)
@@ -80,6 +80,6 @@ func TestMCPVirtualFolders(t *testing.T) {
 	const file = "/one/docs/file"
 	if b.Mkdir("/one/docs/sub/") == nil || b.Touch(file) == nil || b.Mv(file, "/two/docs/x") == nil ||
 		b.Save(file, strings.NewReader("modified")) == nil || b.Rm(file) == nil {
-		t.Fatal("the virtual backend must reject writes independently of tool registration")
+		t.Fatal("a virtual backend without a write grant must refuse mutations")
 	}
 }

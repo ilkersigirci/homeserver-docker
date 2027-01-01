@@ -17,10 +17,11 @@ RUN go generate ./server/...
 # Filestash personal-use plugins by Mickael Kerjean (CC BY-NC 4.0).
 ADD --checksum=sha256:574b44779500342f391b21d438ec3d4a549453dce677621840acd2cb4042edf5 https://downloads.filestash.app/latest/plugins/plg_gateway_sftp.zip /tmp/sftp.zip
 ADD --checksum=sha256:a652fe04ea0e856a367a2dcbe3c7b911e696b3090230a95cfd01e1696d1b660f https://downloads.filestash.app/latest/plugins/plg_backend_virtualfs.zip /tmp/vfs.zip
-# Compile only the VFS reader. The write and cross-backend transfer implementations stay out of the binary.
+# Leave deletion, moves and cross-backend transfers out of the VFS.
 RUN mkdir -p filestash-enterprise/plugins && cd filestash-enterprise/plugins && \
     unzip -q /tmp/sftp.zip && \
-    unzip -q /tmp/vfs.zip '*/LICENSE' '*/index.go' '*/index_ls.go' '*/index_cat.go' '*/utils.go' '*/index_test.go'
+    unzip -q /tmp/vfs.zip '*/LICENSE' '*/index.go' '*/index_ls.go' '*/index_cat.go' \
+        '*/index_mkdir.go' '*/index_save.go' '*/utils.go' '*/index_test.go'
 
 # Filestash bundles epub.js 0.3.88, which ignores its reader's allowScriptedContent and runs a book's scripts as Drive.
 ADD --checksum=sha256:180b33059ca15e2b4f129eb7fef6cae0bf6005c02af5194d13e5cb48378d538f https://registry.npmjs.org/epubjs/-/epubjs-0.3.93.tgz /tmp/epubjs.tgz
@@ -47,7 +48,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     ./server/plugin/plg_backend_gdrive ./server/plugin/plg_backend_local ./filestash-enterprise/plugins/plg_backend_virtualfs \
     ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
     ./server/plugin/plg_middleware_transfer ./server/plugin/plg_tracer_opentelemetry \
-    ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp \
+    ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp ./server/plugin/plg_handler_site \
     ./server/plugin/plg_search_local
 
 ARG ENABLE_FILE_MANAGER_EXTENSIONS=true

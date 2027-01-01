@@ -1,7 +1,7 @@
-Only the read-only Virtual Filesystem can authorize MCP. Start the mapped
+Only the Virtual Filesystem can authorize MCP. Start the mapped
 OpenID login directly and verify the backend at consent and on each tool
 and completion request. Reject credentials issued for other connections.
-Restrict registration to the read tools and their corresponding prompts.
+Keep SSE read-only. Bind stateless write consent to its own resource.
 Keep shares out of MCP, pass the user to tracing and bind the event stream
 to its bearer. Bind the callback at registration, preserve the PKCE
 challenge across sign-in and exchange a one-time code for an MCP bearer.
@@ -11,7 +11,7 @@ Retire as upstream supplies equivalent OAuth, session and read-only controls.
 Check consent, old grants, tool discovery, completion and session expiry.
 
 diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go
-index 68918d9..f3316e7 100644
+index 68918d9..463c694 100644
 --- a/server/plugin/plg_handler_mcp/handler.go
 +++ b/server/plugin/plg_handler_mcp/handler.go
 @@ -2,5 +2,4 @@ package plg_handler_mcp
@@ -45,7 +45,7 @@ index 68918d9..f3316e7 100644
 +	}
  	request := JSONRPCRequest{}
  	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-@@ -34,15 +45,24 @@ func (this *Server) messageHandler(_ *App, w http.ResponseWriter, r *http.Reques
+@@ -34,15 +45,20 @@ func (this *Server) messageHandler(_ *App, w http.ResponseWriter, r *http.Reques
  		return
  	}
 -	this.GetSession(sessionID).Chan <- request
@@ -62,11 +62,7 @@ index 68918d9..f3316e7 100644
  func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  	token := ExtractToken(r)
 -	if token == "" {
-+	storage, err := DecryptString(accessKey(this.resource(r)), token)
-+	var app *App
-+	if err == nil {
-+		app, err = getBackend(r, storage)
-+	}
++	app, err := this.open(r)
 +	if err != nil {
  		Log.Debug("plg_handler_mcp::sse msg=invalid_token")
  		w.Header().Set("Content-Type", "application/json")
@@ -75,7 +71,7 @@ index 68918d9..f3316e7 100644
 +		this.unauthorized(w, r)
  		json.NewEncoder(w).Encode(JSONRPCResponse{
  			JSONRPC: "2.0",
-@@ -55,10 +75,11 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -55,10 +71,12 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  	}
  
 -	userSession := this.GetSession(uuid.New().String())
@@ -83,6 +79,7 @@ index 68918d9..f3316e7 100644
 -	if b, err := getBackend(userSession.Token); err == nil {
 -		userSession.HomeDir, _ = GetHome(b, "/")
 -		userSession.CurrDir = ToString(userSession.HomeDir, "/")
++	storage := app.Authorization
 +	userSession := this.newSession(uuid.New().String(), token, r.Context().Done())
 +	defer this.RemoveSession(&userSession)
 +	userSession.HomeDir, err = GetHome(app.Backend, app.Session["path"])
@@ -92,21 +89,21 @@ index 68918d9..f3316e7 100644
 +	userSession.CurrDir = ToString(userSession.HomeDir, "/")
  
  	w.Header().Set("Content-Type", "text/event-stream")
-@@ -72,5 +93,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -72,5 +90,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  		select {
  		case request := <-userSession.Chan:
 -			b, err := getBackend(userSession.Token)
 +			app, err := getBackend(r, storage)
  			if err != nil {
  				if err == ErrNotAuthorized {
-@@ -83,5 +104,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -83,5 +101,5 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  				break
  			}
 -			userSession.Backend = b
 +			userSession.Backend = app.Backend
  
  			switch request.Method {
-@@ -167,7 +188,7 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -167,7 +185,7 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  							Message: fmt.Sprintf("Unknown tool: %s", request.Params["name"]),
  						})
 -					} else if res, err := tool.Run(request.Params, &userSession); err != nil {
@@ -116,19 +113,19 @@ index 68918d9..f3316e7 100644
 +							Content: []TextContent{{Type: "text", Text: err.Error()}},
  							IsError: true,
  						})
-@@ -202,5 +223,4 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -202,5 +220,4 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  			}
  		case <-r.Context().Done():
 -			this.RemoveSession(&userSession)
  			return
  		case <-time.After(15 * time.Second):
-@@ -212,5 +232,4 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -212,5 +229,4 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  				})
  				time.Sleep(2 * time.Second)
 -				this.RemoveSession(&userSession)
  				if hi, ok := w.(http.Hijacker); ok {
  					if conn, rw, err := hi.Hijack(); err == nil {
-@@ -227,15 +246,12 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
+@@ -227,15 +243,12 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
  }
  
 -func getBackend(token string) (IBackend, error) {
@@ -152,7 +149,7 @@ index 68918d9..f3316e7 100644
 +	return ctx, err
  }
 diff --git a/server/plugin/plg_handler_mcp/handler_auth.go b/server/plugin/plg_handler_mcp/handler_auth.go
-index 73d3966..fc431a7 100644
+index 73d3966..5cab0dc 100644
 --- a/server/plugin/plg_handler_mcp/handler_auth.go
 +++ b/server/plugin/plg_handler_mcp/handler_auth.go
 @@ -6,35 +6,21 @@ import (
@@ -247,7 +244,7 @@ index 73d3966..fc431a7 100644
 -		http.Error(w, "redirect_uri is required", http.StatusBadRequest)
 +func (this *Server) AuthorizeHandler(_ *App, w http.ResponseWriter, r *http.Request) {
 +	q := r.URL.Query()
-+	if _, err := callbackURL(q, this.resource(r)); err != nil || q.Get("response_type") != "code" {
++	if _, err := callbackURL(q, this.grantResource(r, q)); err != nil || q.Get("response_type") != "code" {
 +		http.Error(w, "Invalid authorization request", http.StatusBadRequest)
  		return
  	}
@@ -277,7 +274,7 @@ index 73d3966..fc431a7 100644
  	}
 -	if grantType := r.FormValue("grant_type"); grantType != "authorization_code" {
 -		http.Error(w, "Invalid Grant Type", http.StatusBadRequest)
-+	resource := this.resource(r)
++	resource := this.grantResource(r, r.PostForm)
 +	storage, ok := redeem(r.PostForm, resource)
 +	if !ok {
 +		oauthError(w, "invalid_grant")
@@ -293,7 +290,7 @@ index 73d3966..fc431a7 100644
 +	w.Header().Set("Cache-Control", "no-store")
  	w.Header().Set("Content-Type", "application/json")
  	json.NewEncoder(w).Encode(map[string]interface{}{
-@@ -109,69 +95,71 @@ func (this Server) TokenHandler(_ *App, w http.ResponseWriter, r *http.Request)
+@@ -109,69 +95,75 @@ func (this Server) TokenHandler(_ *App, w http.ResponseWriter, r *http.Request)
  }
  
 -func (this Server) RegisterHandler(ctx *App, w http.ResponseWriter, r *http.Request) {
@@ -352,7 +349,7 @@ index 73d3966..fc431a7 100644
  	}
 -	code, err := EncryptString(KEY_FOR_CODE, ctx.Authorization)
 +	params := req.URL.Query()
-+	resource := this.resource(req)
++	resource := this.grantResource(req, params)
 +	uri, err := callbackURL(params, resource)
  	if err != nil {
 -		SendErrorResult(res, ErrNotValid)
@@ -362,13 +359,17 @@ index 73d3966..fc431a7 100644
 +	res.Header().Set("Cache-Control", "no-store")
 +	res.Header().Set("Referrer-Policy", "same-origin")
 +	if req.Method == http.MethodGet {
++		access := "list and read files"
++		if resource == this.baseURL(req)+WithBase("/mcp") {
++			access = "list, read, create and overwrite files and create folders"
++		}
 +		html, _ := TmplExec(`
 +            <h1>Authorize access</h1>
 +            <form method="post">
-+                <p>Allow <code>{{ .host | html }}</code> to list and read files in the MCP folders?</p>
++                <p>Allow <code>{{ .host | html }}</code> to {{ .access | html }} in all your MCP folders?</p>
 +                <button name="consent" value="allow">Allow</button>
 +                <button name="consent" value="deny">Deny</button>
-+            </form>`, map[string]string{"host": uri.Host})
++            </form>`, map[string]string{"host": uri.Host, "access": access})
 +		res.Header().Set("Content-Type", "text/html; charset=utf-8")
 +		res.Header().Set("X-Frame-Options", "DENY")
 +		res.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
@@ -494,7 +495,7 @@ index c912eeb..5d6e005 100644
  	if err != nil {
  		return nil, err
 diff --git a/server/plugin/plg_handler_mcp/index.go b/server/plugin/plg_handler_mcp/index.go
-index e1e35c5..746ff91 100644
+index e1e35c5..ca3200f 100644
 --- a/server/plugin/plg_handler_mcp/index.go
 +++ b/server/plugin/plg_handler_mcp/index.go
 @@ -2,4 +2,5 @@ package plg_handler_mcp
@@ -503,8 +504,24 @@ index e1e35c5..746ff91 100644
 +	"net/http"
  	"sync"
  
-@@ -33,11 +34,11 @@ func init() {
- 		r.HandleFunc("/.well-known/oauth-protected-resource/sse", NewMiddlewareChain(srv.WellKnownOAuthProtectedResourceHandler, m)).Methods("GET", "OPTIONS")
+@@ -26,18 +27,25 @@ func init() {
+ 		}
+ 		srv := Server{}
+-		m := []Middleware{WithCORS}
++		api, err := srv.streamable()
++		if err != nil {
++			Log.Error("plg_handler_mcp::streamable %s", err)
++			return err
++		}
++		m := []Middleware{srv.checkOrigin, WithCORS}
++		r.HandleFunc("/mcp", NewMiddlewareChain(api, m)).Methods("GET", "POST", "DELETE", "OPTIONS")
+ 		r.HandleFunc("/sse", NewMiddlewareChain(srv.sseHandler, m)).Methods("GET", "OPTIONS")
+ 		r.HandleFunc("/messages", NewMiddlewareChain(srv.messageHandler, m)).Methods("POST", "OPTIONS")
++		m = []Middleware{WithCORS}
+ 		r.HandleFunc("/.well-known/oauth-authorization-server", NewMiddlewareChain(srv.WellKnownOAuthAuthorizationServerHandler, m)).Methods("GET", "OPTIONS")
+ 		r.HandleFunc("/.well-known/oauth-protected-resource", NewMiddlewareChain(srv.WellKnownOAuthProtectedResourceHandler, m)).Methods("GET", "OPTIONS")
+-		r.HandleFunc("/.well-known/oauth-protected-resource/sse", NewMiddlewareChain(srv.WellKnownOAuthProtectedResourceHandler, m)).Methods("GET", "OPTIONS")
++		r.HandleFunc("/.well-known/oauth-protected-resource/{transport:mcp|sse}", NewMiddlewareChain(srv.WellKnownOAuthProtectedResourceHandler, m)).Methods("GET", "OPTIONS")
  
 -		r.HandleFunc("/mcp/token", NewMiddlewareChain(srv.TokenHandler, m)).Methods("POST")
 +		r.HandleFunc("/mcp/token", NewMiddlewareChain(srv.TokenHandler, m)).Methods("POST", "OPTIONS")

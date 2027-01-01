@@ -33,11 +33,17 @@ func registerClient(t *testing.T, redirects ...any) string {
 }
 
 func TestCodeExchange(t *testing.T) {
+	for _, endpoint := range []string{"/sse", "/mcp"} {
+		t.Run(endpoint, func(t *testing.T) { testCodeExchange(t, endpoint) })
+	}
+}
+
+func testCodeExchange(t *testing.T, endpoint string) {
 	s := &Server{}
 	verifier := oauth2.GenerateVerifier()
 	const redirect = "https://client.example/callback?a=one&b=two"
 	client := registerClient(t, redirect)
-	resource := s.resource(httptest.NewRequest("GET", "/sse", nil))
+	resource := s.resource(httptest.NewRequest("GET", endpoint, nil))
 	params := url.Values{
 		"response_type": {"code"}, "client_id": {client}, "redirect_uri": {redirect}, "resource": {resource},
 		"state": {"one+two&three"}, "code_challenge_method": {"S256"},
@@ -62,6 +68,7 @@ func TestCodeExchange(t *testing.T) {
 	app := &core.App{Authorization: storage, Session: map[string]string{"type": "virtualfs"}}
 	s.CallbackHandler(app, w, httptest.NewRequest("GET", next, nil))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "client.example") ||
+		strings.Contains(w.Body.String(), "overwrite") != (endpoint == "/mcp") ||
 		strings.Contains(w.Body.String(), app.Authorization) || strings.Contains(w.Body.String(), "code=") {
 		t.Fatal("invalid consent page")
 	}
@@ -83,7 +90,7 @@ func TestCodeExchange(t *testing.T) {
 	}
 	u, err := consent("same-origin", "allow").Result().Location()
 	if err != nil || u.Query().Get("state") != params.Get("state") || u.Query().Get("b") != "two" ||
-		u.Query().Get("iss")+"/sse" != resource || !u.Query().Has("code") {
+		u.Query().Get("iss")+endpoint != resource || !u.Query().Has("code") {
 		t.Fatal("lost issuer, code, state or redirect query")
 	}
 	form := url.Values{
@@ -104,6 +111,13 @@ func TestCodeExchange(t *testing.T) {
 			t.Fatalf("accepted wrong %s", key)
 		}
 		form.Set(key, original)
+	}
+	if endpoint == "/mcp" {
+		form.Del("resource")
+		if exchange().Code != 400 {
+			t.Fatal("stateless grant exchanged without its resource")
+		}
+		form.Set("resource", resource)
 	}
 	// One winner even for overlapping requests.
 	result := make(chan *httptest.ResponseRecorder, 2)

@@ -134,6 +134,7 @@ services:
       FILESTASH_THEME: Drive
       # Prevent accidental revocation of the site reader and publisher in the admin console.
       FILESTASH_PROTECTED_SHARES: "$FILESTASH_ARTIFACTS_SHARE_ID $FILESTASH_PUBLISH_SHARE_ID"
+      FILESTASH_ARTIFACTS_SHARE_ID: $FILESTASH_ARTIFACTS_SHARE_ID
       FILESTASH_DISCOVERY_URL: https://pocketid.$BASE_DOMAINNAME/.well-known/openid-configuration
       FILESTASH_CLIENT_ID: $FILESTASH_CLIENT_ID
       FILESTASH_CLIENT_SECRET: $FILESTASH_CLIENT_SECRET

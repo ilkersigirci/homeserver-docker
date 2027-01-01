@@ -1,0 +1,87 @@
+The official Go SDK supplies stateless HTTP and the Skills extension.
+Pin the revision containing extensions/skills until the next tagged release.
+Apply after the OpenID and telemetry dependencies. Remove when Filestash
+provides both features. Check discovery, skill verification and tool access.
+
+diff --git a/go.mod b/go.mod
+index 9e52e7c..83171a2 100644
+--- a/go.mod
++++ b/go.mod
+@@ -36,4 +36,5 @@ require (
+ 	github.com/mickael-kerjean/saml v0.0.0-20260520051605-4bc7afad2552
+ 	github.com/mitchellh/hashstructure v1.1.0
++	github.com/modelcontextprotocol/go-sdk v1.9.1-0.20270101175529-c4988706a90f
+ 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646
+ 	github.com/oschwald/maxminddb-golang/v2 v2.6.0
+@@ -59,4 +60,5 @@ require (
+ 	go.opentelemetry.io/otel/sdk v1.43.0
+ 	go.opentelemetry.io/otel/trace v1.43.0
++	go.yaml.in/yaml/v3 v3.0.6
+ 	golang.org/x/crypto v0.59.0
+ 	golang.org/x/image v0.39.0
+@@ -120,4 +122,5 @@ require (
+ 	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
+ 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
++	github.com/google/jsonschema-go v0.4.4 // indirect
+ 	github.com/google/s2a-go v0.1.9 // indirect
+ 	github.com/googleapis/enterprise-certificate-proxy v0.3.15 // indirect
+@@ -148,4 +151,6 @@ require (
+ 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+ 	github.com/russellhaering/goxmldsig v1.6.0 // indirect
++	github.com/segmentio/asm v1.1.3 // indirect
++	github.com/segmentio/encoding v0.5.4 // indirect
+ 	github.com/sergi/go-diff v1.4.0 // indirect
+ 	github.com/spacemonkeygo/monkit/v3 v3.0.25-0.20251022131615-eb24eb109368 // indirect
+@@ -155,4 +160,5 @@ require (
+ 	github.com/wayneashleyberry/terminal-dimensions v1.1.0 // indirect
+ 	github.com/yeqown/reedsolomon v1.0.0 // indirect
++	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
+ 	github.com/zeebo/blake3 v0.2.4 // indirect
+ 	github.com/zeebo/errs v1.4.0 // indirect
+@@ -165,5 +171,4 @@ require (
+ 	go.opentelemetry.io/otel/sdk/metric v1.43.0 // indirect
+ 	go.opentelemetry.io/proto/otlp v1.10.0 // indirect
+-	go.yaml.in/yaml/v3 v3.0.5 // indirect
+ 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
+ 	golang.org/x/text v0.44.0 // indirect
+diff --git a/go.sum b/go.sum
+index 2921f7e..c1bdbb5 100644
+--- a/go.sum
++++ b/go.sum
+@@ -181,4 +181,6 @@ github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX
+ github.com/google/go-webdav v0.0.0-20160907200412-681b11915b6c h1:nC1q7YR7gieCBkY3J0uaZ4LNPqksw9fIajwD+uTAyp0=
+ github.com/google/go-webdav v0.0.0-20160907200412-681b11915b6c/go.mod h1:3pOcSgFH+gpa/XcluAF1nmFLHY2zj3Wng7zphBUjFew=
++github.com/google/jsonschema-go v0.4.4 h1:k03Le9wYXSzMRJZB4BoxSAKSj74rfP6iSLQpxAkRYRA=
++github.com/google/jsonschema-go v0.4.4/go.mod h1:r5quNTdLOYEz95Ru18zA0ydNbBuYoo9tgaYcxEYhJVE=
+ github.com/google/martian/v3 v3.3.3 h1:DIhPTQrbPkgs2yJYdXU/eNACCG5DVQjySNRNlflZ9Fc=
+ github.com/google/martian/v3 v3.3.3/go.mod h1:iEPrYcgCF7jA9OtScMFQyAlZZ4YXTKEtJ1E6RWzmBA0=
+@@ -296,4 +298,6 @@ github.com/mickael-kerjean/saml v0.0.0-20260520051605-4bc7afad2552/go.mod h1:HYs
+ github.com/mitchellh/hashstructure v1.1.0 h1:P6P1hdjqAAknpY/M1CGipelZgp+4y9ja9kmUZPXP+H0=
+ github.com/mitchellh/hashstructure v1.1.0/go.mod h1:xUDAozZz0Wmdiufv0uyhnHkUTN6/6d8ulp4AwfLKrmA=
++github.com/modelcontextprotocol/go-sdk v1.9.1-0.20270101175529-c4988706a90f h1:aDIKAAwrSVfRuOk7xf41mnslcNDqWXGdUM0mZRXHGUM=
++github.com/modelcontextprotocol/go-sdk v1.9.1-0.20270101175529-c4988706a90f/go.mod h1:B07sxtqs92/OgLLsDauanq31OHhjyv/VRbVqcY6/2dg=
+ github.com/ncruces/go-strftime v1.0.0 h1:HMFp8mLCTPp341M/ZnA4qaf7ZlsbTc+miZjCLOFAw7w=
+ github.com/ncruces/go-strftime v1.0.0/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
+@@ -344,4 +348,8 @@ github.com/russellhaering/goxmldsig v1.6.0/go.mod h1:TrnaquDcYxWXfJrOjeMBTX4mLBe
+ github.com/secsy/goftp v0.0.0-20200609142545-aa2de14babf4 h1:PT+ElG/UUFMfqy5HrxJxNzj3QBOf7dZwupeVC+mG1Lo=
+ github.com/secsy/goftp v0.0.0-20200609142545-aa2de14babf4/go.mod h1:MnkX001NG75g3p8bhFycnyIjeQoOjGL6CEIsdE/nKSY=
++github.com/segmentio/asm v1.1.3 h1:WM03sfUOENvvKexOLp+pCqgb/WDjsi7EK8gIsICtzhc=
++github.com/segmentio/asm v1.1.3/go.mod h1:Ld3L4ZXGNcSLRg4JBsZ3//1+f/TjYl0Mzen/DQy1EJg=
++github.com/segmentio/encoding v0.5.4 h1:OW1VRern8Nw6ITAtwSZ7Idrl3MXCFwXHPgqESYfvNt0=
++github.com/segmentio/encoding v0.5.4/go.mod h1:HS1ZKa3kSN32ZHVZ7ZLPLXWvOVIiZtyJnO1gPH1sKt0=
+ github.com/sergi/go-diff v1.4.0 h1:n/SP9D5ad1fORl+llWyN+D6qoUETXNZARKjyY2/KVCw=
+ github.com/sergi/go-diff v1.4.0/go.mod h1:A0bzQcvG0E7Rwjx0REVgAGH58e96+X0MeOfepqsbeW4=
+@@ -397,4 +405,6 @@ github.com/yeqown/go-qrcode/writer/standard v1.4.0/go.mod h1:PnbqAQGDQ/1osHXVfuD
+ github.com/yeqown/reedsolomon v1.0.0 h1:x1h/Ej/uJnNu8jaX7GLHBWmZKCAWjEJTetkqaabr4B0=
+ github.com/yeqown/reedsolomon v1.0.0/go.mod h1:P76zpcn2TCuL0ul1Fso373qHRc69LKwAw/Iy6g1WiiM=
++github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
++github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
+ github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
+ github.com/yuin/goldmark v1.2.1/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
+@@ -440,4 +450,6 @@ go.opentelemetry.io/proto/otlp v1.10.0/go.mod h1:/CV4QoCR/S9yaPj8utp3lvQPoqMtxXd
+ go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
+ go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
++go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
++go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
+ golang.org/x/crypto v0.0.0-20190308221718-c2843e01d9a2/go.mod h1:djNgcEr1/C05ACkg1iLfiJU5Ep61QUkGW8qpdssI0+w=
+ golang.org/x/crypto v0.0.0-20191011191535-87dc89f01550/go.mod h1:yigFU9vqHzYiE8UmvKecakEJjdnWj3jj499lnFckfCI=

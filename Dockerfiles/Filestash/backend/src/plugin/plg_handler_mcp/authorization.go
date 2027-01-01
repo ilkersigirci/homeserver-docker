@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mickael-kerjean/filestash/server/pkg/core"
 	"github.com/mickael-kerjean/filestash/server/pkg/env"
 	"github.com/mickael-kerjean/filestash/server/pkg/utils"
 	"golang.org/x/oauth2"
@@ -24,12 +25,52 @@ type grant struct {
 	token, client, redirect, challenge, resource string
 }
 
+func transportPath(r *http.Request) string {
+	switch r.URL.Path {
+	case env.WithBase("/sse"), env.WithBase("/messages"), env.WithBase("/.well-known/oauth-protected-resource/sse"):
+		return "/sse"
+	}
+	return "/mcp"
+}
+
 func (s *Server) resource(r *http.Request) string {
-	return s.baseURL(r) + env.WithBase("/sse")
+	return s.baseURL(r) + env.WithBase(transportPath(r))
+}
+
+// Only legacy SSE clients may omit the resource indicator. validResource
+// rejects any other audience before issuing or redeeming a code.
+func (s *Server) grantResource(r *http.Request, q url.Values) string {
+	base := s.baseURL(r)
+	if endpoint := base + env.WithBase("/mcp"); q.Get("resource") == endpoint {
+		return endpoint
+	}
+	return base + env.WithBase("/sse")
+}
+
+func (s *Server) checkOrigin(next core.HandlerFunc) core.HandlerFunc {
+	return func(app *core.App, w http.ResponseWriter, r *http.Request) {
+		if origins := r.Header.Values("Origin"); len(origins) > 1 || len(origins) == 1 && origins[0] != s.baseURL(r) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		next(app, w, r)
+	}
+}
+
+func (s *Server) open(r *http.Request) (*core.App, error) {
+	if len(r.Header.Values("Authorization")) != 1 {
+		return nil, utils.ErrNotAuthorized
+	}
+	storage, err := utils.DecryptString(accessKey(s.resource(r)), ExtractToken(r))
+	if err != nil {
+		return nil, err
+	}
+	return getBackend(r, storage)
 }
 
 func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("WWW-Authenticate", "Bearer resource_metadata=\""+s.baseURL(r)+"/.well-known/oauth-protected-resource/sse\"")
+	metadata := s.baseURL(r) + "/.well-known/oauth-protected-resource" + env.WithBase(transportPath(r))
+	w.Header().Set("WWW-Authenticate", "Bearer resource_metadata=\""+metadata+"\"")
 	w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate")
 	w.WriteHeader(http.StatusUnauthorized)
 }
@@ -95,8 +136,6 @@ func register(redirects []any) (string, error) {
 	return utils.EncryptString(clientKey(), string(data))
 }
 
-// Older SSE clients omit the resource. The server still binds the grant
-// and the resulting bearer to its sole MCP endpoint.
 func validResource(q url.Values, resource string) bool {
 	return len(q["resource"]) <= 1 && (q.Get("resource") == "" || q.Get("resource") == resource)
 }

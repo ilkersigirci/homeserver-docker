@@ -1,0 +1,21 @@
+Render the gallery at the reader share's root after site authorization.
+A new site appears when its index is saved, regardless of the uploader.
+Other shares and nested sites keep Filestash's static site behavior.
+
+Remove when the native autoindex supports a filtered gallery. Check the
+reader, unrelated shares and an artifact with a title containing HTML.
+
+diff --git a/server/plugin/plg_handler_site/index.go b/server/plugin/plg_handler_site/index.go
+index 08147b9..303d74c 100644
+--- a/server/plugin/plg_handler_site/index.go
++++ b/server/plugin/plg_handler_site/index.go
+@@ -58,4 +58,9 @@ func SiteHandler(app *App, w http.ResponseWriter, r *http.Request) {
+ 		}
+ 	}
++	if app.Share.Id != "" && app.Share.Id == os.Getenv("FILESTASH_ARTIFACTS_SHARE_ID") &&
++		path == EnforceDirectory(app.Session["path"])+"index.html" {
++		serveGallery(app, w)
++		return
++	}
+ 	if f, err := app.Backend.Cat(path); err == nil {
+ 		w.Header().Set("Content-Type", GetMimeType(path))
