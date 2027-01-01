@@ -58,21 +58,43 @@ func parse(text string, hide bool) filter {
 	return f
 }
 
-// For a small folder it costs less to filter its bounded path range than
-// to walk a dataset-wide posting list for a common term such as "jpg".
+// A common term can match millions of names outside the requested folder
+// or filter. Probe a bounded index range before choosing the query plan.
 type subtree struct {
 	lo, hi string
-	small  bool
+	index  string
 }
 
-func (v *volume) subtree(ctx context.Context, base string) (subtree, error) {
+func (v *volume) subtree(ctx context.Context, base string, f filter) (subtree, error) {
 	scope := strings.TrimPrefix(base, v.root+"/")
-	if scope == "" || scope == base {
-		return subtree{}, nil
+	var r subtree
+	if scope != "" && scope != base {
+		r.lo, r.hi = scope, strings.TrimSuffix(scope, "/")+"0"
 	}
-	r := subtree{lo: scope, hi: strings.TrimSuffix(scope, "/") + "0"}
-	err := v.db.QueryRowContext(ctx, `SELECT NOT EXISTS(
-		SELECT 1 FROM names WHERE path>=? AND path<? LIMIT 1 OFFSET 2048)`, r.lo, r.hi).Scan(&r.small)
+	// Bound the cost of the probe itself, particularly for root queries
+	// spanning multiple datasets. Never count the whole matching set.
+	var small bool
+	var err error
+	if f.text != "" && f.ext != "" {
+		err = v.db.QueryRowContext(ctx, `SELECT NOT EXISTS(
+			SELECT 1 FROM names WHERE ext=? LIMIT 1 OFFSET 2048)`, f.ext).Scan(&small)
+		if small {
+			r.index = "by_ext"
+		}
+	} else if f.text != "" && f.kind == "folder" {
+		err = v.db.QueryRowContext(ctx, `SELECT NOT EXISTS(
+			SELECT 1 FROM names WHERE dir=1 LIMIT 1 OFFSET 2048)`).Scan(&small)
+		if small {
+			r.index = "by_type"
+		}
+	}
+	if err == nil && r.index == "" && r.lo != "" {
+		err = v.db.QueryRowContext(ctx, `SELECT NOT EXISTS(
+			SELECT 1 FROM names WHERE path>=? AND path<? LIMIT 1 OFFSET 8192)`, r.lo, r.hi).Scan(&small)
+		if small {
+			r.index = "by_path"
+		}
+	}
 	return r, err
 }
 
@@ -98,7 +120,7 @@ func page(ctx context.Context, volumes []*volume, base, text, cursor string, hid
 	}
 	scopes := make([]subtree, len(volumes))
 	for i, v := range volumes {
-		scope, err := v.subtree(ctx, base)
+		scope, err := v.subtree(ctx, base, f)
 		if err != nil {
 			return nil, "", err
 		}
@@ -167,8 +189,9 @@ func (f filter) statement(scope subtree, pos position, limit int) (string, []any
 	if scope.lo != "" {
 		add("path>=? AND path<?", scope.lo, scope.hi)
 	}
-	if scope.small {
-		from += " INDEXED BY by_path"
+	// Exact names already have a point lookup in by_name.
+	if scope.index != "" && pos.Phase != exact {
+		from += " INDEXED BY " + scope.index
 	} else if pos.Phase != contains {
 		from += " INDEXED BY by_name"
 	}
@@ -206,13 +229,13 @@ func (f filter) statement(scope subtree, pos position, limit int) (string, []any
 			}
 			var match []string
 			for _, t := range terms {
-				if !scope.small && utf8.RuneCountInString(t) >= 3 {
+				if scope.index == "" && utf8.RuneCountInString(t) >= 3 {
 					match = append(match, `"`+strings.ReplaceAll(t, `"`, `""`)+`"`)
 				} else {
 					add("instr(names.key,?)>0", t)
 				}
 			}
-			if scope.small {
+			if scope.index != "" {
 				add("id>?", pos.ID)
 			} else {
 				from = "grams CROSS JOIN names ON id=grams.rowid"

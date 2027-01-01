@@ -118,7 +118,10 @@ func (e *engine) reconcile(ctx context.Context, requested time.Time) {
 		Log.Warning("search: queued refresh expired before starting")
 		for _, v := range e.volumes {
 			if v.deferred && v.passes != nil {
-				v.mark("missed", v.status.Load().Scanned)
+				// A pass already in progress may have covered this request.
+				if scanned := v.status.Load().Scanned; scanned < requested.Unix() {
+					v.mark("missed", scanned)
+				}
 			}
 		}
 		return

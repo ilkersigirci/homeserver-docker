@@ -2,6 +2,7 @@ package plg_search_local
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -104,6 +105,38 @@ func TestHiddenComponents(t *testing.T) {
 		check(t, err)
 		if len(rows) != 1 || rows[0].Path() != v.root+"/"+want {
 			t.Fatalf("unexpected visible results in %q: %v", scope, rows)
+		}
+	}
+}
+
+func TestFilteredPages(t *testing.T) {
+	v := fixture(t)
+	b, err := v.begin(t.Context(), true)
+	check(t, err)
+	for i := 0; i < 60; i++ {
+		for _, name := range []string{"keep/photo.pdf", "skip/photo.pdf", "keep/photo.jpg", "keep/photos"} {
+			dir, file, _ := strings.Cut(name, "/")
+			check(t, b.save(fmt.Sprintf("%s/%d/%s", dir, i, file), file == "photos", 1, 1))
+		}
+	}
+	_, err = b.finish()
+	check(t, err)
+	for _, q := range []string{"hot ext:pdf", "pho type:folder", "hot type:folder"} {
+		seen := map[string]bool{}
+		cursor := ""
+		for _, size := range []int{50, 10} {
+			files, next, err := page(t.Context(), []*volume{v}, v.root+"/keep/", q, cursor, false)
+			check(t, err)
+			if len(files) != size || (next == "") != (size == 10) {
+				t.Fatalf("query %q: got %d rows, next=%q", q, len(files), next)
+			}
+			for _, f := range files {
+				if !strings.HasPrefix(f.Path(), v.root+"/keep/") || seen[f.Path()] || f.IsDir() != strings.Contains(q, "type:folder") {
+					t.Fatalf("query %q: unexpected result %q", q, f.Path())
+				}
+				seen[f.Path()] = true
+			}
+			cursor = next
 		}
 	}
 }
@@ -224,6 +257,32 @@ func startWorker(t *testing.T, v *volume) {
 	t.Cleanup(func() { cancel(); <-finished })
 }
 
+func TestRemovedDuringRead(t *testing.T) {
+	v := fixture(t)
+	dir := filepath.Join(v.root, "removed")
+	check(t, os.Mkdir(dir, 0700))
+	fd, err := openDirectory(unix.AT_FDCWD, dir)
+	check(t, err)
+	defer unix.Close(fd)
+	check(t, os.Remove(dir))
+	b, err := v.begin(t.Context(), true)
+	check(t, err)
+	defer b.tx.Rollback()
+	check(t, b.save("unrelated", false, 1, 1))
+	check(t, b.save("removed", true, 1, 1))
+	check(t, b.save("removed/file", false, 1, 1))
+	s := scan{b, &watcher{fd: -1, failure: unix.ENOSPC}}
+	check(t, s.walk(fd, "removed"))
+	if err := s.walk(fd, ""); !errors.Is(err, unix.ENOENT) {
+		t.Fatalf("expected a missing root to abort, got %v", err)
+	}
+	_, err = b.finish()
+	check(t, err)
+	expect(t, v, "", "unrelated", "unrelated")
+	expect(t, v, "", "removed")
+	expect(t, v, "", "file")
+}
+
 // An absent deferred source remains searchable across automatic passes.
 // Only an explicit current request may attempt to open it.
 func TestDeferredIndex(t *testing.T) {
@@ -242,7 +301,13 @@ func TestDeferredIndex(t *testing.T) {
 	if v.status.Load().State != "cached" {
 		t.Fatal("unsolicited deferred scan")
 	}
-	e.reconcile(t.Context(), time.Now().Add(-time.Hour))
+	requested := time.Now().Add(-time.Hour)
+	e.reconcile(t.Context(), requested)
+	if v.status.Load().State != "cached" {
+		t.Fatal("expired duplicate request hid a newer scan")
+	}
+	v.mark("cached", requested.Unix()-1)
+	e.reconcile(t.Context(), requested)
 	if v.status.Load().State != "missed" {
 		t.Fatal("expired request")
 	}

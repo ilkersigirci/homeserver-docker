@@ -66,6 +66,11 @@ func (s scan) walk(fd int, rel string) error {
 		if err == io.EOF {
 			return nil
 		}
+		// Linux returns ENOENT if rmdir wins between open and getdents.
+		// Drop just that subtree. Losing the mount root must still abort.
+		if rel != "" && errors.Is(err, unix.ENOENT) {
+			return s.erase(rel, true)
+		}
 		if err != nil {
 			return err
 		}
@@ -109,15 +114,15 @@ func (s scan) visit(parent int, name, rel string, recurse bool) error {
 				return err
 			}
 		}
-		if recurse {
-			if err = s.walk(child, rel); err != nil {
-				return err
-			}
+		if err = s.save(rel, true, st.Size, int64(st.Mtim.Sec)); err != nil || !recurse {
+			return err
 		}
-	} else if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return s.walk(child, rel)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return s.skip(unix.EXDEV, rel)
 	}
-	return s.save(rel, dir, st.Size, int64(st.Mtim.Sec))
+	return s.save(rel, false, st.Size, int64(st.Mtim.Sec))
 }
 
 func (s scan) skip(err error, rel string) error {
