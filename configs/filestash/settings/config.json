@@ -29,7 +29,7 @@
       }
     },
     "attribute_mapping": {
-      "related_backend": "local, S3, samba",
+      "related_backend": "local, S3, samba, Google Drive",
       "params": {
         "local": {
           "type": "local",
@@ -48,6 +48,10 @@
           "host": "{{ .ENV_FILESTASH_SMB_HOST }}",
           "username": "{{ .ENV_FILESTASH_SMB_USERNAME }}",
           "password": "{{ .ENV_FILESTASH_SMB_PASSWORD }}"
+        },
+        "Google Drive": {
+          "type": "{{ if eq .filestash_admin \"true\" }}gdrive{{ end }}",
+          "refresh": "{{ .ENV_FILESTASH_GDRIVE_REFRESH_TOKEN }}"
         }
       }
     }
@@ -55,6 +59,7 @@
   "connections": [
     { "label": "S3", "type": "s3" },
     { "label": "local", "type": "local" },
-    { "label": "samba", "type": "samba" }
+    { "label": "samba", "type": "samba" },
+    { "label": "Google Drive", "type": "gdrive" }
   ]
 }

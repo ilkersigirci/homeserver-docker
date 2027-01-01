@@ -30,6 +30,12 @@ env_vars_mapping:
     item: "pocketid.ilker"
   FILESTASH_CLIENT_SECRET:
     item: "pocketid.ilker"
+  FILESTASH_GDRIVE_CLIENT_ID:
+    item: "google.ilker4fun"
+  FILESTASH_GDRIVE_CLIENT_SECRET:
+    item: "google.ilker4fun"
+  FILESTASH_GDRIVE_REFRESH_TOKEN:
+    item: "google.ilker4fun"
   FILESTASH_LOCAL_BACKEND_SECRET:
     item: "Homeserver.nas"
   FILESTASH_PUBLISH_PASSWORD:

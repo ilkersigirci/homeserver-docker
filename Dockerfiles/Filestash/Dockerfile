@@ -39,7 +39,8 @@ RUN git apply /tmp/backend/*.patch
 # The image plugins link static archives with GNU ld's -l:filename syntax.
 ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go test -tags fts5 ./server/pkg/config ./server/pkg/files ./server/plugin/plg_authenticate_openid ./server/plugin/plg_backend_local \
+    go test -tags fts5 ./server/pkg/config ./server/pkg/files ./server/plugin/plg_authenticate_openid \
+    ./server/plugin/plg_backend_gdrive ./server/plugin/plg_backend_local \
     ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
     ./server/plugin/plg_middleware_transfer ./server/plugin/plg_tracer_opentelemetry \
     ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp \

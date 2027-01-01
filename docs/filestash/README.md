@@ -181,6 +181,28 @@ Apply the changes and test in a private window.
 Restart Filestash if the provider changes its advertised endpoints.
 Signing key rotation is automatic.
 
+## Google Drive
+
+Use a dedicated Google OAuth client with the Drive API enabled. Grant
+[offline access](https://developers.google.com/identity/protocols/oauth2/web-server#offline)
+with your own client and store the credentials in the
+[NAS vault fields](../../ansible/host_vars/nas.yml). Reauthorize with
+the same client if Google revokes the refresh token.
+
+Choose Google Drive at `/login` and sign in through Pocket ID. The
+[storage mapping](../../configs/filestash/settings/config.json) uses the
+same verified membership as the admin console. All admins use one Google
+account with read and write access. Removing membership blocks new logins.
+Existing sessions, MCP grants and shared links can outlive that change.
+Revoke the Google grant and replace the refresh token to cut off access.
+
+Restore deleted items in [Google Drive Trash](https://developers.google.com/workspace/drive/api/guides/delete).
+If Google refuses to trash an item, Filestash leaves it in place.
+Use Google Drive to rename duplicate items in the same folder, or to
+rename items hidden because their names contain a slash or are exactly
+`.` or `..`. Edit Docs, Sheets and Slides in Google Workspace. Saving a
+plain text or CSV export back over the original would lose information.
+
 ## MCP
 
 Use a client with dynamic registration, S256 PKCE and bearer authentication

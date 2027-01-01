@@ -38,9 +38,9 @@ func TestS3Range(t *testing.T) {
 	}
 
 	// A content filter must see the full original and can still reject it.
-	kernel.Hooks.Register.ProcessFileContentBeforeSend(func(r io.ReadCloser, _ *core.App, _ *http.ResponseWriter, req *http.Request) (io.ReadCloser, bool, error) {
+	kernel.Hooks.Register.ProcessFileContentBeforeSend(func(r io.ReadCloser, ctx *core.App, _ *http.ResponseWriter, req *http.Request) (io.ReadCloser, bool, error) {
 		path := req.URL.Query().Get("path")
-		if path != "/bucket/filtered" && path != "/bucket/blocked" {
+		if ctx != app || (path != "/bucket/filtered" && path != "/bucket/blocked") {
 			return r, false, nil
 		}
 		defer r.Close()
