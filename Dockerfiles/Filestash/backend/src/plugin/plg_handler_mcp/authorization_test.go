@@ -49,9 +49,9 @@ func TestCodeExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The chooser carries the callback as a single next parameter.
+	// The mapped login carries the callback as a single next parameter.
 	next := location.Query().Get("next")
-	if !strings.HasPrefix(next, "/api/mcp?") {
+	if location.Path != "/api/session/auth/" || location.Query().Get("label") != "MCP" || !strings.HasPrefix(next, "/api/mcp?") {
 		t.Fatalf("missing callback in %s", location)
 	}
 	w = httptest.NewRecorder()
@@ -59,7 +59,7 @@ func TestCodeExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := &core.App{Authorization: storage}
+	app := &core.App{Authorization: storage, Session: map[string]string{"type": "virtualfs"}}
 	s.CallbackHandler(app, w, httptest.NewRequest("GET", next, nil))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "client.example") ||
 		strings.Contains(w.Body.String(), app.Authorization) || strings.Contains(w.Body.String(), "code=") {

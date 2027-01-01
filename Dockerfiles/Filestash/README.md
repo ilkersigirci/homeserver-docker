@@ -2,27 +2,27 @@
 
 ## External plugin archives
 
-The build downloads one external plugin, the SFTP gateway.
-The [Dockerfile](Dockerfile) pins its ZIP by SHA-256 with `ADD --checksum`.
-If the publisher replaces the ZIP at that URL, Docker rejects it before
-unpacking it or applying the [gateway](backend/patches/sftp-gateway.patch)
-and [removal](backend/patches/sftp-remove.patch) patches.
+The [Dockerfile](Dockerfile) pins the personal-use SFTP and Virtual
+Filesystem plugin archives by SHA-256. The [VFS patch](backend/patches/virtualfs.patch)
+uses the connector's own mounts and directory confinement. Its distribution
+omits the enterprise middleware package. Drive assigns the reader role
+through its OpenID mapping and the build excludes VFS write operations.
 
 ### Check for an upstream change
 
 1. Download the ZIP from the Dockerfile URL into a temporary directory.
     A cached Docker build can reuse the approved archive without checking
     what the publisher serves today.
-2. Run `sha256sum plg_gateway_sftp.zip` and compare it with the Dockerfile.
-    To see earlier pins, run `git log -p -G 'plg_gateway_sftp\.zip' -- Dockerfile`
-    from this directory.
+2. Compare the archive's `sha256sum` with the Dockerfile. Run
+    `git log -p -- Dockerfile` from this directory to see earlier pins.
 3. If the digest differs, find the approved ZIP on the NAS under
     `backups/filestash/plugins/<sha256>/`. Unpack it into `old/` and the fresh
     download into `new/`. Run `diff -ru old/ new/` to review the source and
     license. A change to ZIP timestamps alone can alter the digest.
 4. Update the checksum and any affected patches together. Build the image,
-    test key authentication and nonempty directory protection, then save the
-    approved ZIP under its new digest. These backups are manual and stay
+    check SFTP key authentication and nonempty directory protection or
+    MCP consent and read-only folder access, then save the approved ZIP
+    under its new digest. These backups are manual and stay
     outside Git. Keep the previous copy for comparison and recovery.
 
 ## Updating Filestash

@@ -1,85 +1,85 @@
 package plg_handler_mcp
 
 import (
+	"fmt"
 	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/iotest"
 
+	_ "github.com/mickael-kerjean/filestash/filestash-enterprise/plugins/plg_backend_virtualfs"
+	"github.com/mickael-kerjean/filestash/server/pkg/config"
 	"github.com/mickael-kerjean/filestash/server/pkg/core"
 	"github.com/mickael-kerjean/filestash/server/pkg/kernel"
-	"github.com/mickael-kerjean/filestash/server/pkg/utils"
-	local "github.com/mickael-kerjean/filestash/server/plugin/plg_backend_local"
+	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_backend_local"
+	"golang.org/x/crypto/bcrypt"
 )
 
-// Record paths without performing any operations on the host.
-type recordingBackend struct {
-	kernel.Nothing
-	from, to string
-}
-
-func (b *recordingBackend) Ls(p string) ([]os.FileInfo, error) {
-	b.from = p
-	return nil, nil
-}
-
-func (b *recordingBackend) Mv(from, to string) error {
-	b.from, b.to = from, to
-	return nil
-}
-
-func TestDriveBackend(t *testing.T) {
-	for _, tc := range []struct{ path, root string }{
-		{"/mapped/", "/mapped/"}, {"/mapped", "/mapped/"}, {"", "/"},
-	} {
-		raw := &recordingBackend{}
-		app := &core.App{Backend: raw, Session: map[string]string{"path": tc.path}}
-		b := newDriveBackend(app)
-		if _, err := b.Ls("/"); err != nil || raw.from != tc.root || app.Session["path"] != tc.path {
-			t.Fatalf("incorrect storage root for %q", tc.path)
-		}
-		if err := b.Mv("folder/a", "/b"); err != nil || raw.from != tc.root+"folder/a" || raw.to != tc.root+"b" {
-			t.Fatal("both move paths must be relative to the storage mapping")
-		}
-		for _, p := range []string{"/", "/folder/../"} {
-			if b.Mv(p, "/b") == nil || b.Mv("/b", p) == nil {
-				t.Fatal("must reject moves of the root")
-			}
-		}
-		if tc.root != "/" && (b.Mv("/../other", "/b") == nil || b.Mv("/b", "/../other") == nil) {
-			t.Fatal("must reject moves outside the mapping")
+func TestMCPConsentRequiresVFS(t *testing.T) {
+	for _, backend := range []string{"local", "s3", "samba", "gdrive", ""} {
+		params := map[string]string{"type": backend}
+		app := &core.App{Session: params, Authorization: "existing session"}
+		w := httptest.NewRecorder()
+		new(Server).CallbackHandler(app, w, httptest.NewRequest("GET", "/api/mcp", nil))
+		if w.Code != 403 || isMCPStorage(params) {
+			t.Fatalf("unexpected MCP access for %q", backend)
 		}
 	}
 }
 
-func TestMovePreservesDestination(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"a", "b"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
+func TestMCPVirtualFolders(t *testing.T) {
+	// Exercise Filestash's actual local driver and VFS with temporary files.
+	hash, err := bcrypt.GenerateFromPassword([]byte("fixture"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := config.Config.Get("auth.admin").String()
+	config.Config.Get("auth.admin").Set(string(hash))
+	t.Cleanup(func() { config.Config.Get("auth.admin").Set(old) })
+	root := t.TempDir()
+	var specs strings.Builder
+	for _, name := range []string{"one", "two"} {
+		dir := filepath.Join(root, name)
+		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.WriteFile(filepath.Join(dir, "file"), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&specs, "/%s/docs/ {\"type\":\"local\",\"path\":%q,\"password\":\"fixture\"}\n", name, dir+"/")
 	}
-	b := newDriveBackend(&core.App{Backend: &local.Local{}, Session: map[string]string{"path": dir}})
-	if err := b.Mv("/a", "/b"); err != utils.ErrConflict {
-		t.Fatalf("expected conflict, got %v", err)
-	}
-}
-
-func TestInterruptedSave(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "file")
-	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "private"), []byte("outside"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	b := newDriveBackend(&core.App{Context: t.Context(), Backend: &local.Local{}, Session: map[string]string{"path": dir}})
-	input := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))
-	if err := b.Save("/file", input); err != io.ErrUnexpectedEOF {
+	b, err := kernel.Backend.Get("virtualfs").Init(map[string]string{"specs": specs.String()}, &core.App{Context: t.Context()})
+	if err != nil {
 		t.Fatal(err)
 	}
-	entries, _ := os.ReadDir(dir)
-	if content, err := os.ReadFile(path); err != nil || string(content) != "original" || len(entries) != 1 {
-		t.Fatal("interrupted MCP save damaged the original or left a partial file")
+	if entries, err := b.Ls("/"); err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected root: %v, %v", entries, err)
+	}
+	for _, name := range []string{"one", "two"} {
+		r, err := b.Cat("/" + name + "/docs/file")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		if err != nil || string(data) != name {
+			t.Fatalf("wrong file for %s", name)
+		}
+	}
+	for _, path := range []string{"/private", "/one/docs/../private", "/one/docs-other/file"} {
+		if r, err := b.Cat(path); err == nil {
+			r.Close()
+			t.Fatalf("read outside mount: %s", path)
+		}
+	}
+	const file = "/one/docs/file"
+	if b.Mkdir("/one/docs/sub/") == nil || b.Touch(file) == nil || b.Mv(file, "/two/docs/x") == nil ||
+		b.Save(file, strings.NewReader("modified")) == nil || b.Rm(file) == nil {
+		t.Fatal("the virtual backend must reject writes independently of tool registration")
 	}
 }

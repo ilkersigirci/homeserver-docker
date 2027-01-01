@@ -101,7 +101,7 @@ func validResource(q url.Values, resource string) bool {
 	return len(q["resource"]) <= 1 && (q.Get("resource") == "" || q.Get("resource") == resource)
 }
 
-// The browser returns through the storage chooser, so check both legs.
+// The browser returns through OpenID, so check both legs.
 func callbackURL(q url.Values, resource string) (*url.URL, error) {
 	if !validResource(q, resource) || q.Get("code_challenge_method") != "S256" || !challengePattern.MatchString(q.Get("code_challenge")) {
 		return nil, utils.ErrNotValid
@@ -141,4 +141,10 @@ func redeem(form url.Values, resource string) (string, bool) {
 	}
 	codes.Cache.Delete(code)
 	return g.token, true
+}
+
+// The native VFS mount table is the entire MCP namespace. Refuse other
+// Drive sessions, including bearers minted before VFS was enabled.
+func isMCPStorage(params map[string]string) bool {
+	return params["type"] == "virtualfs" && (params["path"] == "" || params["path"] == "/")
 }

@@ -1,0 +1,129 @@
+Filestash virtualfs ships without its enterprise plugin helpers. Use the
+native OpenID role mapping to admit readers, the connector's own chroot
+for each mount and kernel.Nothing for operations absent from this build.
+Decode each mount once per session restore, independent of driver count.
+Keep the real driver type when opening a mount. Only open subdirectories.
+
+Retire this patch when the distributed connector includes its dependencies
+and supports a read-only profile. Verify both the storage and MCP tests.
+
+diff --git a/filestash-enterprise/plugins/plg_backend_virtualfs/index.go b/filestash-enterprise/plugins/plg_backend_virtualfs/index.go
+index 6805efa..b2e3d44 100644
+--- a/filestash-enterprise/plugins/plg_backend_virtualfs/index.go
++++ b/filestash-enterprise/plugins/plg_backend_virtualfs/index.go
+@@ -10,28 +10,18 @@ package plg_backend_virtualfs
+ 
+ import (
+-	"context"
+ 	"encoding/json"
+ 	"strings"
+ 
+-	"github.com/mickael-kerjean/filestash/filestash-enterprise/plugins/utils"
+ 	. "github.com/mickael-kerjean/filestash/server/common"
++	"github.com/mickael-kerjean/filestash/server/pkg/kernel"
+ )
+ 
+ func init() {
+-	Backend.Register("virtualfs", utils.Wrap(
+-		&VirtualFS{},
+-		utils.WithAuditUser,
+-		utils.WithDenylist,
+-		utils.WithAllowlist,
+-	))
+-	Hooks.Register.Onload(func() {
+-		ConfigBackgroundTransfer()
+-		ConfigPreserveSource()
+-	})
++	Backend.Register("virtualfs", &VirtualFS{})
+ }
+ 
+ type VirtualFS struct {
++	kernel.Nothing
+ 	backends map[string]func() (IBackend, error)
+-	ctx      context.Context
+ }
+ 
+@@ -51,32 +41,26 @@ func (this VirtualFS) Init(params map[string]string, app *App) (IBackend, error)
+ 				continue
+ 			}
+-			for bid, bt := range Backend.Drivers() {
+-				params := map[string]string{}
+-				if err := json.Unmarshal([]byte(s[1]), &params); err != nil {
+-					Log.Warning("plg_backend_virtualfs::init mount=%s action=unmarshall err=%s", s[0], err.Error())
+-					continue
+-				}
+-				if bid == params["type"] {
+-					if _, exists := backends[s[0]]; exists {
+-						Log.Warning("plg_backend_virtualfs::init action=check err=duplicate+mount+point mount=%s", s[0])
+-						return nil, ErrConflict
+-					}
+-					backends[s[0]] = func() (IBackend, error) {
+-						params["type"] = "virtualfs"
+-						return utils.Wrap(bt,
+-							withChroot(params["path"]),
+-							utils.WithAuthorisation,
+-						).Init(params, app)
+-					}
+-					break
++			params := map[string]string{}
++			if err := json.Unmarshal([]byte(s[1]), &params); err != nil {
++				return nil, ErrNotValid
++			}
++			bt, ok := Backend.Drivers()[params["type"]]
++			if !ok {
++				return nil, ErrNotValid
++			}
++			if _, exists := backends[s[0]]; exists {
++				return nil, ErrConflict
++			}
++			backends[s[0]] = func() (IBackend, error) {
++				root := params["path"]
++				if !strings.HasPrefix(root, "/") || !strings.HasSuffix(root, "/") || root == "/" {
++					return nil, ErrNotAllowed
+ 				}
++				return withChroot(root)(bt).Init(params, app)
+ 			}
+ 		}
+ 		this.backends = backends
+ 	}
+-	this.ctx = app.Context
+-	if ConfigBackgroundTransfer() {
+-		this.ctx = context.Background()
+-	} else if len(this.backends) == 0 {
++	if len(this.backends) == 0 {
+ 		return nil, ErrFilesystemError
+ 	}
+@@ -125,11 +109,9 @@ func (this VirtualFS) backend(path string) (IBackend, string, string, error) {
+ }
+ 
+-func (this VirtualFS) Meta(path string) Metadata {
+-	backend, _, path, err := this.backend(path)
+-	if err != nil {
+-		return Metadata{}
+-	} else if obj, ok := backend.(interface{ Meta(path string) Metadata }); ok {
+-		return obj.Meta(path)
++func (this VirtualFS) Meta(string) Metadata {
++	return Metadata{
++		CanCreateFile: NewBool(false), CanCreateDirectory: NewBool(false),
++		CanRename: NewBool(false), CanMove: NewBool(false),
++		CanUpload: NewBool(false), CanDelete: NewBool(false),
+ 	}
+-	return Metadata{}
+ }
+diff --git a/filestash-enterprise/plugins/plg_backend_virtualfs/index_test.go b/filestash-enterprise/plugins/plg_backend_virtualfs/index_test.go
+index bfab8d9..8de31e6 100644
+--- a/filestash-enterprise/plugins/plg_backend_virtualfs/index_test.go
++++ b/filestash-enterprise/plugins/plg_backend_virtualfs/index_test.go
+@@ -14,4 +14,5 @@ import (
+ 
+ 	. "github.com/mickael-kerjean/filestash/server/common"
++	"github.com/mickael-kerjean/filestash/server/pkg/kernel"
+ )
+ 
+@@ -44,5 +45,5 @@ func TestInit_InvalidSpecs(t *testing.T) {
+ 
+ func setupMockBackend(t *testing.T) {
+-	Backend.Register("mock", &Nothing{})
++	Backend.Register("mock", &kernel.Nothing{})
+ 	t.Cleanup(func() { delete(Backend.Drivers(), "mock") })
+ }

@@ -1,11 +1,11 @@
-Share the local backend's write policy between Drive and MCP. User moves
+Use the same local write policy for Drive operations. User moves
 must never overwrite another file. Ordinary saves should preserve the
 original if interrupted. Leave the native TUS and differential save paths
 alone. The latter needs Backend.Mv to replace the old revision.
 
 Remove with the write helpers when upstream protects both operations.
 Check interrupted saves, upload-only shares, and moves to existing targets
-or another filesystem in the local, transfer and MCP tests.
+or another filesystem in the local and transfer tests.
 
 diff --git a/server/pkg/files/handler_mv.go b/server/pkg/files/handler_mv.go
 index a5a98e2..d30f23e 100644

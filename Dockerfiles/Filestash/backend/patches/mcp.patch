@@ -1,20 +1,16 @@
-The MCP gateway normally decodes its own bearer token and calls storage
-directly. Use Drive's session checks on connect and on each operation.
-Keep shares out of MCP and use the session root for tools and completion.
-Pass the same request identity to runTool for per-tool tracing. Bind
-message delivery to the connected bearer and stop on disconnect.
-Upstream advertises S256 but loses its challenge at the login chooser,
-accepts arbitrary callbacks and gives clients the browser session.
-Bind redirects at registration, check PKCE again at exchange and issue
-a single-use code after same-origin approval. Restrict the bearer to MCP.
+Only the read-only Virtual Filesystem can authorize MCP. Start the mapped
+OpenID login directly and verify the backend at consent and on each tool
+and completion request. Reject credentials issued for other connections.
+Restrict registration to the read tools and their corresponding prompts.
+Keep shares out of MCP, pass the user to tracing and bind the event stream
+to its bearer. Bind the callback at registration, preserve the PKCE
+challenge across sign-in and exchange a one-time code for an MCP bearer.
 
-Remove these hooks and the plg_handler_mcp overlays as upstream adds
-session validation, scoped storage, tool spans and equivalent OAuth checks.
-Check registration, credential isolation, a mapped root, a move, completion
-and session expiry.
+Retire as upstream supplies equivalent OAuth, session and read-only controls.
+Check consent, old grants, tool discovery, completion and session expiry.
 
 diff --git a/server/plugin/plg_handler_mcp/handler.go b/server/plugin/plg_handler_mcp/handler.go
-index 68918d9..685e339 100644
+index 68918d9..438c1ea 100644
 --- a/server/plugin/plg_handler_mcp/handler.go
 +++ b/server/plugin/plg_handler_mcp/handler.go
 @@ -2,5 +2,4 @@ package plg_handler_mcp
@@ -106,7 +102,7 @@ index 68918d9..685e339 100644
  				break
  			}
 -			userSession.Backend = b
-+			userSession.Backend = newDriveBackend(app)
++			userSession.Backend = app.Backend
  
  			switch request.Method {
 @@ -167,7 +188,7 @@ func (this *Server) sseHandler(_ *App, w http.ResponseWriter, r *http.Request) {
@@ -140,7 +136,7 @@ index 68918d9..685e339 100644
 +func getBackend(r *http.Request, token string) (*App, error) {
 +	ctx := &App{Context: r.Context(), Authorization: token}
 +	params, err := session.FromRequest(r, ctx)
-+	if err != nil || len(params) == 0 {
++	if err != nil || !isMCPStorage(params) {
  		return nil, ErrNotAuthorized
  	}
 -	session := map[string]string{}
@@ -155,7 +151,7 @@ index 68918d9..685e339 100644
 +	return ctx, err
  }
 diff --git a/server/plugin/plg_handler_mcp/handler_auth.go b/server/plugin/plg_handler_mcp/handler_auth.go
-index 73d3966..70d027f 100644
+index 73d3966..fc431a7 100644
 --- a/server/plugin/plg_handler_mcp/handler_auth.go
 +++ b/server/plugin/plg_handler_mcp/handler_auth.go
 @@ -6,35 +6,21 @@ import (
@@ -263,7 +259,7 @@ index 73d3966..70d027f 100644
 +		params.Set(key, q.Get(key))
 +	}
 +	next := WithBase("/api/mcp?") + params.Encode()
-+	http.Redirect(w, r, WithBase("/login?next=")+url.QueryEscape(next), http.StatusSeeOther)
++	http.Redirect(w, r, WithBase("/api/session/auth/?action=redirect&label=MCP&next=")+url.QueryEscape(next), http.StatusSeeOther)
  }
  
 -func (this Server) TokenHandler(_ *App, w http.ResponseWriter, r *http.Request) {
@@ -349,7 +345,7 @@ index 73d3966..70d027f 100644
 -	if err != nil || uri.Host == "" || (uri.Scheme != "https" && uri.Scheme != "http") {
 -		SendErrorResult(res, ErrNotValid)
 +func (this *Server) CallbackHandler(ctx *App, res http.ResponseWriter, req *http.Request) {
-+	if ctx.Share.Id != "" || ctx.Authorization == "" {
++	if ctx.Share.Id != "" || ctx.Authorization == "" || !isMCPStorage(ctx.Session) {
 +		SendErrorResult(res, ErrPermissionDenied)
  		return
  	}
@@ -368,7 +364,7 @@ index 73d3966..70d027f 100644
 +		html, _ := TmplExec(`
 +            <h1>Authorize access</h1>
 +            <form method="post">
-+                <p>Allow <code>{{ .host | html }}</code> to read, change and delete files in this storage connection?</p>
++                <p>Allow <code>{{ .host | html }}</code> to list and read files in the MCP folders?</p>
 +                <button name="consent" value="allow">Allow</button>
 +                <button name="consent" value="deny">Deny</button>
 +            </form>`, map[string]string{"host": uri.Host})
@@ -445,6 +441,57 @@ index f51b5eb..75ac05c 100644
 +	this.sessions.Store(uuid, s)
 +	return s
  }
+diff --git a/server/plugin/plg_handler_mcp/impl/prompts.go b/server/plugin/plg_handler_mcp/impl/prompts.go
+index e1aaccf..b53be61 100644
+--- a/server/plugin/plg_handler_mcp/impl/prompts.go
++++ b/server/plugin/plg_handler_mcp/impl/prompts.go
+@@ -16,5 +16,7 @@ type PromptDefinition struct {
+ 
+ func RegisterPrompt(t PromptDefinition) {
+-	listOfPrompts[t.Name] = t
++	if readTool(t.Name) {
++		listOfPrompts[t.Name] = t
++	}
+ }
+ 
+diff --git a/server/plugin/plg_handler_mcp/impl/tools.go b/server/plugin/plg_handler_mcp/impl/tools.go
+index 1b21e1f..6141127 100644
+--- a/server/plugin/plg_handler_mcp/impl/tools.go
++++ b/server/plugin/plg_handler_mcp/impl/tools.go
+@@ -11,5 +11,15 @@ var listOfTools = map[string]Tool{}
+ 
+ func RegisterTool(t Tool) {
+-	listOfTools[t.Name] = t
++	if readTool(t.Name) {
++		listOfTools[t.Name] = t
++	}
++}
++
++func readTool(name string) bool {
++	switch name {
++	case "ls", "cat", "pwd", "cd":
++		return true
++	}
++	return false
+ }
+ 
+diff --git a/server/plugin/plg_handler_mcp/impl/tools_fs.go b/server/plugin/plg_handler_mcp/impl/tools_fs.go
+index c912eeb..5d6e005 100644
+--- a/server/plugin/plg_handler_mcp/impl/tools_fs.go
++++ b/server/plugin/plg_handler_mcp/impl/tools_fs.go
+@@ -283,6 +283,11 @@ func ToolFSCat(params map[string]any, userSession *UserSession) (*ToolResponse,
+ 		return nil, err
+ 	}
+-	b, err := io.ReadAll(r)
++	// A single media file must not fill the server's memory or the model context.
++	const maxBytes = 1 << 20
++	b, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
+ 	r.Close()
++	if len(b) > maxBytes {
++		return nil, NewError("File exceeds the 1 MiB MCP read limit", 413)
++	}
+ 	if err != nil {
+ 		return nil, err
 diff --git a/server/plugin/plg_handler_mcp/index.go b/server/plugin/plg_handler_mcp/index.go
 index e1e35c5..746ff91 100644
 --- a/server/plugin/plg_handler_mcp/index.go
