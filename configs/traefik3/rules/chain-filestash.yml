@@ -1,0 +1,77 @@
+{{- $documents := "default-src 'none'; form-action 'none'; base-uri 'none';" }}
+{{- $drive := print "https://drive." (env "DOMAINNAME") }}
+http:
+  middlewares:
+    # Apply the route's policy last on the response, after the standard headers.
+    chain-filestash-sites:
+      chain:
+        middlewares: [csp-sandboxed-site, chain-no-auth-base, filestash-sites-directory]
+
+    # Only the UI posts WOPI forms to Collabora. Limit Drive frames to files
+    # and the editor. Workers inherit script-src. The ebook reader needs
+    # blob URLs for styles, images and fonts.
+    csp-drive:
+      headers:
+        contentSecurityPolicy: >-
+          default-src 'self';
+          style-src 'self' 'unsafe-inline' blob:;
+          img-src 'self' data: https: blob:;
+          font-src 'self' data: blob:;
+          object-src 'none';
+          base-uri 'self';
+          script-src 'self' 'unsafe-inline' data:;
+          frame-src {{ $drive }}/api/files/cat {{ $drive }}/api/wopi/iframe https://office.{{ env "DOMAINNAME" }};
+          frame-ancestors 'self' https://*.{{ env "DOMAINNAME" }};
+          form-action 'self' https://office.{{ env "DOMAINNAME" }};
+
+    # Opening a file directly must never run scripts on the Drive origin.
+    csp-raw-files:
+      headers:
+        contentSecurityPolicy: >-
+          {{ $documents }}
+          script-src 'none';
+          style-src 'unsafe-inline';
+          img-src 'self' data:;
+          media-src 'self';
+          font-src data:;
+          frame-ancestors 'self';
+
+    # Never reuse a scripted preview for a direct visit to the same URL.
+    # Even 'self' could send the Drive session cookie from WebKit.
+    csp-sandboxed-file:
+      headers: &sandbox
+        referrerPolicy: no-referrer
+        customResponseHeaders:
+          Cache-Control: private, no-store
+        contentSecurityPolicy: >-
+          sandbox allow-scripts;
+          {{ $documents }}
+          script-src 'unsafe-inline';
+          style-src 'unsafe-inline';
+          img-src data: blob:;
+          font-src data:;
+          media-src data: blob:;
+          frame-ancestors 'self';
+
+    # Reports can load bundled assets. Only the pinned reader share grants access.
+    csp-sandboxed-site:
+      headers:
+        <<: *sandbox
+        customRequestHeaders:
+          Cookie: ""
+          Authorization: ""
+        contentSecurityPolicy: >-
+          sandbox allow-scripts;
+          {{ $documents }}
+          script-src 'self' 'unsafe-inline';
+          style-src 'self' 'unsafe-inline';
+          img-src 'self' data: blob:;
+          font-src 'self' data:;
+          media-src 'self' blob:;
+          frame-ancestors 'none';
+
+    # Redirect before adding the share prefix so relative assets resolve correctly.
+    filestash-sites-directory:
+      redirectRegex:
+        regex: '^(https://[^/]+/[a-z0-9-]+)([?].*)?$'
+        replacement: '${1}/${2}'

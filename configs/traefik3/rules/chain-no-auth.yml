@@ -4,7 +4,7 @@ http:
       chain:
         middlewares: [chain-public-requests, middlewares-secure-headers]
 
-    # Pair the base with exactly one explicit csp-* profile on the router.
+    # Pair the base with exactly one route-specific CSP.
     chain-no-auth-base:
       chain:
         middlewares: [chain-public-requests, headers-standard]

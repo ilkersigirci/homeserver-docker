@@ -107,17 +107,16 @@ fetches, but a page can still navigate its frame to permitted
 destinations. WebRTC can send the page, its address and anything you type
 to another machine.
 
-The [Drive routers](../../apps/filestash.yml) pick the
-[policy](../../configs/traefik3/rules/middlewares-csp.yml) a stored file
-gets. Scripts run only for a request the browser marks as a frame opened
-by Drive itself. That tells Traefik the context, not that the preview
-asked, so no other Drive page may frame stored content with scripts on.
-A pasted address, a shared link and a page that sends its frame elsewhere
-get the static page, and so does a browser that sends no fetch metadata.
-Every route that returns stored bytes belongs to the raw-file router. Add
-a new one there and to the
-[router test](../../scripts/traefik-headers-test.sh), which runs the real
-rules.
+The [Drive routers](../../apps/filestash.yml) select a
+[browser policy](../../configs/traefik3/rules/chain-filestash.yml) for each
+request. Fetch metadata tells Traefik whether Drive opened a frame, but
+cannot distinguish the preview from another Drive page. Only the preview
+should request scripts. Pasted addresses, shared links and browsers
+without fetch metadata get a static page.
+
+When Filestash adds a route that returns stored bytes, exclude it from the
+UI router, include it in the raw-file router and add a case to the
+[router test](../../scripts/traefik-headers-test.sh).
 
 The ebook reader is the other place where Drive frames stored markup.
 Filestash asks epub.js for chapters without scripts, but the release it

@@ -4,7 +4,7 @@ http:
       chain:
         middlewares: [chain-requests, middlewares-secure-headers, middlewares-tinyauth]
 
-    # Pair the base with exactly one explicit csp-* profile on the router.
+    # Pair the base with exactly one route-specific CSP.
     chain-tinyauth-base:
       chain:
         middlewares: [chain-requests, headers-standard, middlewares-tinyauth]
