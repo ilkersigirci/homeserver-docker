@@ -48,7 +48,10 @@ def login(browser, url, password, mobile, errors):
         data={"type": "local", "path": "/mnt/", "password": password},
     )
     assert res.ok
-    page.goto("/files/")
+    with page.expect_response("**/api/files/ls?**compact=true*") as listing:
+        page.goto("/files/")
+    assert listing.value.ok
+    assert all("metadata" not in row for row in listing.value.json()["results"])
     expect(page.locator(".file-manager-header")).to_be_visible()
     expect(page.locator('[data-action="new"]')).to_have_css("font-size", "0px")
     # The installed app's status bar takes the colour at the top of the page.

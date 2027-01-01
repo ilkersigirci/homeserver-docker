@@ -1,0 +1,88 @@
+Only the browser opts into compact listings. Keep provider metadata, including
+SMB's native file info, and drop the local kernel stat structure. The legacy
+validator misses size, type, offline state and metadata.
+
+Remove with the frontend patch when upstream offers compact browser listings
+with equivalent cache validation.
+
+diff --git a/server/pkg/files/handler_ls.go b/server/pkg/files/handler_ls.go
+--- a/server/pkg/files/handler_ls.go
++++ b/server/pkg/files/handler_ls.go
+@@ -3,4 +3,5 @@
+ import (
+ 	"context"
++	"crypto/sha256"
+ 	"encoding/base64"
+ 	"encoding/json"
+@@ -9,4 +10,6 @@
+ 	"os"
+ 	"strconv"
++	"strings"
++	"syscall"
+ 	"time"
+ 
+@@ -103,7 +106,6 @@
+ 
+ 	files := make([]FileInfo, len(entries))
+-	etagger := crc32.NewIEEE()
+-	json.NewEncoder(etagger).Encode(perms)
+-	etagger.Write([]byte(path + strconv.Itoa(len(entries))))
++	compact := req.URL.Query().Get("compact") == "true"
++	omitStat := compact && ctx.Session["type"] == "local"
+ 	for i := 0; i < len(entries); i++ {
+ 		name := entries[i].Name()
+@@ -115,5 +117,4 @@
+ 					modTime = mt.UnixNano() / int64(time.Millisecond)
+ 				}
+-				etagger.Write([]byte(name + strconv.Itoa(int(modTime))))
+ 				return modTime
+ 			}(entries[i].ModTime()),
+@@ -130,8 +131,22 @@
+ 			files[i].Metadata = file.Metadata
+ 		default:
+-			files[i].Metadata = file.Sys()
++			meta := file.Sys()
++			if _, rawStat := meta.(*syscall.Stat_t); !omitStat || !rawStat {
++				files[i].Metadata = meta
++			}
+ 		}
+ 	}
+ 
++	if compact {
++		sendCompactList(res, req, files, perms)
++		return
++	}
++
++	etagger := crc32.NewIEEE()
++	json.NewEncoder(etagger).Encode(perms)
++	etagger.Write([]byte(path + strconv.Itoa(len(entries))))
++	for i := range files {
++		etagger.Write([]byte(files[i].Name + strconv.Itoa(int(files[i].Time))))
++	}
+ 	etagValue := base64.StdEncoding.EncodeToString(etagger.Sum(nil))
+ 	res.Header().Set("Etag", etagValue)
+@@ -142,2 +157,24 @@
+ 	SendSuccessResultsWithMetadata(res, files, perms)
+ }
++
++func sendCompactList(res http.ResponseWriter, req *http.Request, files []FileInfo, perms Metadata) {
++	body, err := json.Marshal(APISuccessResultsWithMetadata{Status: "ok", Results: files, Metadata: perms})
++	if err != nil {
++		SendErrorResult(res, err)
++		return
++	}
++
++	// One validator covers every returned field and all negotiated encodings.
++	sum := sha256.Sum256(body)
++	tag := `"` + base64.RawURLEncoding.EncodeToString(sum[:]) + `"`
++	res.Header().Set("ETag", "W/"+tag)
++	res.Header().Set("Cache-Control", "private, no-cache")
++	for item := range strings.SplitSeq(req.Header.Get("If-None-Match"), ",") {
++		item = strings.TrimSpace(item)
++		if item == "*" || strings.TrimPrefix(item, "W/") == tag {
++			res.WriteHeader(http.StatusNotModified)
++			return
++		}
++	}
++	res.Write(body)
++}

@@ -1,0 +1,14 @@
+Request compact listings in the file browser. Other API clients keep the
+default response. Remove together with backend/patches/compact-list.patch
+when upstream supports compact listings.
+
+diff --git a/public/assets/pages/filespage/model_files.js b/public/assets/pages/filespage/model_files.js
+--- a/public/assets/pages/filespage/model_files.js
++++ b/public/assets/pages/filespage/model_files.js
+@@ -109,5 +109,5 @@
+     ).pipe(
+         rxjs.switchMap(() => ajax({
+-            url: withURLParams(`api/files/ls?path=${encodeURIComponent(fullpath)}`),
++            url: withURLParams(`api/files/ls?path=${encodeURIComponent(fullpath)}&compact=true`),
+             method: "GET",
+             responseType: "json",

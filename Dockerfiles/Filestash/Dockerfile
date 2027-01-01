@@ -37,6 +37,7 @@ COPY --from=source /src/public/assets/lib/vendor/epub/epub.min.js /
 
 FROM source AS build
 COPY backend/tests/config_state_test.go server/pkg/config/
+COPY backend/tests/listing_test.go server/pkg/files/
 COPY backend/tests/local_*_test.go server/plugin/plg_backend_local/
 COPY backend/tests/sftp_keys_test.go server/plugin/plg_sftp_keys/
 COPY backend/tests/wopi_test.go server/plugin/plg_editor_wopi/
@@ -51,7 +52,7 @@ COPY backend/tests/search_test.go server/plugin/plg_search_local/
 # The image plugins link static archives with GNU ld's -l:filename syntax.
 ENV CGO_LDFLAGS_ALLOW="-l:lib[a-zA-Z0-9+.]+[.]a"
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go test -tags fts5 ./server/pkg/config ./server/plugin/plg_authenticate_openid ./server/plugin/plg_backend_local \
+    go test -tags fts5 ./server/pkg/config ./server/pkg/files ./server/plugin/plg_authenticate_openid ./server/plugin/plg_backend_local \
     ./server/plugin/plg_sftp_keys ./server/plugin/plg_editor_wopi ./server/plugin/plg_application_shares \
     ./server/plugin/plg_middleware_transfer ./server/plugin/plg_tracer_opentelemetry \
     ./server/plugin/plg_widget_recent ./server/plugin/plg_handler_mcp \
@@ -61,7 +62,7 @@ ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
 COPY frontend/src/ public/assets/
 COPY frontend/patches/ /tmp/frontend/
 RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/admin-*.patch \
-        /tmp/frontend/html-viewer.patch && \
+        /tmp/frontend/html-viewer.patch /tmp/frontend/compact-list.patch && \
     if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
         git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch /tmp/frontend/search.patch; \
     fi
