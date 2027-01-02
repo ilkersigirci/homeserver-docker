@@ -170,6 +170,11 @@ and every other connection at `/login` to OpenID so the chooser has no
 password forms. SSH keys and share passwords still grant access to the
 gateway and individual links respectively.
 
+Use the storage button beside Refresh to switch connections. Tabs in the
+same browser profile share the session. Finish edits and transfers before
+switching. Other file lists return to the new storage root. Reopen any
+documents left in other tabs before editing them.
+
 Sign in again after enabling SSO-only mode. Signing out clears browser
 cookies. The provider session stays active.
 

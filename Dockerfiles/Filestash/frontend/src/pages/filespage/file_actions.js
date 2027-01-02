@@ -247,7 +247,7 @@ export default function installFileActions(toolbar, selectionLength$) {
   shell.addEventListener(
     "pointerdown",
     () => {
-      pressed = !shell.querySelector(".file-actions-menu:popover-open");
+      pressed = !shell.querySelector("[popover]:popover-open");
       boxed = false;
       const el = shell.querySelector('[data-target="dragselect"]');
       if (el) box.observe(el, { attributeFilter: ["style"] });
@@ -275,11 +275,7 @@ export default function installFileActions(toolbar, selectionLength$) {
     (event) => {
       // Replacing the folder list can move focus back to the document.
       // Keep Escape and Backspace from acting on the file manager below.
-      if (
-        shell.querySelector(
-          ".move-picker[open], .file-actions-menu:popover-open",
-        )
-      ) {
+      if (shell.querySelector(".move-picker[open], [popover]:popover-open")) {
         event.stopImmediatePropagation();
         return;
       }

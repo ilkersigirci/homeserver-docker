@@ -1,11 +1,12 @@
 Filestash opens the connection chooser even when the NAS already has a
 preferred connection. Send signed-out visits to the bare home page through
 the local connection's normal authentication flow. Keep the chooser, shared
-links and error pages reachable. Encode the chooser state as one query
-value so a plus sign in a base64 callback survives the OpenID round trip.
+links and error pages reachable. Reuse the same OpenID redirect for the
+chooser and the file manager. A session type identifies the current storage
+only when one configured connection uses it.
 
 Remove when Filestash can select a default SSO connection at the root
-while keeping the other connections available at /login.
+and switch between mapped connections from the file manager.
 
 diff --git a/public/assets/pages/ctrl_homepage.js b/public/assets/pages/ctrl_homepage.js
 index 274ec67..31fa3b2 100644
@@ -27,13 +28,45 @@ index 274ec67..31fa3b2 100644
              if (is_authenticated !== true) return navigate(forwardURLParams(toHref("/login"), ["share", "next"]));
              return navigate(forwardURLParams(toHref(`/files${home}`), ["share"]));
 diff --git a/public/assets/pages/connectpage/ctrl_form.js b/public/assets/pages/connectpage/ctrl_form.js
-index 3bdfe30..8b14ce3 100644
+index 3bdfe30..3b26b19 100644
 --- a/public/assets/pages/connectpage/ctrl_form.js
 +++ b/public/assets/pages/connectpage/ctrl_form.js
-@@ -175,5 +175,5 @@ export default async function(render) {
-             const p = getURLParams();
-             if (Object.keys(p).length > 0) {
+@@ -20,2 +20,3 @@ import backend$ from "./model_backend.js";
+ import { setCurrentBackend, getCurrentBackend, getURLParams } from "./ctrl_form_state.js";
++import { authURL, storagePicker } from "./storage.js";
+ import { updateBackend } from "../filespage/cache.js";
+@@ -31,2 +32,8 @@ const connections$ = config$.pipe(
+ export default async function(render) {
++    const picker = storagePicker(getURLParams());
++    if (picker) {
++        picker.classList.add("component_page_connection_form");
++        return render(picker);
++    }
++
+     const $page = createElement(`
+@@ -172,10 +179,4 @@ export default async function(render) {
+             if (!("middleware" in formData)) return rxjs.of(formData);
+-            let url = "api/session/auth/?action=redirect";
+-            url += "&label=" + formData["label"];
+-            const p = getURLParams();
+-            if (Object.keys(p).length > 0) {
 -                url += "&state=" + btoa(JSON.stringify(p));
-+                url += "&state=" + encodeURIComponent(btoa(JSON.stringify(p)));
-             }
+-            }
              toggleLoader(true);
+-            location.href = url;
++            location.href = authURL(formData.label, getURLParams());
+             return rxjs.EMPTY;
+diff --git a/public/assets/pages/filespage/cache.js b/public/assets/pages/filespage/cache.js
+index 4ab2a23..a804186 100644
+--- a/public/assets/pages/filespage/cache.js
++++ b/public/assets/pages/filespage/cache.js
+@@ -242,3 +242,4 @@ export async function init() {
+                 backendID = session.backendID;
+-                onLogout(() => backendID = "");
++                backendType = session.backendType;
++                onLogout(() => { backendID = backendType = ""; });
+             } catch (err) {}
+@@ -254,2 +255,3 @@ export default function() {
+ let backendID = "";
++export let backendType = "";
+ export function currentBackend() {

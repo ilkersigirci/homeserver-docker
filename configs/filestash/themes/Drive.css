@@ -182,6 +182,22 @@ body:has(.file-manager-header)
         center top / 52px no-repeat;
     }
   }
+  [data-bind="component_form"] > .storage-picker {
+    padding: clamp(16px, 4vw, 26px);
+    &::before {
+      content: "";
+      margin: 8px 0 12px;
+      padding-top: 46px;
+      background-size: 48px;
+    }
+    button + button {
+      border-top: 1px solid var(--panel);
+      border-radius: 0;
+    }
+    button:hover {
+      border-radius: 14px;
+    }
+  }
   .box,
   form {
     background: none;
@@ -234,6 +250,21 @@ body:has(.file-manager-header)
     &:focus-visible {
       outline-color: var(--on-accent);
     }
+  }
+}
+
+#app .storage-picker {
+  [data-storage="s3"] {
+    --glyph-color: light-dark(#ad5700, #ffb86b);
+  }
+  [data-storage="samba"] {
+    --glyph-color: light-dark(#7446b8, #c6a7ff);
+  }
+  [data-storage="gdrive"] {
+    --glyph-color: light-dark(#137333, #81c995);
+  }
+  [data-storage="virtualfs"] {
+    --glyph-color: light-dark(#007b83, #78d9dd);
   }
 }
 

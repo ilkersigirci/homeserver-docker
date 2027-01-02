@@ -294,10 +294,12 @@ diff --git a/server/pkg/frontend/static.go b/server/pkg/frontend/static.go
 index 8aba205..35d78e8 100644
 --- a/server/pkg/frontend/static.go
 +++ b/server/pkg/frontend/static.go
-@@ -375,4 +375,18 @@ var preload = [][]string{
+@@ -375,4 +375,20 @@ var preload = [][]string{
  	{
  		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_submenu.js",
 +		"/assets/" + BUILD_REF + "/pages/adminpage/model_admin_session.js",
++		"/assets/" + BUILD_REF + "/pages/connectpage/storage.css",
++		"/assets/" + BUILD_REF + "/pages/connectpage/storage.js",
 +		"/assets/" + BUILD_REF + "/pages/filespage/controls.js",
 +		"/assets/" + BUILD_REF + "/pages/filespage/file_actions.css",
 +		"/assets/" + BUILD_REF + "/pages/filespage/file_actions.js",

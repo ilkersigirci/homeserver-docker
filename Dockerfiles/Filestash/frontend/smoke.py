@@ -1,8 +1,11 @@
 """Check a running Filestash in Chromium: smoke.py URL PASSWORD FILES. dev.py runs it."""
 
+import base64
+import json
 import sys
 import zipfile
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -43,7 +46,8 @@ def login(browser, url, password, mobile, errors):
     page.on("pageerror", errors.append)
     page.set_default_timeout(10000)
     page.goto("/login")
-    expect(page.locator(".component_page_connect")).to_be_visible()
+    # A password-based connection keeps the upstream login form.
+    expect(page.locator(".component_page_connect form button.emphasis")).to_be_visible()
     res = context.request.post(
         "/api/session", headers={"X-Requested-With": "XmlHttpRequest", "Origin": url},
         data={"type": "local", "path": "/mnt/", "password": password},
@@ -60,6 +64,64 @@ def login(browser, url, password, mobile, errors):
     expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", top)
     page.evaluate(WATCH)
     return page
+
+
+def check_storage(context, *, share=False):
+    # Use the local session, but present an SSO-only connection list.
+    page = context.new_page()
+    choices = [("s3", "S3"), ("local", "Local"), ("samba", "Samba"), ("gdrive", "Google Drive"), ("virtualfs", "MCP")]
+
+    def mapped(route):
+        data = route.fetch().json()
+        data["result"].update(
+            sso_only=True, auth=[label for _, label in choices],
+            connections=[{"type": kind, "label": label} for kind, label in choices],
+        )
+        route.fulfill(json=data)
+
+    page.route("**/api/config", mapped)
+    page.route("**/api/session", lambda route: route.fulfill(json={
+        "status": "ok", "result": {"is_authenticated": True, "backendID": "test", "backendType": "local"},
+    }))
+    # Inspect the browser navigation without contacting an identity provider.
+    redirect = "**/api/session/auth/?**"
+    page.route(redirect, lambda route: route.fulfill(status=204))
+    page.goto("/files/Projects/")
+    switch = page.get_by_role("button", name="Switch storage · Local")
+    expect(switch).to_be_visible()
+    # A different session in another tab invalidates this folder.
+    page.evaluate('new BroadcastChannel("filestash::storage").postMessage("another-backend")')
+    page.wait_for_url("**/files/")
+    switch.click()
+    menu = page.locator("#storage-menu")
+    expect(menu.locator("[aria-current]")).to_have_text("Local")
+    expect(menu.locator("[aria-current]")).to_be_disabled()
+    expect(menu.locator("button:enabled").first).to_be_focused()
+    if page.viewport_size["width"] > 480:
+        page.set_viewport_size({"width": 320, "height": 640})
+        expect(menu).to_be_in_viewport(ratio=1)
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(switch).to_be_focused()
+    switch.click()
+    with page.expect_request(redirect) as req:
+        menu.get_by_text("Google Drive").click()
+    assert parse_qs(urlsplit(req.value.url).query) == {"action": ["redirect"], "label": ["Google Drive"]}
+
+    page.goto("/login?next=/files/Notes%2B%C3%BC/")
+    picker = page.locator(".storage-picker")
+    expect(picker.locator("button")).to_have_text([label for _, label in choices])
+    assert picker.evaluate("p => p.scrollWidth <= p.clientWidth")
+    with page.expect_request(redirect) as req:
+        picker.get_by_text("MCP").click()
+    query = parse_qs(urlsplit(req.value.url).query)
+    assert query["label"] == ["MCP"]
+    assert json.loads(base64.b64decode(query["state"][0])) == {"next": "/files/Notes+ü/"}
+    if share:
+        page.goto("/files/?share=readonly")
+        expect(page.locator(".file-manager-header")).to_be_visible()
+        expect(page.locator("#storage-menu")).to_have_count(0)
+    page.close()
 
 
 def workspace_row(page, owner):
@@ -299,6 +361,7 @@ def check(url, password, files):
         preview = workspace_row(page, False)
         expect(preview).to_have_attribute("href", url + "/view/Workspace/Plan.pdf?google=Docs")
         assert preview.get_attribute("target") in (None, "_self")
+        check_storage(page.context)
         page.context.close()
 
         # A clean mobile browser should see the same account's saved paths.
@@ -331,6 +394,7 @@ def check(url, password, files):
                 "/api/share/" + name, data={"path": "/", permission: True}, headers=headers,
             )
             assert share.ok
+        check_storage(page.context, share=True)
         page.context.clear_cookies()
         for name, content in [("empty", b""), ("upload", b"shared")]:
             endpoint = "/api/files/save?share=drop&path=/" + name

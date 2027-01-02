@@ -82,8 +82,42 @@
   background: transparent;
   color: var(--light);
 }
-#app .file-manager-header [data-do="refresh"] {
+#app .file-manager-search + button {
   margin-left: auto;
+}
+#app .file-manager-header > button[popovertarget="storage-menu"] {
+  display: flex;
+  gap: 8px;
+  width: auto;
+  padding-inline: 14px 10px;
+  border-radius: 24px;
+  background: var(--panel);
+  color: var(--color);
+  font:
+    500 14px system-ui,
+    sans-serif;
+  text-transform: capitalize;
+  span {
+    max-width: 14ch;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  svg:last-child {
+    rotate: 90deg;
+  }
+  &:is(:hover, :has(+ :popover-open)) {
+    background: color-mix(in srgb, var(--color) 12%, var(--panel));
+  }
+}
+@media (max-width: 900px) {
+  #app .file-manager-header > button[popovertarget="storage-menu"] {
+    gap: 2px;
+    padding-inline: 10px 6px;
+    span {
+      display: none;
+    }
+  }
 }
 #app
   .file-manager-header
@@ -571,6 +605,21 @@
   #app .file-manager-header {
     padding: 0 10px;
     gap: 8px;
+  }
+  #app .file-manager-header:has(#storage-menu) {
+    gap: 3px;
+    padding-inline: 8px;
+    @media (max-width: 369px) {
+      .file-manager-search {
+        padding-inline: 8px;
+        svg {
+          display: none;
+        }
+        input:placeholder-shown::-webkit-search-cancel-button {
+          display: none;
+        }
+      }
+    }
   }
   #app .file-manager-home {
     width: 36px;

@@ -5,6 +5,7 @@ server. The SSH gateway uses the SDK over loopback. Scoped shares keep
 their own access rules. Keep the verified identity on the request so it
 cannot affect storage IDs or attribute a share visit to its owner.
 
+Expose the session's backend type to the storage chooser, never to shares.
 Remove the UI and session guards when authlock covers admin and restored
 sessions. Retire the identity hook when Filestash exposes the verified
 account to middleware. Test old cookies, SFTP and a published share.
@@ -152,3 +153,24 @@ index f68467d..d6cde93 100644
 +		}
  		user, pass, ok := r.BasicAuth()
  		if !ok || user != "admin" {
+diff --git a/server/pkg/session/handler_get.go b/server/pkg/session/handler_get.go
+index 3702fa9..af22bec 100644
+--- a/server/pkg/session/handler_get.go
++++ b/server/pkg/session/handler_get.go
+@@ -29,4 +29,6 @@ func SessionGet(ctx *App, res http.ResponseWriter, req *http.Request) {
+ 	} else if ctx.Share.Id != "" {
+ 		home = "/"
++	} else if SSOOnly() {
++		r.BackendType = ctx.Session["type"]
+ 	}
+ 	r.IsAuth = true
+diff --git a/server/pkg/session/types.go b/server/pkg/session/types.go
+index 1911e69..36f38c2 100644
+--- a/server/pkg/session/types.go
++++ b/server/pkg/session/types.go
+@@ -5,4 +5,5 @@ type Session struct {
+ 	IsAuth        bool    `json:"is_authenticated"`
+ 	Backend       string  `json:"backendID"`
++	BackendType   string  `json:"backendType,omitempty"`
+ 	Authorization string  `json:"authorization,omitempty"`
+ }

@@ -4,13 +4,44 @@ import { toHref } from "../../lib/skeleton/router.js";
 import { forwardURLParams } from "../../lib/path.js";
 import { get as getConfig } from "../../model/config.js";
 import { isAdmin$ } from "../adminpage/model_admin_session.js";
-import { currentShare } from "./cache.js";
+import { currentBackend, currentShare } from "./cache.js";
 import { refresh } from "./model_files.js";
 import { getState$, setState } from "./state_config.js";
 import { clearSelection } from "./state_selection.js";
 import { setAction } from "./state_newthing.js";
 import { listLabel, loadStarred } from "./shortcuts.js";
+import { storageIcon, storagePicker } from "../connectpage/storage.js";
 import icon from "./icons.js";
+
+// Tabs share the session cookie. Only replace file lists, never an open editor.
+const storage = new BroadcastChannel("filestash::storage");
+storage.onmessage = ({ data }) => {
+  if (data !== currentBackend() && document.getElementById("storage-menu"))
+    location.replace(toHref("/files/"));
+};
+// A page restored by Back may have missed the switch while it was frozen.
+window.addEventListener("pageshow", ({ persisted }) => {
+  if (persisted && document.getElementById("storage-menu")) location.reload();
+});
+
+function installStorageSwitch(header) {
+  const picker = storagePicker();
+  if (!picker) return;
+  storage.postMessage(currentBackend());
+  const current = picker.querySelector("[aria-current]");
+  const trigger =
+    createElement(`<button type="button" popovertarget="storage-menu">
+    ${storageIcon(current?.dataset.storage)}<span></span>${icon("chevron", 18)}
+  </button>`);
+  const name = current?.value;
+  trigger.querySelector("span").textContent = name || "Storage";
+  trigger.title = name ? "Switch storage · " + name : "Switch storage";
+  trigger.setAttribute("aria-label", trigger.title);
+  picker.id = "storage-menu";
+  picker.popover = "auto";
+  picker.querySelector("button:enabled").autofocus = true;
+  header.querySelector('[data-do="refresh"]').before(trigger, picker);
+}
 
 function createHeader() {
   const header = createElement(`
@@ -37,6 +68,7 @@ function createHeader() {
     </header>`);
   // Filestash offers no sign-out inside a frame.
   if (window.self === window.top) {
+    if (!currentShare()) installStorageSwitch(header);
     const logout = createElement(
       `<a class="file-manager-logout" data-link title="Sign out" aria-label="Sign out">${icon("logout", 24)}</a>`,
     );
@@ -102,7 +134,7 @@ export default function installHeader(shell, list) {
 
   const input = header.querySelector("input");
   const hint = list ? "Search in " + listLabel(list) : "Search this folder";
-  input.placeholder = window.innerWidth < 410 ? "Search" : hint;
+  input.placeholder = window.innerWidth < 500 ? "Search" : hint;
   input.setAttribute("aria-label", hint);
   input.parentElement.hidden =
     !getConfig("enable_search") || Boolean(currentShare());
