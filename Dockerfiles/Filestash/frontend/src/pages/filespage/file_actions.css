@@ -327,6 +327,18 @@
     content: var(--root-label, "My files");
   }
 }
+#app .component_thing .google-type {
+  font-size: 12px;
+  color: var(--light);
+  font-weight: 500;
+  white-space: nowrap;
+  margin-inline: 8px;
+}
+#app .component_thing.view-grid .google-type {
+  position: absolute;
+  inset: auto 0 34px;
+  text-align: center;
+}
 #app .file-manager-header ~ div .list > .view-list {
   display: flex;
   align-items: center;

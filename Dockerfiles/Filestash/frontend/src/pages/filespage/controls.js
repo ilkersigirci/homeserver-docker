@@ -4,7 +4,7 @@ import icon from "./icons.js";
 
 // Toolbar order. Menus draw a rule between the groups.
 export const GROUPS = [
-  ["download", "rename"],
+  ["preview", "download", "rename"],
   ["share", "move", "star", "tag", "locate", "unlist"],
   ["delete"],
 ];

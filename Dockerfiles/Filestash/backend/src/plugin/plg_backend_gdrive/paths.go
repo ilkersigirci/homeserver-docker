@@ -10,7 +10,7 @@ import (
 )
 
 type driveItem struct {
-	id, parent, mType string
+	id, parent, mType, link string
 }
 
 var escapeName = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
@@ -22,22 +22,48 @@ func validName(name string) bool {
 }
 
 func (g GDrive) child(parent, name string) (*driveItem, error) {
-	if !validName(name) {
+	base, tag := splitTag(name)
+	if !validName(base) {
 		return nil, ErrNotAllowed
 	}
-	query := "'" + parent + "' in parents and trashed = false and name = '" + escapeName.Replace(name) + "'"
+	filter := "name = '" + escapeName.Replace(base) + "'"
+	title, pdf := strings.CutSuffix(base, ".pdf")
+	if pdf && validName(title) {
+		filter += " or name = '" + escapeName.Replace(title) + "'"
+	}
+	if tag != "" {
+		filter += " or name = '" + escapeName.Replace(name) + "'"
+	}
+	if pdf || tag != "" {
+		filter = "(" + filter + ")"
+	}
+	query := "'" + parent + "' in parents and trashed = false and " + filter
 	list := g.Client.Files.List().Q(query).Fields("nextPageToken,files(id,name,mimeType)").PageSize(100)
+	if g.withLink && pdf {
+		list.Fields("nextPageToken,files(id,name,mimeType,webViewLink)")
+	}
 	var item *driveItem
 	err := list.Pages(g.ctx, func(page *drive.FileList) error {
 		for _, f := range page.Files {
+			if tag != "" && f.Name == name {
+				return ErrConflict
+			}
 			// Drive's name filter also matches case variants.
-			if f.Name != name {
+			if f.Name != base && !(exportsPDF(f.MimeType) && f.Name+".pdf" == base) {
 				continue
+			}
+			if tag != "" && tag != Hash(f.Id, 10) {
+				continue
+			}
+			// The raw title reserves the name for writes but must never alias
+			// another path. A Doc titled "one.pdf" is listed as "one.pdf.pdf".
+			if f.Name == base && exportsPDF(f.MimeType) {
+				return ErrNotAllowed
 			}
 			if item != nil {
 				return NewError("Multiple Google Drive items have this name in the same folder", 409)
 			}
-			item = &driveItem{id: f.Id, parent: parent, mType: f.MimeType}
+			item = &driveItem{id: f.Id, parent: parent, mType: f.MimeType, link: f.WebViewLink}
 		}
 		return nil
 	})
@@ -93,6 +119,10 @@ func (g GDrive) write(p string, overwrite bool, apply func(*drive.File) error) e
 	}
 	item, err := g.child(parent.id, name)
 	if err == ErrNotFound {
+		// A stale duplicate path must never create a new file.
+		if _, tag := splitTag(name); tag != "" {
+			return ErrNotFound
+		}
 		return apply(&drive.File{Name: name, Parents: []string{parent.id}})
 	}
 	if err != nil {
@@ -101,7 +131,7 @@ func (g GDrive) write(p string, overwrite bool, apply func(*drive.File) error) e
 	if !overwrite || item.mType == gdriveFolderMarker {
 		return ErrConflict
 	}
-	// A plain text or CSV export cannot round-trip a Workspace document.
+	// An export cannot round-trip a Workspace document.
 	if strings.HasPrefix(item.mType, "application/vnd.google-apps.") {
 		return ErrNotAllowed
 	}

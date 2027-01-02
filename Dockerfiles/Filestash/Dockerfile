@@ -60,7 +60,7 @@ ARG ENABLE_FILE_MANAGER_EXTENSIONS=true
 COPY frontend/src/ public/assets/
 COPY frontend/patches/ /tmp/frontend/
 RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/admin-*.patch \
-        /tmp/frontend/html-viewer.patch /tmp/frontend/compact-list.patch && \
+        /tmp/frontend/*-viewer.patch /tmp/frontend/compact-list.patch && \
     if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
         git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch /tmp/frontend/search.patch; \
     fi

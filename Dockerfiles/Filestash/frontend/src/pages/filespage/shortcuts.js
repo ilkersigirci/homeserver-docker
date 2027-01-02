@@ -1,7 +1,8 @@
 import rxjs from "../../lib/rx.js";
 import ajax from "../../lib/ajax.js";
 import notification from "../../components/notification.js";
-import { currentBackend, currentShare } from "./cache.js";
+import fscache, { currentBackend, currentShare } from "./cache.js";
+import { extractPath } from "./helper.js";
 import { clearSelection } from "./state_selection.js";
 
 const LABELS = { starred: "Starred", recent: "Recent" };
@@ -30,10 +31,16 @@ export const listLabel = (list) => LABELS[list];
 
 export function remember(path) {
   if (!currentShare() && currentBackend()) {
-    // History is best effort. Never block the viewer or interrupt playback.
-    request("recent", "PUT", path)
-      .toPromise()
-      .catch(() => {});
+    // Firefox cancels ordinary XHR when the tab leaves for Google.
+    fetch("api/shortcuts/recent", {
+      method: "PUT",
+      headers: {
+        "X-Requested-With": "XmlHttpRequest",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ path }),
+      keepalive: true,
+    }).catch(() => {});
   }
 }
 
@@ -78,6 +85,31 @@ export async function setShortcut(list, paths, add) {
   }
 }
 
+// Shortcut records contain paths only. Reuse the last folder listing for
+// Workspace labels without statting each shortcut or storing links.
+async function withCachedTypes(files) {
+  const folders = new Map();
+  for (const file of files) {
+    if (!file.name.endsWith(".pdf")) continue;
+    const [dir] = extractPath(file.path);
+    if (!folders.has(dir)) folders.set(dir, new Map());
+    folders.get(dir).set(file.name, file);
+  }
+  await Promise.all(
+    Array.from(folders, async ([dir, shortcuts]) => {
+      const cached = await fscache()
+        .get(dir)
+        .catch(() => null);
+      for (const { name, metadata } of cached?.files || []) {
+        if (metadata?.google && shortcuts.has(name)) {
+          shortcuts.get(name).metadata = metadata;
+        }
+      }
+    }),
+  );
+  return files;
+}
+
 // These paths belong to the account. They need no folder listing or watch.
 export function shortcutList(list, refresh$) {
   return rxjs
@@ -85,6 +117,7 @@ export function shortcutList(list, refresh$) {
     .pipe(
       rxjs.switchMap(() =>
         request(list, "GET").pipe(
+          rxjs.switchMap(withCachedTypes),
           rxjs.tap((files) => {
             if (list === "starred") rememberStars(currentBackend(), files);
           }),

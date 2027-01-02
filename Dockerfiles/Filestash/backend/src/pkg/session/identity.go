@@ -8,7 +8,7 @@ type identityKey struct{}
 
 type Identity struct {
 	Method   string // Verified session origin for transfer and trace attribution.
-	Username string // Display only, for traces.
+	Username string // Verified OpenID preferred_username.
 	Account  string // Stable across renames, for personal shortcuts.
 }
 
@@ -33,7 +33,7 @@ func takeIdentity(s map[string]string) Identity {
 	return id
 }
 
-// Use the same storage scope that Filestash returns to the file manager.
+// Keep storage keys stable when the browser cache is scoped to an account.
 func BackendID(s map[string]string) string {
 	return backendID(s)
 }

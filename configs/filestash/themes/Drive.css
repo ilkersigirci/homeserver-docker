@@ -736,6 +736,7 @@ body:has(.file-manager-header)
     --ink: var(--folder-color);
   }
   > :is(
+    [data-google="Docs"],
     [data-path$=".docx" i],
     [data-path$=".doc" i],
     [data-path$=".odt" i],
@@ -747,6 +748,7 @@ body:has(.file-manager-header)
   }
   > :is(
     [data-path$=".csv" i],
+    [data-google="Sheets"],
     [data-path$=".xlsx" i],
     [data-path$=".xls" i],
     [data-path$=".ods" i]
@@ -754,11 +756,16 @@ body:has(.file-manager-header)
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM7 11H17V19H7ZM8.5 12.5H11V14H8.5ZM13 12.5H15.5V14H13ZM8.5 16H11V17.5H8.5ZM13 16H15.5V17.5H13Z'/%3E%3C/svg%3E");
     --ink: var(--file-green);
   }
-  > :is([data-path$=".pptx" i], [data-path$=".ppt" i], [data-path$=".odp" i]) {
+  > :is(
+    [data-google="Slides"],
+    [data-path$=".pptx" i],
+    [data-path$=".ppt" i],
+    [data-path$=".odp" i]
+  ) {
     --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM7 11H17V18H13V19.5H11V18H7ZM8.5 12.5H15.5V16.5H8.5Z'/%3E%3C/svg%3E");
     --ink: var(--file-gold);
   }
-  > [data-path$=".pdf" i] {
+  > [data-path$=".pdf" i]:not([data-google]) {
     --glyph: var(--document);
     &.view-grid {
       --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4 5Q4 2 7 2H13L20 9V19Q20 22 17 22H7Q4 22 4 19ZM13 4.8V8Q13 9 14 9H17.2ZM6 12H8.4Q10 12 10 13.6V14.4Q10 16 8.4 16H7.3V18H6ZM7.3 13.2H8.7V14.8H7.3ZM10.8 12H12.7Q14.6 12 14.6 14V16Q14.6 18 12.7 18H10.8ZM12.1 13.2V16.8H12.6Q13.3 16.8 13.3 16V14Q13.3 13.2 12.6 13.2ZM15.4 12H18.6V13.2H16.7V14.5H18.4V15.7H16.7V18H15.4Z'/%3E%3C/svg%3E");
@@ -766,6 +773,7 @@ body:has(.file-manager-header)
     --ink: var(--file-red);
   }
   > :is(
+    [data-google="Drawings"],
     [data-path$=".jpg" i],
     [data-path$=".jpeg" i],
     [data-path$=".png" i],

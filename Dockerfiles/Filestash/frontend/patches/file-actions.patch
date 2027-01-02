@@ -43,18 +43,23 @@ index 76d20e3..09a1e93 100644
  
      const path = getCurrentPath("(/view/|/files/)");
 diff --git a/public/assets/pages/ctrl_viewerpage.js b/public/assets/pages/ctrl_viewerpage.js
-index 307efb9..0b720bc 100644
+index 307efb9..91aeef8 100644
 --- a/public/assets/pages/ctrl_viewerpage.js
 +++ b/public/assets/pages/ctrl_viewerpage.js
-@@ -8,4 +8,5 @@ import { loadCSS } from "../helpers/loader.js";
+@@ -8,4 +8,6 @@ import { loadCSS } from "../helpers/loader.js";
  import WithShell, { init as initShell } from "../components/decorator_shell_filemanager.js";
  import { init as initMenubar } from "./viewerpage/component_menubar.js";
 +import { remember } from "./filespage/shortcuts.js";
++import { workspace } from "./filespage/workspace.js";
  import { init as initCache } from "./filespage/cache.js";
  
-@@ -71,4 +72,5 @@ export default WithShell(async function(render) {
+@@ -70,5 +72,8 @@ export default WithShell(async function(render) {
+         rxjs.map((mimes) => opener(basename(getCurrentPath()), mimes)),
          rxjs.mergeMap(([opener, opts]) => rxjs.from(loadModuleWithMemory(opener)).pipe(rxjs.switchMap(async(module) => {
-             module.default(createRender($page), { ...opts, acl$: options(), getFilename, getDownloadUrl });
+-            module.default(createRender($page), { ...opts, acl$: options(), getFilename, getDownloadUrl });
++            const doc = opener === "pdf" && workspace(getFilename(), new URLSearchParams(location.search).get("google"));
++            const title = doc ? () => doc.title + " · " + doc.type + " preview" : getFilename;
++            module.default(createRender($page), { ...opts, acl$: options(), getFilename: title, getDownloadUrl });
 +            remember(getCurrentPath());
          }))),
          rxjs.catchError(ctrlError()),
@@ -208,10 +213,46 @@ index 74ead24..99a0d18 100644
          }
      }
 diff --git a/public/assets/pages/filespage/thing.js b/public/assets/pages/filespage/thing.js
-index 04d3afb..df841e9 100644
+index 04d3afb..1b624bc 100644
 --- a/public/assets/pages/filespage/thing.js
 +++ b/public/assets/pages/filespage/thing.js
-@@ -213,16 +213,8 @@ export function createThing({
+@@ -7,4 +7,5 @@ import { get as getConfig } from "../../model/config.js";
+ import { extractPath, isDir, isNativeFileUpload } from "./helper.js";
+ import { files$ } from "./ctrl_filesystem.js";
++import { workspace, workspaceRow } from "./workspace.js";
+ import { addSelection, isSelected, clearSelection, expandSelection } from "./state_selection.js";
+
+@@ -73,7 +74,9 @@ export function createThing({
+     n = 0,
+     permissions = {},
++    metadata,
+ }) {
+     const [, ext] = formatFile(name);
+-    const mime = TYPES.MIME[ext.toLowerCase()];
++    const doc = workspace(name, metadata?.google);
++    const mime = !doc && TYPES.MIME[ext.toLowerCase()];
+     const $thing = assert.type($tmpl.cloneNode(true), HTMLElement);
+
+@@ -96,5 +99,5 @@ export function createThing({
+     $img.setAttribute("src", (type === "file" ? IMAGE.FILE : IMAGE.FOLDER));
+     $img.setAttribute("alt", type);
+-    $label.textContent = name;
++    $label.textContent = doc ? doc.title : name;
+
+     if (type === "file") {
+@@ -172,4 +175,5 @@ export function createThing({
+     };
+     $thing.onclick = (e) => {
++        if (doc && (e.ctrlKey || e.metaKey)) return;
+         if (getConfig("open_mode") !== "double_click") return;
+         else if (isSelected(n) && expandSelection().length === 1) return;
+@@ -179,4 +183,5 @@ export function createThing({
+         $checkbox.onclick(e);
+     };
++    if (doc) workspaceRow($thing, $extension, doc, metadata.openOriginal);
+     $thing.ondragstart = (e) => {
+         if (expandSelection().length > 0) return e.preventDefault();
+@@ -213,16 +218,8 @@ export function createThing({
  }
  
 +const dateFormat = new Intl.DateTimeFormat(navigator.language, { dateStyle: "medium" });
@@ -230,7 +271,7 @@ index 04d3afb..df841e9 100644
 +    return dateFormat.format(unixTime);
  }
  
-@@ -240,13 +232,13 @@ function formatSize(bytes) {
+@@ -240,13 +237,13 @@ function formatSize(bytes) {
          return "";
      } else if (bytes < 1024) {
 -        return "("+bytes+"B)";
@@ -250,10 +291,10 @@ index 04d3afb..df841e9 100644
      }
  }
 diff --git a/server/pkg/frontend/static.go b/server/pkg/frontend/static.go
-index 8aba205..127f58b 100644
+index 8aba205..35d78e8 100644
 --- a/server/pkg/frontend/static.go
 +++ b/server/pkg/frontend/static.go
-@@ -375,4 +375,17 @@ var preload = [][]string{
+@@ -375,4 +375,18 @@ var preload = [][]string{
  	{
  		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_submenu.js",
 +		"/assets/" + BUILD_REF + "/pages/adminpage/model_admin_session.js",
@@ -269,5 +310,6 @@ index 8aba205..127f58b 100644
 +		"/assets/" + BUILD_REF + "/pages/filespage/shortcuts.js",
 +		"/assets/" + BUILD_REF + "/pages/filespage/sidebar_nav.css",
 +		"/assets/" + BUILD_REF + "/pages/filespage/sidebar_nav.js",
++		"/assets/" + BUILD_REF + "/pages/filespage/workspace.js",
  		"/assets/" + BUILD_REF + "/pages/filespage/ctrl_submenu.css",
  		"/assets/" + BUILD_REF + "/pages/filespage/state_config.js",

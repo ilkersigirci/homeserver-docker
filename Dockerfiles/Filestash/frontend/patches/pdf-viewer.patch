@@ -1,0 +1,48 @@
+Drive's content security policy blocks embedded objects. Use the same
+file frame allowed for previews so Chromium can load its native PDF
+viewer. Keep the PDF.js fallback for browsers without that viewer.
+
+Remove when upstream supports native PDF previews with object-src 'none'.
+Check an inline PDF behind the Drive proxy as well as in the dev server.
+
+diff --git a/public/assets/pages/viewerpage/application_pdf.css b/public/assets/pages/viewerpage/application_pdf.css
+index 90022bd..872befd 100644
+--- a/public/assets/pages/viewerpage/application_pdf.css
++++ b/public/assets/pages/viewerpage/application_pdf.css
+@@ -7,5 +7,7 @@
+     flex: 1 1 auto;
+ }
+-.component_page_viewerpage .component_pdfviewer [data-bind="pdf"] embed {
++.component_page_viewerpage .component_pdfviewer [data-bind="pdf"] iframe {
++    display:block;
++    border:0;
+     width:100%;
+     height:100%;
+diff --git a/public/assets/pages/viewerpage/application_pdf.js b/public/assets/pages/viewerpage/application_pdf.js
+index fb1c8d4..17f35da 100644
+--- a/public/assets/pages/viewerpage/application_pdf.js
++++ b/public/assets/pages/viewerpage/application_pdf.js
+@@ -24,9 +24,9 @@ function ctrlPDFNative(render, { getFilename, getDownloadUrl }) {
+             <component-menubar filename="${safe(getFilename())}"></component-menubar>
+             <div data-bind="pdf">
+-                <embed
++                <iframe
+                     class="hidden"
+                     src="${safe(getDownloadUrl(false))}#toolbar=0"
+-                    type="application/pdf"
+-                />
++                    title="${safe(getFilename())}"
++                ></iframe>
+             </div>
+         </div>
+@@ -37,7 +37,7 @@ function ctrlPDFNative(render, { getFilename, getDownloadUrl }) {
+     const removeLoader = createLoader(qs($page, `[data-bind="pdf"]`));
+-    effect(onLoad(qs($page, "embed")).pipe(
++    effect(onLoad(qs($page, "iframe")).pipe(
+         removeLoader,
+-        rxjs.tap(($embed) => $embed.classList.remove("hidden")),
+-        rxjs.tap(($embed) => transition($embed)),
++        rxjs.tap(($frame) => $frame.classList.remove("hidden")),
++        rxjs.tap(($frame) => transition($frame)),
+         rxjs.catchError(ctrlError()),
+     ));

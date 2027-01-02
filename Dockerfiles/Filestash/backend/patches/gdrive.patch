@@ -1,7 +1,9 @@
 Keep the Drive client secret out of hidden admin defaults. Reuse Google's
 token source for the mapped account, follow listing pages and provide Unix
 seconds. Resolve items through the parent-scoped helpers in paths.go and
-send removals only to Google's Trash.
+send removals only to Google's Trash. Use names.go for duplicate paths
+and expose the Workspace type alongside the PDF preview path. Preserve
+that metadata when search rebuilds Filestash file entries.
 
 The delta handler normally replaces a destination by renaming a staging
 file. That loses the Drive ID and its permissions. Google commits a media
@@ -24,19 +26,22 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 -	"regexp"
  	"strconv"
  	"strings"
-@@ -19,4 +17,5 @@
+@@ -19,4 +17,7 @@
  
  type GDrive struct {
-+	ctx    context.Context
++	ctx      context.Context
++	owner    bool
++	withLink bool
  	Client *drive.Service
  	Config *oauth2.Config
-@@ -28,10 +27,13 @@
+@@ -28,10 +29,14 @@
  
  func (g GDrive) Init(params map[string]string, app *App) (IBackend, error) {
 -	backend := GDrive{}
 +	backend := GDrive{ctx: context.Background()}
 +	if app != nil && app.Context != nil {
 +		backend.ctx = app.Context
++		backend.owner = driveOwner(app)
 +	}
  
  	config := &oauth2.Config{
@@ -47,16 +52,20 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 +		ClientSecret: os.Getenv("FILESTASH_GDRIVE_CLIENT_SECRET"),
  		RedirectURL:  "https://" + Config.Get("general.host").String() + "/login",
  		Scopes:       []string{"https://www.googleapis.com/auth/drive"},
-@@ -57,5 +59,5 @@
+@@ -57,5 +62,5 @@
  		TokenType: "bearer",
  	}
 -	client := config.Client(context.Background(), token)
 +	client := driveClient(backend.ctx, config, token)
  	srv, err := drive.New(client)
  	if err != nil {
-@@ -118,26 +120,27 @@
- 		return nil, err
- 	}
+@@ -114,31 +119,49 @@
+ func (g GDrive) Ls(path string) ([]os.FileInfo, error) {
+-	files := make([]os.FileInfo, 0)
+-	file, err := g.infoPath(path)
+-	if err != nil {
+-		return nil, err
+-	}
 -	res, err := g.Client.Files.List().Q("'" + file.id + "' in parents AND trashed = false").Fields("nextPageToken, files(name, size, modifiedTime, mimeType)").PageSize(500).Do()
 -	if err != nil {
 -		return nil, NewError(err.Error(), 404)
@@ -79,11 +88,20 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 -			}(obj.ModifiedTime),
 -			FSize: obj.Size,
 -		})
+-	}
+-	return files, nil
++	var files []os.FileInfo
++	var ids []string
++	counts := make(map[string]int)
++	file, err := g.infoPath(path)
++	if err != nil {
++		return nil, err
++	}
 +	if file.mType != gdriveFolderMarker {
 +		return nil, ErrNotFound
 +	}
 +	list := g.Client.Files.List().Q("'" + file.id + "' in parents and trashed = false").
-+		Fields("nextPageToken,files(name,size,modifiedTime,mimeType)").PageSize(1000)
++		Fields("nextPageToken,files(id,name,size,modifiedTime,mimeType)").PageSize(1000)
 +	err = list.Pages(g.ctx, func(page *drive.FileList) error {
 +		for _, obj := range page.Files {
 +			if !validName(obj.Name) {
@@ -92,19 +110,79 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 +			f := File{FName: obj.Name, FType: "file", FSize: obj.Size}
 +			if obj.MimeType == gdriveFolderMarker {
 +				f.FType = "directory"
++			} else if kind := googleTypes[obj.MimeType]; kind != "" {
++				f.Metadata = workspaceMetadata{Google: kind, OpenOriginal: g.owner}
++				f.FName += ".pdf"
++				counts[f.FName]++
++				f.FSize = -1 // The size in Drive is unrelated to the exported PDF size.
 +			}
 +			if modified, err := time.Parse(time.RFC3339, obj.ModifiedTime); err == nil {
 +				f.FTime = modified.Unix()
 +			}
++			counts[obj.Name]++
 +			files = append(files, f)
++			ids = append(ids, obj.Id)
 +		}
 +		return nil
 +	})
 +	if err != nil {
 +		return nil, err
- 	}
- 	return files, nil
-@@ -173,14 +176,9 @@
++	}
++	// Count across all pages so the order Drive returns never selects a winner.
++	for i, file := range files {
++		if _, tag := splitTag(file.Name()); counts[file.Name()] > 1 || tag != "" {
++			f := file.(File)
++			f.FName = tagged(f.FName, ids[i])
++			files[i] = f
++		}
++	}
++	return files, nil
+ }
+@@ -150,23 +173,22 @@
+ func (g GDrive) Cat(path string) (io.ReadCloser, error) {
+-	file, err := g.infoPath(path)
+-	if err != nil {
+-		return nil, err
+-	}
+-	if strings.HasPrefix(file.mType, "application/vnd.google-apps") {
+-		mType := "text/plain"
+-		if file.mType == "application/vnd.google-apps.spreadsheet" {
+-			mType = "text/csv"
+-		}
+-		data, err := g.Client.Files.Export(file.id, mType).Download()
+-		if err != nil {
+-			return nil, err
+-		}
+-		return data.Body, nil
+-	}
+-
+-	data, err := g.Client.Files.Get(file.id).Download()
+-	if err != nil {
+-		return nil, err
+-	}
+-	return data.Body, nil
++	file, err := g.infoPath(path)
++	if err != nil {
++		return nil, err
++	}
++	if exportsPDF(file.mType) {
++		data, err := g.Client.Files.Export(file.id, "application/pdf").Context(g.ctx).Download()
++		if err != nil {
++			return nil, err
++		}
++		return data.Body, nil
++	}
++
++	if strings.HasPrefix(file.mType, "application/vnd.google-apps.") {
++		return nil, ErrNotSupported
++	}
++	data, err := g.Client.Files.Get(file.id).Context(g.ctx).Download()
++	if err != nil {
++		return nil, err
++	}
++	return data.Body, nil
+ }
+@@ -173,14 +195,9 @@
  
  func (g GDrive) Mkdir(path string) error {
 -	parent, err := g.infoPath(getParentPath(path))
@@ -124,7 +202,7 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 +	})
  }
  
-@@ -190,173 +188,45 @@
+@@ -190,173 +207,45 @@
  		return err
  	}
 -	if err = g.Client.Files.Delete(file.id).Do(); err != nil {
@@ -159,7 +237,7 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 +	if file.id == "root" {
 +		return ErrNotAllowed
 +	}
-+	return g.write(to, false, func(target *drive.File) error {
++	return g.write(file.moveTarget(to), false, func(target *drive.File) error {
 +		move := g.Client.Files.Update(file.id, &drive.File{Name: target.Name})
 +		if file.parent != target.Parents[0] {
 +			move.RemoveParents(file.parent).AddParents(target.Parents[0])
@@ -476,3 +554,37 @@ diff --git a/server/pkg/files/utils_tus.go b/server/pkg/files/utils_tus.go
 +	this.stream.CloseWithError(cause)
  	err := <-this.done
  	this.once.Do(func() {
+diff --git a/server/plugin/plg_search_stateless/index.go b/server/plugin/plg_search_stateless/index.go
+--- a/server/plugin/plg_search_stateless/index.go
++++ b/server/plugin/plg_search_stateless/index.go
+@@ -48,5 +48,7 @@
+ 				[]rune(strings.ToLower(keyword)),
+ 			); isAMatch {
++				entry, _ := f[i].(File)
+ 				files = append(files, File{
++					Metadata: entry.Metadata,
+ 					FName: name,
+ 					FType: func() string {
+diff --git a/server/pkg/files/handler_search.go b/server/pkg/files/handler_search.go
+--- a/server/pkg/files/handler_search.go
++++ b/server/pkg/files/handler_search.go
+@@ -39,5 +39,7 @@
+ 	if ctx.Session["path"] != "" {
+ 		for i := 0; i < len(searchResults); i++ {
++			entry, _ := searchResults[i].(File)
+ 			searchResults[i] = File{
++				Metadata: entry.Metadata,
+ 				FName: searchResults[i].Name(),
+ 				FSize: searchResults[i].Size(),
+diff --git a/server/pkg/session/handler_get.go b/server/pkg/session/handler_get.go
+--- a/server/pkg/session/handler_get.go
++++ b/server/pkg/session/handler_get.go
+@@ -33,4 +33,8 @@
+ 	r.Home = NewString(home)
+ 	r.Backend = backendID(ctx.Session)
++	// Drive listings cache the user's Open Original action in IndexedDB.
++	if id := IdentityFromContext(ctx.Context); ctx.Session["type"] == "gdrive" && id.Account != "" {
++		r.Backend = Hash(r.Backend+id.Account, 20)
++	}
+ 	if ctx.Share.Id == "" && Config.Get("features.protection.enable_chromecast").Bool() {
+ 		r.Authorization = ctx.Authorization

@@ -35,6 +35,7 @@ BOOK = {
 def login(browser, url, password, mobile, errors):
     context = browser.new_context(
         base_url=url, is_mobile=mobile, has_touch=mobile, service_workers="block",
+        user_agent="Mozilla/5.0 (Android 17; Mobile) Firefox/163.0" if mobile else None,
         viewport={"width": 390 if mobile else 1366, "height": 844},
         color_scheme="dark" if mobile else "light",
     )
@@ -59,6 +60,21 @@ def login(browser, url, password, mobile, errors):
     expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", top)
     page.evaluate(WATCH)
     return page
+
+
+def workspace_row(page, owner):
+    page.route("**/api/files/ls?**", lambda route: route.fulfill(json={
+        "status": "ok", "permissions": {}, "results": [{
+            "name": "Plan.pdf", "type": "file", "size": -1,
+            "metadata": {"google": "Docs", "openOriginal": owner},
+        }],
+    }), times=1)
+    page.goto("/files/Workspace/")
+    doc = page.locator('.component_thing[data-google="Docs"]')
+    expect(doc.locator(".google-type")).to_have_text("Google Docs")
+    if owner:
+        expect(doc).to_have_attribute("href", "api/gdrive/open?path=%2FWorkspace%2FPlan.pdf")
+    return doc
 
 
 def check(url, password, files):
@@ -279,6 +295,10 @@ def check(url, password, files):
         assert hits.value.json()["results"] == []
         expect(page.locator(".component_thing[href]")).to_have_count(0)
         assert not any("/api/files/ls?" in url or "/api/files/cat?" in url for url in requests)
+        expect(workspace_row(page, True)).to_have_attribute("target", "_blank")
+        preview = workspace_row(page, False)
+        expect(preview).to_have_attribute("href", url + "/view/Workspace/Plan.pdf?google=Docs")
+        assert preview.get_attribute("target") in (None, "_self")
         page.context.close()
 
         # A clean mobile browser should see the same account's saved paths.
@@ -303,6 +323,8 @@ def check(url, password, files):
         assert page.evaluate("window.bare") == 0
         thing(sample).click()
         expect(page.locator(".component_menubar .titlebar")).to_have_text(sample)
+        # A mobile app may send new tabs to a browser without its session.
+        assert workspace_row(page, True).get_attribute("target") in (None, "_self")
         headers = {"X-Requested-With": "XmlHttpRequest", "Origin": url}
         for name, permission in [("readonly", "can_read"), ("drop", "can_upload")]:
             share = page.request.put(

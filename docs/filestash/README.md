@@ -198,12 +198,24 @@ account with read and write access. Removing membership blocks new logins.
 Existing sessions and shared links can outlive that change.
 Revoke the Google grant and replace the refresh token to cut off access.
 
-Restore deleted items in [Google Drive Trash](https://developers.google.com/workspace/drive/api/guides/delete).
+The [configured owner](../../apps/filestash.yml) opens Docs, Sheets,
+Slides and Drawings in Google Workspace. Keep that username in sync
+with Pocket ID and sign into the Drive account in the same browser.
+Google still checks its own permissions. Other admins open a read-only
+preview. The owner can choose **Preview in Filestash** for the same view.
+Office files open in Collabora.
+
+Previews and downloads use [Google's PDF export](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/export)
+and inherit its size limit. Editing a converted Office copy could replace
+the entire original, so Filestash never writes exports back. The PDF
+extension in a preview path and the tags on duplicate names exist only
+in Filestash. Reopen items from the folder if an old link opens as text
+or reports an ambiguous name.
+Renaming, moving or trashing a preview affects the original. Restore
+deleted items in [Google Drive Trash](https://developers.google.com/workspace/drive/api/guides/delete).
 If Google refuses to trash an item, Filestash leaves it in place.
-Use Google Drive to rename duplicate items in the same folder, or to
-rename items hidden because their names contain a slash or are exactly
-`.` or `..`. Edit Docs, Sheets and Slides in Google Workspace. Saving a
-plain text or CSV export back over the original would lose information.
+Use Google Drive to rename items hidden because their names contain
+a slash or are exactly `.` or `..`.
 
 ## MCP
 
@@ -300,8 +312,9 @@ granted access to the client.
 
 If a web or MCP account is blank, check that the provider includes
 `preferred_username` in the signed ID token. Sign in again and reauthorize
-existing MCP clients. This display name is visible to Tempo readers and
-can change or be reused. Reserve it for troubleshooting.
+existing MCP clients. Tempo readers can see this name. If the Drive
+owner changes usernames, update the [Google Drive](#google-drive)
+setting before reassigning the old name.
 
 To investigate SFTP, open a gateway trace and inspect its nested file
 requests. A failed stat check can precede a successful upload.

@@ -1,6 +1,7 @@
 import rxjs, { effect } from "../../lib/rx.js";
 import { currentPath, extractPath } from "./helper.js";
-import { createLink } from "./ctrl_filesystem.js";
+import { createLink, files$ } from "./ctrl_filesystem.js";
+import { previewURL, workspace } from "./workspace.js";
 import { onDestroy } from "../../lib/skeleton/index.js";
 import { navigate, toHref } from "../../lib/skeleton/router.js";
 import { get as getConfig } from "../../model/config.js";
@@ -105,6 +106,7 @@ export default function installFileActions(toolbar, selectionLength$) {
     lists.unshift(root);
   }
   const selected = () => expandSelection().map(({ path }) => path);
+  const preview = command("preview", "Preview in Filestash");
   const star = command("star", "", () => {
     const paths = selected();
     setShortcut("starred", paths, !paths.every(isStarred));
@@ -176,6 +178,18 @@ export default function installFileActions(toolbar, selectionLength$) {
           return;
         }
         const paths = selected();
+        // Find the entry even if virtual scrolling has recycled its row.
+        const doc =
+          count === 1 &&
+          paths[0].endsWith(".pdf") &&
+          files$.value?.find(
+            (file) => (file.path || here + file.name) === paths[0],
+          );
+        const info = doc && workspace(doc.name, doc.metadata?.google);
+        if (info) {
+          const { link } = createLink(doc, here);
+          preview.onclick = () => navigate(previewURL(link, info.google));
+        }
         const [parent] = extractPath(paths[0]);
         // Filestash edits within the open folder and deletes within one.
         const unsafe = list
@@ -193,6 +207,7 @@ export default function installFileActions(toolbar, selectionLength$) {
           chooseDestination(shell, permissions, state.show_hidden);
         };
         const extra = [
+          [preview, !!info],
           [move, sameFolder && can("rename")],
           [star, shortcutsEnabled() && list !== "starred"],
           [locate, !!list && count === 1],
