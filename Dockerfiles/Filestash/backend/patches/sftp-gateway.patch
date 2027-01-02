@@ -7,6 +7,11 @@ Remove when the upstream gateway supports an exclusive authorized_keys
 provider, a mounted host key and no fallback to password or web login.
 Verify an unknown key is rejected without contacting the identity provider.
 
+Preserve the RMDIR marker so the local driver can refuse nonempty
+directories. Retire this hunk when the gateway distinguishes RMDIR and REMOVE.
+Keep the writer hook until the gateway propagates pkg/sftp transfer errors
+to the upload stream. A disconnect must leave the previous file intact.
+
 diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/auth.go b/filestash-enterprise/plugins/plg_gateway_sftp/auth.go
 index 19162eb..926de86 100644
 --- a/filestash-enterprise/plugins/plg_gateway_sftp/auth.go
@@ -114,3 +119,25 @@ index 6435232..f39ad88 100644
 -		},
  	}
  	for _, hostkey := range hostkeys {
+diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/utils_writer.go b/filestash-enterprise/plugins/plg_gateway_sftp/utils_writer.go
+--- a/filestash-enterprise/plugins/plg_gateway_sftp/utils_writer.go
++++ b/filestash-enterprise/plugins/plg_gateway_sftp/utils_writer.go
+@@ -124,2 +124,7 @@ func (s *streamWriterAt) Close() error {
+ 	return <-s.saveDone
+ }
++
++// pkg/sftp reports disconnects before Close. Only a normal close may send EOF.
++func (s *streamWriterAt) TransferError(err error) {
++	s.pipeWriter.CloseWithError(err)
++}
+diff --git a/filestash-enterprise/plugins/plg_gateway_sftp/storage.go b/filestash-enterprise/plugins/plg_gateway_sftp/storage.go
+index bdaac32..0111db5 100644
+--- a/filestash-enterprise/plugins/plg_gateway_sftp/storage.go
++++ b/filestash-enterprise/plugins/plg_gateway_sftp/storage.go
+@@ -45,5 +45,5 @@ func (this storageHandlers) Filecmd(r *sftp.Request) error {
+ 		return this.tracedClient(r).Mv(r.Filepath, r.Target)
+ 	case "Rmdir":
+-		return this.tracedClient(r).Rm(r.Filepath)
++		return this.tracedClient(r).Rm(EnforceDirectory(r.Filepath))
+ 	case "Mkdir":
+ 		return this.tracedClient(r).Mkdir(r.Filepath)

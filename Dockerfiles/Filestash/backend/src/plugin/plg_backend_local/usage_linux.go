@@ -40,6 +40,8 @@ func usage(ctx *App, res http.ResponseWriter, req *http.Request) {
 	SendSuccessResults(res, volumes)
 }
 
+var unescapeMount = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+
 // measure reports each ZFS pool with datasets mounted in root, or else the
 // filesystem holding root. It asks each filesystem once and never walks files.
 func measure(root, mountinfo string, statfs func(string, *syscall.Statfs_t) error) []volume {
@@ -65,8 +67,8 @@ func measure(root, mountinfo string, statfs func(string, *syscall.Statfs_t) erro
 		// Datasets of one pool share its free space.
 		free[name] = max(free[name], fs.Bavail*size)
 	}
-	unescape := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
-	for _, line := range strings.Split(mountinfo, "\n") {
+	prefix := EnforceDirectory(root)
+	for line := range strings.Lines(mountinfo) {
 		// id parent device root mountpoint options [tags] - type source options
 		head, tail, _ := strings.Cut(line, " - ")
 		a, b := strings.Fields(head), strings.Fields(tail)
@@ -74,8 +76,8 @@ func measure(root, mountinfo string, statfs func(string, *syscall.Statfs_t) erro
 		if len(a) < 5 || len(b) < 2 || b[0] != "zfs" || a[3] != "/" || strings.Contains(b[1], "@") {
 			continue
 		}
-		at := unescape.Replace(a[4])
-		if at == root || strings.HasPrefix(at, strings.TrimSuffix(root, "/")+"/") {
+		at := unescapeMount.Replace(a[4])
+		if at == root || strings.HasPrefix(at, prefix) {
 			name, _, _ := strings.Cut(b[1], "/")
 			add(name, a[2], at)
 		}

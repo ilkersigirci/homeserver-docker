@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	_ "github.com/mickael-kerjean/filestash/filestash-enterprise/plugins/plg_backend_virtualfs"
+	virtualfs "github.com/mickael-kerjean/filestash/filestash-enterprise/plugins/plg_backend_virtualfs"
 	"github.com/mickael-kerjean/filestash/server/pkg/config"
 	"github.com/mickael-kerjean/filestash/server/pkg/core"
 	"github.com/mickael-kerjean/filestash/server/pkg/kernel"
+	"github.com/mickael-kerjean/filestash/server/pkg/utils"
 	_ "github.com/mickael-kerjean/filestash/server/plugin/plg_backend_local"
+	"github.com/mickael-kerjean/filestash/server/plugin/plg_handler_mcp/types"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -81,5 +83,22 @@ func TestMCPVirtualFolders(t *testing.T) {
 	if b.Mkdir("/one/docs/sub/") == nil || b.Touch(file) == nil || b.Mv(file, "/two/docs/x") == nil ||
 		b.Save(file, strings.NewReader("modified")) == nil || b.Rm(file) == nil {
 		t.Fatal("a virtual backend without a write grant must refuse mutations")
+	}
+	app := &core.App{Context: virtualfs.WithWriteAccess(t.Context(), true)}
+	writer, err := kernel.Backend.Get("virtualfs").Init(map[string]string{"specs": specs.String()}, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if writer.Touch(file) == nil || writer.Mv(file, "/one/docs/moved") == nil || writer.Rm(file) == nil {
+		t.Fatal("write access must only enable mkdir and save")
+	}
+}
+
+func TestToolErrorPrivacy(t *testing.T) {
+	tool := &types.Tool{Name: "cat", Run: func(map[string]any, *types.UserSession) (*types.ToolResponse, error) {
+		return nil, fmt.Errorf("private provider details: %w", utils.ErrNotFound)
+	}}
+	if _, err := runTool(&core.App{Context: t.Context()}, tool, nil, nil); err != utils.ErrFilesystemError {
+		t.Fatalf("exposed provider error: %v", err)
 	}
 }

@@ -18,6 +18,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// Leave room for base64 and JSON framing on both MCP transports.
+const maxRequestBytes = 2 * impl.MaxFileSize
+
 type accessContextKey struct{}
 
 // The server shares protocol definitions. Every request, including discovery
@@ -37,7 +40,7 @@ func (s *Server) streamable() (core.HandlerFunc, error) {
 		}
 		return reader
 	},
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 2 << 20})
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxRequestBytes})
 	return func(_ *core.App, w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		grant, err := s.open(r)
@@ -102,8 +105,8 @@ func saveFile(ctx context.Context, _ *mcp.CallToolRequest, in fileInput) (*mcp.C
 		}
 		in.Content = string(data)
 	}
-	if len(in.Content) > 1<<20 {
-		return nil, nil, errors.New("file exceeds the 1 MiB MCP limit")
+	if len(in.Content) > impl.MaxFileSize {
+		return nil, nil, impl.ErrFileTooLarge
 	}
 	return invoke(ctx, &types.Tool{Name: "save", Run: impl.ToolFSSave}, map[string]any{"path": in.Path, "content": in.Content}, in.Overwrite)
 }
@@ -135,11 +138,7 @@ func invoke(ctx context.Context, tool *types.Tool, args map[string]any, overwrit
 	client := &types.UserSession{Backend: app.Backend, HomeDir: "/", CurrDir: "/"}
 	result, err := runTool(&app, tool, map[string]any{"arguments": args}, client)
 	if err != nil {
-		if errors.Is(err, utils.ErrConflict) {
-			return nil, nil, errors.New("file already exists or changed during the save")
-		}
-		// Storage errors can include physical paths and provider details.
-		return nil, nil, errors.New("operation failed in the virtual filesystem")
+		return nil, nil, err
 	}
 	out = &mcp.CallToolResult{IsError: result.IsError}
 	if result.StructuredContent != nil {

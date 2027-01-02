@@ -7,7 +7,8 @@ import (
 )
 
 func TestLocalRemove(t *testing.T) {
-	backend := Local{secret: "fixture"}
+	t.Setenv("LOCAL_BACKEND_SECRET", "fixture")
+	backend := Local{}
 	session := map[string]string{"password": "fixture", "non_recursive": "true"}
 	sftp, err := backend.Init(session, nil)
 	if err != nil {

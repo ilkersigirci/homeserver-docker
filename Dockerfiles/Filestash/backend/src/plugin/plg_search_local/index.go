@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"regexp"
@@ -48,6 +49,7 @@ func (v *volume) mark(state string, scanned int64) {
 }
 
 func init() {
+	Hooks.Register.Middleware(withPaging)
 	Hooks.Register.Onload(func() {
 		// Keep Filestash's stateless engine for other backend types. Never
 		// fall back to walking local storage, even during initial setup.
@@ -130,10 +132,22 @@ func (e *engine) schedule(ctx context.Context, dir string) {
 	}
 }
 
+// Restore SSD watches before a long HDD traversal. Keep the dataset order
+// used by search results and existing page cursors unchanged.
+func (e *engine) scanOrder(yield func(*volume) bool) {
+	for _, deferred := range []bool{false, true} {
+		for _, v := range e.volumes {
+			if v.deferred == deferred && !yield(v) {
+				return
+			}
+		}
+	}
+}
+
 func (e *engine) reconcile(ctx context.Context, tick <-chan time.Time, active func(string) bool) {
 	// One check per pool and tick, shared by all its datasets.
 	ready := make(map[string]bool)
-	for _, v := range e.volumes {
+	for v := range e.scanOrder {
 		if v.passes == nil || time.Now().Before(v.retryAt) {
 			continue
 		}
@@ -181,6 +195,8 @@ func (e *engine) reconcile(ctx context.Context, tick <-chan time.Time, active fu
 
 var datasetName = regexp.MustCompile(`^[a-zA-Z0-9_-][a-zA-Z0-9._-]*/[a-zA-Z0-9_-][a-zA-Z0-9._-]*$`)
 
+// A misplaced allowlist entry must never index service state or wake tank.
+// Process the deferred list first so it also wins on duplicate entries.
 func datasets(automatic, deferred string) []*volume {
 	var out []*volume
 	seen := map[string]bool{}
@@ -228,35 +244,46 @@ func (v *volume) findMount(mounts string) uint64 {
 	return id
 }
 
-func (e *engine) Query(app App, base, term string) ([]IFile, error) {
-	return e.QueryPage(app, base, term, nil, nil)
+// Pass paging parameters and response headers through Filestash's request
+// context. FileSearch still handles permissions, path building and chroot.
+type pagingKey struct{}
+type paging struct {
+	query  url.Values
+	header http.Header
 }
 
-func (e *engine) QueryPage(app App, base, term string, req *http.Request, res http.ResponseWriter) ([]IFile, error) {
-	if app.Session["type"] != "local" {
-		if e.remote == nil {
+func withPaging(next HandlerFunc) HandlerFunc {
+	return func(app *App, w http.ResponseWriter, r *http.Request) {
+		if TrimBase(r.URL.Path) == "/api/files/search" && app.Session["type"] == "local" {
+			app.Context = context.WithValue(app.Context, pagingKey{}, paging{r.URL.Query(), w.Header()})
+		}
+		next(app, w, r)
+	}
+}
+
+func (e *engine) Query(app App, base, term string) ([]IFile, error) {
+	if backend := app.Session["type"]; backend != "local" {
+		// The MCP preview mounts local folders. A stateless walk would
+		// wake sleeping disks, and the owner index exceeds the VFS scope.
+		if backend == "virtualfs" || e.remote == nil {
 			return nil, ErrNotAllowed
 		}
 		return e.remote.Query(app, base, term)
 	}
+	if app.Context == nil {
+		app.Context = context.Background()
+	}
+	p, _ := app.Context.Value(pagingKey{}).(paging)
 	// Shared links and differently rooted accounts must never see names
 	// from the owner's index. File operations retain their own auth checks.
-	if app.Share.Id != "" || app.Session["path"] != localRoot || !strings.HasPrefix(base, localRoot) ||
-		(req != nil && req.URL.Query().Has("share")) {
+	if app.Share.Id != "" || p.query.Has("share") || app.Session["path"] != localRoot || !strings.HasPrefix(base, localRoot) {
 		return nil, ErrPermissionDenied
 	}
 	base = path.Clean(base) + "/"
 	if !strings.HasPrefix(base, localRoot) {
 		return nil, ErrPermissionDenied
 	}
-	ctx, cursor, hide := app.Context, "", false
-	if req != nil {
-		ctx, cursor, hide = req.Context(), req.URL.Query().Get("cursor"), req.URL.Query().Get("hidden") == "0"
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(app.Context, 2*time.Second)
 	defer cancel()
 	var scoped []*volume
 	status := make([]freshness, 0, len(e.volumes))
@@ -277,19 +304,19 @@ func (e *engine) QueryPage(app App, base, term string, req *http.Request, res ht
 	if len(status) == 0 {
 		status = append(status, freshness{State: "excluded"})
 	}
-	files, next, err := page(ctx, scoped, base, term, cursor, hide)
+	files, next, err := page(ctx, scoped, base, term, p.query.Get("cursor"), p.query.Get("hidden") == "0")
 	if err != nil {
 		if errors.Is(err, ErrNotValid) {
 			return nil, NewError("Invalid search or page cursor", http.StatusBadRequest)
 		}
 		return nil, NewError("Filename index unavailable or search timed out", http.StatusServiceUnavailable)
 	}
-	if res != nil {
-		res.Header().Set("Cache-Control", "private, no-store")
+	if p.header != nil {
+		p.header.Set("Cache-Control", "private, no-store")
 		data, _ := json.Marshal(status)
-		res.Header().Set("X-Search-Index", string(data))
+		p.header.Set("X-Search-Index", string(data))
 		if next != "" {
-			res.Header().Set("X-Search-Next", next)
+			p.header.Set("X-Search-Next", next)
 		}
 	}
 	return files, nil

@@ -181,9 +181,11 @@ func TestMessages(t *testing.T) {
 	s := &Server{}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	send := func(token string) int {
+	send := func(tokens ...string) int {
 		r := httptest.NewRequestWithContext(ctx, "POST", "/messages?sessionId=one", strings.NewReader(`{"method":"ping"}`))
-		r.Header.Set("Authorization", "Bearer "+token)
+		for _, token := range tokens {
+			r.Header.Add("Authorization", "Bearer "+token)
+		}
 		w := httptest.NewRecorder()
 		s.messageHandler(nil, w, r)
 		return w.Code
@@ -193,7 +195,7 @@ func TestMessages(t *testing.T) {
 	}
 	done := make(chan struct{})
 	client := s.newSession("one", "owner", done)
-	if send("other") != 401 {
+	if send("other") != 401 || send("owner", "other") != 401 {
 		t.Fatal("message crossed sessions")
 	}
 	delivered := make(chan int, 1)

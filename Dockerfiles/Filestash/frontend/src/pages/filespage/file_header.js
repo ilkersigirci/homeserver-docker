@@ -9,7 +9,7 @@ import { refresh } from "./model_files.js";
 import { getState$, setState } from "./state_config.js";
 import { clearSelection } from "./state_selection.js";
 import { setAction } from "./state_newthing.js";
-import { listLabel, loadStarred, searchList } from "./shortcuts.js";
+import { listLabel, loadStarred } from "./shortcuts.js";
 import icon from "./icons.js";
 
 function createHeader() {
@@ -107,21 +107,17 @@ export default function installHeader(shell, list) {
   input.parentElement.hidden =
     !getConfig("enable_search") || Boolean(currentShare());
   input.onfocus = () => setAction(null);
-  // Both lists filter their own entries. Folders search the storage.
   input.oninput = () => {
-    list ? searchList(input.value) : setState("search", input.value);
+    setState("search", input.value);
     clearSelection();
   };
-  if (list) input.value = "";
-  if (list) searchList("");
-  else
-    effect(
-      getState$().pipe(
-        rxjs.tap(({ search }) => {
-          // Writing the same text again would move the caret to the end.
-          if (input.value !== (search || "")) input.value = search || "";
-        }),
-      ),
-    );
+  effect(
+    getState$().pipe(
+      rxjs.tap(({ search }) => {
+        // Writing the same text again would move the caret to the end.
+        if (input.value !== (search || "")) input.value = search || "";
+      }),
+    ),
+  );
   return header;
 }

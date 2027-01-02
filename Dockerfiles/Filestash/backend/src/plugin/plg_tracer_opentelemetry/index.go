@@ -142,7 +142,8 @@ func (p plugin) middleware(next core.HandlerFunc) core.HandlerFunc {
 		}
 		ctx := propagation.TraceContext{}.Extract(app.Context, propagation.HeaderCarrier(r.Header))
 		kind, source := trace.SpanKindServer, "web"
-		if r.Header.Get("X-Forwarded-Proto") == "sftp" && r.Header.Get("X-Requested-With") == "SdkHttpRequest" {
+		id := session.IdentityFromContext(ctx)
+		if id.Method == "sftp" {
 			// The gateway already has a server span for this operation.
 			kind, source = trace.SpanKindInternal, "sftp"
 			ctx = parentContext(ctx, tracer.Extract(r))
@@ -155,7 +156,7 @@ func (p plugin) middleware(next core.HandlerFunc) core.HandlerFunc {
 		defer s.End()
 		var user string
 		if source == "web" {
-			user = session.IdentityFromContext(ctx).Username
+			user = id.Username
 		}
 		operation(s, source, user, app.Session["type"])
 		if id, err := trace.TraceIDFromHex(r.Header.Get("X-Request-Id")); err == nil {

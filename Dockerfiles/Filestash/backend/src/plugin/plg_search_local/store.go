@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "github.com/mickael-kerjean/filestash/server/pkg/sqlite"
 )
 
 // One WAL per dataset keeps a common query on a small pool independent of
@@ -117,13 +117,9 @@ func (b *batch) save(rel string, dir bool, size, mtime int64) error {
 	return nil
 }
 
-func (b *batch) erase(rel string, tree bool) error {
-	if tree {
-		if _, err := b.tx.Exec("DELETE FROM names WHERE path>=? AND path<?", rel+"/", rel+"0"); err != nil {
-			return err
-		}
-	}
-	_, err := b.tx.Exec("DELETE FROM names WHERE path=?", rel)
+func (b *batch) erase(rel string) error {
+	// The byte after '/' is '0'. Remove descendants without matching siblings.
+	_, err := b.tx.Exec("DELETE FROM names WHERE path=? OR (path>=? AND path<?)", rel, rel+"/", rel+"0")
 	return err
 }
 

@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"strings"
@@ -19,9 +20,9 @@ import (
 
 var errReadOnly = utils.NewError("Read-only configuration. Edit config.json and restart Filestash.", 403)
 
-// Validate the direct ENV_ references used in the tracked mappings.
+// Check template references including those inside virtual mount specifications.
 // Filestash fills empty template fields from the browser's login state.
-var envReference = regexp.MustCompile(`{{\s*\.ENV_(\w+)\s*}}`)
+var envReference = regexp.MustCompile(`\.ENV_(\w+)`)
 
 func SSOOnly() bool {
 	return os.Getenv("FILESTASH_SSO_ONLY") == "true"
@@ -45,17 +46,9 @@ func LoadConfig() ([]byte, error) {
 	if len(key) != 16 {
 		return nil, fmt.Errorf("FILESTASH_SECRET_KEY must be 16 bytes")
 	}
-	// Filestash stores its cookie timeout as a whole number of minutes.
-	timeout := 24 * time.Hour
-	if value := os.Getenv("FILESTASH_SESSION_TIMEOUT"); value != "" {
-		timeout, err = time.ParseDuration(value)
-		if err != nil || timeout <= 0 || timeout%time.Minute != 0 {
-			return nil, fmt.Errorf("FILESTASH_SESSION_TIMEOUT must be a positive whole-minute duration, e.g. 8h or 90m")
-		}
-	}
-	data, err = sjson.SetBytes(data, "general.cookie_timeout", int(timeout/time.Minute))
-	if err != nil {
-		return nil, err
+	if t := gjson.GetBytes(data, "general.cookie_timeout"); t.Exists() &&
+		(t.Type != gjson.Number || t.Num < 1 || t.Num > float64(math.MaxInt64/time.Minute) || t.Num != float64(t.Int())) {
+		return nil, fmt.Errorf("general.cookie_timeout must be a positive whole number of minutes")
 	}
 	switch os.Getenv("FILESTASH_SSO_ONLY") {
 	case "true":

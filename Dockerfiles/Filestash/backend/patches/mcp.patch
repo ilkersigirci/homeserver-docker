@@ -442,7 +442,14 @@ diff --git a/server/plugin/plg_handler_mcp/handler_state.go b/server/plugin/plg_
 index f51b5eb..75ac05c 100644
 --- a/server/plugin/plg_handler_mcp/handler_state.go
 +++ b/server/plugin/plg_handler_mcp/handler_state.go
-@@ -21,7 +21,9 @@ func ExtractToken(r *http.Request) string {
+@@ -15,13 +15,15 @@
+ func ExtractToken(r *http.Request) string {
+ 	authHeader := r.Header.Get("Authorization")
+-	if hasToken := strings.HasPrefix(authHeader, "Bearer "); hasToken == false {
++	if len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(authHeader, "Bearer ") {
+ 		return ""
+ 	}
+ 	return strings.TrimPrefix(authHeader, "Bearer ")
  }
  
 -func (this *Server) GetSession(uuid string) UserSession {
@@ -501,16 +508,24 @@ diff --git a/server/plugin/plg_handler_mcp/impl/tools_fs.go b/server/plugin/plg_
 index c912eeb..5d6e005 100644
 --- a/server/plugin/plg_handler_mcp/impl/tools_fs.go
 +++ b/server/plugin/plg_handler_mcp/impl/tools_fs.go
-@@ -283,6 +283,11 @@ func ToolFSCat(params map[string]any, userSession *UserSession) (*ToolResponse,
+@@ -275,4 +275,8 @@
+ }
+
++const MaxFileSize = 1 << 20
++
++var ErrFileTooLarge = NewError("File exceeds the 1 MiB MCP limit", 413)
++
+ func ToolFSCat(params map[string]any, userSession *UserSession) (*ToolResponse, error) {
+ 	if isArgEmpty(params, "path") {
+@@ -283,6 +287,10 @@ func ToolFSCat(params map[string]any, userSession *UserSession) (*ToolResponse,
  		return nil, err
  	}
 -	b, err := io.ReadAll(r)
 +	// A single media file must not fill the server's memory or the model context.
-+	const maxBytes = 1 << 20
-+	b, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
++	b, err := io.ReadAll(io.LimitReader(r, MaxFileSize+1))
  	r.Close()
-+	if len(b) > maxBytes {
-+		return nil, NewError("File exceeds the 1 MiB MCP read limit", 413)
++	if len(b) > MaxFileSize {
++		return nil, ErrFileTooLarge
 +	}
  	if err != nil {
  		return nil, err
@@ -524,7 +539,7 @@ index e1e35c5..ca3200f 100644
 +	"net/http"
  	"sync"
  
-@@ -26,18 +27,25 @@ func init() {
+@@ -26,18 +27,26 @@ func init() {
  		}
  		srv := Server{}
 -		m := []Middleware{WithCORS}
@@ -536,7 +551,9 @@ index e1e35c5..ca3200f 100644
 +		m := []Middleware{srv.checkOrigin, WithCORS}
 +		r.HandleFunc("/mcp", NewMiddlewareChain(api, m)).Methods("GET", "POST", "DELETE", "OPTIONS")
  		r.HandleFunc("/sse", NewMiddlewareChain(srv.sseHandler, m)).Methods("GET", "OPTIONS")
- 		r.HandleFunc("/messages", NewMiddlewareChain(srv.messageHandler, m)).Methods("POST", "OPTIONS")
+-		r.HandleFunc("/messages", NewMiddlewareChain(srv.messageHandler, m)).Methods("POST", "OPTIONS")
++		messages := NewMiddlewareChain(srv.messageHandler, m)
++		r.Handle("/messages", http.MaxBytesHandler(messages, maxRequestBytes)).Methods("POST", "OPTIONS")
 +		m = []Middleware{WithCORS}
  		r.HandleFunc("/.well-known/oauth-authorization-server", NewMiddlewareChain(srv.WellKnownOAuthAuthorizationServerHandler, m)).Methods("GET", "OPTIONS")
  		r.HandleFunc("/.well-known/oauth-protected-resource", NewMiddlewareChain(srv.WellKnownOAuthProtectedResourceHandler, m)).Methods("GET", "OPTIONS")

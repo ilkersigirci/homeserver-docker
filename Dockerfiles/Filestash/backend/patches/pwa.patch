@@ -1,11 +1,10 @@
 Filestash serves its manifest as plain text and gives it one light theme
 colour. Send the manifest media type and leave the colour to the page,
 which follows the theme in light and dark (frontend/patches/pwa.patch).
-Include the HTML in the ETag so browsers with a cached page see a changed
-one even when the upstream build ID is unchanged.
+Keep the asset fingerprint out of /about links to the upstream commit.
 
 Remove when upstream serves the manifest with the correct media type and
-no fixed theme colour, and its ETag covers the page.
+no fixed theme colour, and distinguishes asset and source versions.
 
 diff --git a/server/pkg/frontend/static.go b/server/pkg/frontend/static.go
 index 8aba205..466b59d 100644
@@ -23,10 +22,11 @@ index 8aba205..466b59d 100644
 -    "theme_color": "#f2f3f5",
      "background_color": "#f2f3f5",
      "orientation": "any",
-@@ -252,5 +252,5 @@ func ServeIndex(indexPath string) func(*App, http.ResponseWriter, *http.Request)
- 			"feature_nyan":  LICENSE == "agpl" || os.Getenv("FEATURE_NYAN") == "true",
- 		}
--		calculatedEtag := QuickHash(base+BUILD_REF+LICENSE+sign, 10)
-+		calculatedEtag := QuickHash(base+BUILD_REF+LICENSE+sign+string(b), 10)
- 		head.Set("ETag", calculatedEtag)
- 		if etag := req.Header.Get("If-None-Match"); etag == calculatedEtag {
+diff --git a/server/pkg/frontend/about.go b/server/pkg/frontend/about.go
+--- a/server/pkg/frontend/about.go
++++ b/server/pkg/frontend/about.go
+@@ -60,3 +60,3 @@
+ 		Version:    fmt.Sprintf("Filestash %s.%s", APP_VERSION, BUILD_DATE),
+-		CommitHash: BUILD_REF,
++		CommitHash: strings.SplitN(BUILD_REF, "-", 2)[0],
+ 		Checksum: [2]string{

@@ -15,12 +15,7 @@ func init() {
 }
 
 func routes(r *mux.Router) error {
-	path := WithBase("/admin/api/shares")
-	chain := []Middleware{middleware.ApiHeaders, middleware.AdminOnly, middleware.SecureOrigin, middleware.PluginInjector}
-	r.HandleFunc(path, middleware.NewMiddlewareChain(list, chain)).Methods("GET")
-	// Keep the link ID out of request URLs and access logs.
-	r.HandleFunc(path, middleware.NewMiddlewareChain(revoke, append(chain, middleware.BodyParser))).Methods("DELETE")
-	return nil
+	return middleware.AdminCollection(r, "/admin/api/shares", list, revoke)
 }
 
 // Share also contains credentials. Only send fields needed by the console.
@@ -37,12 +32,6 @@ type link struct {
 }
 
 func list(_ *App, w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	// AdminOnly allows setup requests before an administrator exists.
-	if Config.Get("auth.admin").String() == "" {
-		SendErrorResult(w, ErrPermissionDenied)
-		return
-	}
 	shares, err := ShareAll()
 	if err != nil {
 		SendErrorResult(w, ErrInternal)
@@ -65,7 +54,7 @@ func revoke(ctx *App, w http.ResponseWriter, _ *http.Request) {
 		SendErrorResult(w, ErrNotValid)
 		return
 	}
-	if Config.Get("auth.admin").String() == "" || IsGalleryShare(id) {
+	if IsGalleryShare(id) {
 		SendErrorResult(w, ErrPermissionDenied)
 		return
 	}

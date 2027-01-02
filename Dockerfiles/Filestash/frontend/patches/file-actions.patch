@@ -59,38 +59,25 @@ index 307efb9..0b720bc 100644
          }))),
          rxjs.catchError(ctrlError()),
 diff --git a/public/assets/pages/filespage/ctrl_filesystem.js b/public/assets/pages/filespage/ctrl_filesystem.js
-index 4da434d..a190193 100644
+index 4da434d..a151c33 100644
 --- a/public/assets/pages/filespage/ctrl_filesystem.js
 +++ b/public/assets/pages/filespage/ctrl_filesystem.js
-@@ -16,4 +16,5 @@ import { getState$ } from "./state_config.js";
- import { ls, search, searchUrlParam } from "./model_files.js";
- import { getPermission } from "./model_acl.js";
-+import { currentList } from "./shortcuts.js";
- 
- const ICONS = {
-@@ -99,5 +100,5 @@ export default async function(render) {
-         rxjs.mergeMap(({ show_hidden, files, search, ...rest }) => {
-             if (show_hidden === false) files = files.filter(({ name }) => name[0] !== ".");
--            if (!search) files = sort(files, rest["sort"], rest["order"]);
-+            if (!search && !currentList()) files = sort(files, rest["sort"], rest["order"]);
-             return rxjs.of({ ...rest, files, search });
-         }),
-@@ -303,5 +304,5 @@ export default async function(render) {
+@@ -303,5 +303,5 @@ export default async function(render) {
              addSelection({
                  n: 0,
 -                path: path + el0.name + (el0.type === "directory" ? "/" : ""),
-+                path: el0.path || path + el0.name + (el0.type === "directory" ? "/" : ""),
++                path: createLink(el0, path).path,
                  shift: false,
                  files: [],
-@@ -309,5 +310,5 @@ export default async function(render) {
+@@ -309,5 +309,5 @@ export default async function(render) {
              if (elm1) addSelection({
                  n: (files$.value || []).length - 1,
 -                path: path + elm1.name + (elm1.type === "directory" ? "/" : ""),
-+                path: elm1.path || path + elm1.name + (elm1.type === "directory" ? "/" : ""),
++                path: createLink(elm1, path).path,
                  shift: true,
                  files: (files$.value || []),
 diff --git a/public/assets/pages/filespage/ctrl_submenu.js b/public/assets/pages/filespage/ctrl_submenu.js
-index c91c786..37f66cc 100644
+index c91c786..d30a19e 100644
 --- a/public/assets/pages/filespage/ctrl_submenu.js
 +++ b/public/assets/pages/filespage/ctrl_submenu.js
 @@ -13,4 +13,5 @@ import "../../components/icon.js";
@@ -99,7 +86,7 @@ index c91c786..37f66cc 100644
 +import installFileActions from "./file_actions.js";
  import componentShare from "./modal_share.js";
  import componentTag from "./modal_tag.js";
-@@ -55,8 +56,9 @@ export default async function(render) {
+@@ -55,9 +56,13 @@ export default async function(render) {
      const getSelectionLength$ = getSelection$().pipe(
          rxjs.map(() => lengthSelection()), // <- potentially expensive, hence the share
 -        rxjs.shareReplay(),
@@ -107,10 +94,15 @@ index c91c786..37f66cc 100644
      );
      const $scroll = assert.type($page.closest(".scroll-y"), HTMLElement);
      componentLeft(createRender(qs($page, ".action.left")), { $scroll, getSelectionLength$ });
+-    componentRight(createRender(qs($page, ".action.right")), { getSelectionLength$ });
 +    installFileActions($page, getSelectionLength$);
-     componentRight(createRender(qs($page, ".action.right")), { getSelectionLength$ });
++    // Keep the selection count and clear button. The headers supply search, sort and layout.
++    componentRight(createRender(qs($page, ".action.right")), {
++        getSelectionLength$: getSelectionLength$.pipe(rxjs.filter(Boolean)),
++    });
  
-@@ -72,7 +74,6 @@ export default async function(render) {
+     effect(rxjs.fromEvent($scroll, "scroll", { passive: true }).pipe(
+@@ -72,7 +77,6 @@ export default async function(render) {
  
  function componentLeft(render, { $scroll, getSelectionLength$ }) {
 -    effect(getSelectionLength$.pipe(
@@ -120,35 +112,27 @@ index c91c786..37f66cc 100644
 +        rxjs.filter(([length]) => length === 0),
          rxjs.map(() => render(createFragment(`
              <button data-action="new-file" title="${t("New File")}"${toggleDependingOnPermission(currentPath(), "new-file")} aria-controls="newthing">
-@@ -87,5 +88,5 @@ function componentLeft(render, { $scroll, getSelectionLength$ }) {
+@@ -87,5 +91,5 @@ function componentLeft(render, { $scroll, getSelectionLength$ }) {
              </button>
          `))),
 -        rxjs.mergeMap(($page) => rxjs.merge(
 +        rxjs.switchMap(($page) => rxjs.merge(
              onClick(qs($page, `[data-action="new-file"]`)).pipe(rxjs.mapTo("NEW_FILE")),
              onClick(qs($page, `[data-action="new-folder"]`)).pipe(rxjs.mapTo("NEW_FOLDER")),
-@@ -230,5 +231,6 @@ function componentRight(render, { getSelectionLength$ }) {
- 
-     effect(getSelectionLength$.pipe(
--        rxjs.filter((l) => l === 0),
-+        // The file manager header and the list header replace these controls.
-+        rxjs.filter((l) => l === 0 && !document.querySelector(".file-manager-header")),
-         rxjs.mergeMap(() => getState$().pipe(rxjs.first())),
-         rxjs.map(({ view, sort, search }) => ({
-@@ -410,4 +412,5 @@ export function init() {
+@@ -410,4 +414,5 @@ export function init() {
          loadCSS(import.meta.url, "../../css/designsystem_dropdown.css"),
          loadCSS(import.meta.url, "./ctrl_submenu.css"),
 +        loadCSS(import.meta.url, "./file_actions.css"),
          loadCSS(import.meta.url, "./modal_share.css"),
          loadCSS(import.meta.url, "./modal_tag.css"),
 diff --git a/public/assets/pages/filespage/model_files.js b/public/assets/pages/filespage/model_files.js
-index c4264ac..912e9c2 100644
+index c4264ac..7f99336 100644
 --- a/public/assets/pages/filespage/model_files.js
 +++ b/public/assets/pages/filespage/model_files.js
 @@ -13,4 +13,5 @@ import fscache from "./cache.js";
  import { ls as middlewareLs } from "./model_virtual_layer.js";
  import { tagFilter } from "./model_tag.js";
-+import { currentList, shortcutList } from "./shortcuts.js";
++import { shortcutList } from "./shortcuts.js";
  
  /*
 @@ -51,9 +52,11 @@ export const touch = (path) => ajax({
@@ -179,32 +163,36 @@ index c4264ac..912e9c2 100644
 +export const mv = (from, to) => mvRequest(from, to).pipe(
      handleSuccess(t("The file '{{VALUE}}' was renamed", basename(trimDirectorySuffix(from)))),
      handleError,
-@@ -81,4 +86,8 @@ export const save = () => rxjs.of(null).pipe(rxjs.delay(1000));
+@@ -81,4 +86,9 @@ export const save = () => rxjs.of(null).pipe(rxjs.delay(1000));
  
  const bc = new BroadcastChannel("filestash::ls::refresh");
 +const refresh$ = rxjs.merge(
++    rxjs.of(null),
 +    rxjs.fromEvent(window, "keydown").pipe(rxjs.filter((e) => e.keyCode === 82 && !isAlreadyFocused())),
 +    rxjs.fromEvent(bc, "message"),
 +);
  
  export const listDirectory = (path) => ajax({
-@@ -88,4 +97,6 @@ export const listDirectory = (path) => ajax({
+@@ -87,5 +97,6 @@ export const listDirectory = (path) => ajax({
+ }).pipe(rxjs.map(({ responseJSON }) => responseJSON));
  
- export const ls = (path) => {
-+    const list = currentList();
+-export const ls = (path) => {
++export const ls = (path, list) => {
 +    if (list) return shortcutList(list, refresh$).pipe(handleErrorRedirectLogin);
      const lsFromCache = (fullpath) => rxjs.from(fscache().get(fullpath));
      const lsFromHttp = (fullpath) => rxjs.merge(
-@@ -126,8 +137,5 @@ export const ls = (path) => {
+@@ -125,10 +136,5 @@ export const ls = (path) => {
+         rxjs.merge(
              rxjs.of(null),
-             rxjs.merge(
+-            rxjs.merge(
 -                rxjs.of(null), rxjs.fromEvent(window, "keydown").pipe( // "r" shorcut
 -                    rxjs.filter((e) => e.keyCode === 82 && !isAlreadyFocused()),
 -                ),
 -                rxjs.fromEvent(bc, "message"),
-+                rxjs.of(null), refresh$,
-             ).pipe(
+-            ).pipe(
++            refresh$.pipe(
                  rxjs.switchMap(() => lsFromHttp(path)),
+                 rxjs.catchError((err) => navigator.onLine ? rxjs.throwError(err) : rxjs.EMPTY),
 diff --git a/public/assets/pages/filespage/state_selection.js b/public/assets/pages/filespage/state_selection.js
 index 74ead24..99a0d18 100644
 --- a/public/assets/pages/filespage/state_selection.js

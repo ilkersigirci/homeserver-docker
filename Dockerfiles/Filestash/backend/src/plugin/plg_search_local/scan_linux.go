@@ -24,23 +24,26 @@ func excluded(name string) bool {
 }
 
 // Non-owners without CAP_FOWNER must rely on the dataset mount's noatime.
-func openDirectory(parent int, name string) (int, error) {
+func openDirectory(parent int, name string) (*os.File, error) {
 	how := unix.OpenHow{Flags: unix.O_DIRECTORY | unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOATIME, Resolve: unix.RESOLVE_NO_SYMLINKS}
 	fd, err := unix.Openat2(parent, name, &how)
 	if err == unix.EPERM {
 		how.Flags &^= unix.O_NOATIME
-		return unix.Openat2(parent, name, &how)
+		fd, err = unix.Openat2(parent, name, &how)
 	}
-	return fd, err
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), name), nil
 }
 
-func (v *volume) openRoot(full bool) (int, error) {
-	fd, err := openDirectory(unix.AT_FDCWD, v.root)
+func (v *volume) openRoot(full bool) (*os.File, error) {
+	root, err := openDirectory(unix.AT_FDCWD, v.root)
 	if err != nil {
-		return -1, err
+		return nil, err
 	}
 	var st unix.Statx_t
-	err = unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &st)
+	err = unix.Statx(int(root.Fd()), "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &st)
 	if err == nil && st.Mnt_id != v.mountID {
 		var mounts []byte
 		if mounts, err = os.ReadFile("/proc/self/mountinfo"); err == nil {
@@ -48,10 +51,10 @@ func (v *volume) openRoot(full bool) (int, error) {
 		}
 	}
 	if err != nil {
-		unix.Close(fd)
-		return -1, err
+		root.Close()
+		return nil, err
 	}
-	return fd, nil
+	return root, nil
 }
 
 // A watch follows the old inode. Only a full scan can switch to a
@@ -69,16 +72,10 @@ type scan struct {
 	w *watcher
 }
 
-func (s scan) walk(fd int, rel string) error {
+func (s scan) walk(f *os.File, rel string) error {
+	fd := int(f.Fd())
 	s.w.add(fd, rel)
 	// Readdirnames streams large directories and never follows an entry.
-	// The caller owns fd, so the os.File takes a separate descriptor.
-	dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return err
-	}
-	f := os.NewFile(uintptr(dup), rel)
-	defer f.Close()
 	for {
 		names, err := f.Readdirnames(256)
 		if err == io.EOF {
@@ -87,7 +84,7 @@ func (s scan) walk(fd int, rel string) error {
 		// Linux returns ENOENT if rmdir wins between open and getdents.
 		// Drop just that subtree. Losing the mount root must still abort.
 		if rel != "" && errors.Is(err, unix.ENOENT) {
-			return s.erase(rel, true)
+			return s.erase(rel)
 		}
 		if err != nil {
 			return err
@@ -123,7 +120,7 @@ func (s scan) visit(parent int, name, rel string, recurse bool) error {
 		if err != nil {
 			return s.skip(err, rel)
 		}
-		defer unix.Close(child)
+		defer child.Close()
 		if !recurse {
 			// A chmod can make a previously skipped directory readable.
 			// Only that case needs a walk and new watches.
@@ -152,7 +149,7 @@ func (s scan) skip(err error, rel string) error {
 		return err
 	}
 	if s.retain == nil {
-		return s.erase(rel, true)
+		return s.erase(rel)
 	}
 	return nil
 }

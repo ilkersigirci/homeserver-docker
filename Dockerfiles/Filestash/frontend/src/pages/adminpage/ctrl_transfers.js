@@ -110,17 +110,19 @@ export default AdminHOC(async function (render) {
 
   effect(
     rxjs.timer(0, 1000).pipe(
+      // The admin session can expire and replace this page without navigation.
+      rxjs.takeWhile(() => page.isConnected),
       rxjs.filter(() => !document.hidden),
       rxjs.exhaustMap(() =>
-        ajax({ url: endpoint, responseType: "json", timeout: 10000 }),
+        ajax({ url: endpoint, responseType: "json", timeout: 10000 }).pipe(
+          rxjs.catchError(() => {
+            display([]);
+            status.textContent = "Unable to load transfers. Retrying…";
+            return rxjs.EMPTY;
+          }),
+        ),
       ),
       rxjs.tap(({ responseJSON }) => display(responseJSON.results)),
-      rxjs.catchError(() => {
-        display([]);
-        status.textContent =
-          "Unable to load transfers. Check your admin session and refresh.";
-        return rxjs.EMPTY;
-      }),
     ),
   );
 });

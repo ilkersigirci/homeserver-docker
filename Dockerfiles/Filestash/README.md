@@ -7,8 +7,8 @@ Filesystem plugin archives by SHA-256. The [VFS patch](backend/patches/virtualfs
 uses the connector's own mounts and directory confinement. Its distribution
 omits the enterprise middleware package. The OpenID mapping admits admins
 and marks writable mounts. Only the stateless MCP transport grants writes
-for individual calls. The [SDK patch](backend/patches/streamable-http.patch)
-supplies the official protocol and Skills implementation.
+for individual calls. The [MCP handler](backend/src/plugin/plg_handler_mcp/streamable.go)
+uses the official Go SDK for the protocol and Skills extension.
 
 ### Check for an upstream change
 
@@ -35,6 +35,11 @@ request once approved. In that pull request, set `IMAGE_VERSION` in the
 The build stops while the runtime and the source differ. Review the
 [backend](backend/patches/) and [frontend](frontend/patches/) patches
 against their removal criteria.
+The [plugin dependencies](backend/deps/go.mod) join the upstream module
+in a Go workspace. When changing a dependency or the upstream pin, copy
+the resulting `/src/go.work.sum` from the build stage back to
+[the workspace checksums](backend/go.work.sum) and review the diff.
+
 Check the [Filestash build history](https://github.com/ilkersigirci/homeserver-docker/actions/workflows/custom-images-filestash.yml) after pushing changes.
 See the [NAS guide](../../docs/filestash/README.md) for deployment and recovery.
 

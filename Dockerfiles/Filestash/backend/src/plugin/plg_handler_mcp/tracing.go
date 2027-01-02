@@ -6,6 +6,8 @@ import (
 	"github.com/mickael-kerjean/filestash/server/pkg/core"
 	"github.com/mickael-kerjean/filestash/server/pkg/session"
 	"github.com/mickael-kerjean/filestash/server/pkg/tracer"
+	"github.com/mickael-kerjean/filestash/server/pkg/utils"
+	"github.com/mickael-kerjean/filestash/server/plugin/plg_handler_mcp/impl"
 	"github.com/mickael-kerjean/filestash/server/plugin/plg_handler_mcp/types"
 )
 
@@ -21,6 +23,13 @@ func runTool(app *core.App, tool *types.Tool, params map[string]any, client *typ
 	result, err := tool.Run(params, client)
 	if err != nil {
 		span.SetError(err)
+		// Both transports expose tool errors. Keep provider paths and credentials private.
+		switch {
+		case errors.Is(err, utils.ErrConflict):
+			err = errors.New("file already exists or changed during the save")
+		case err != impl.ErrFileTooLarge && !utils.IsATranslatedError(err):
+			err = utils.ErrFilesystemError
+		}
 	} else if result != nil && result.IsError {
 		span.SetError(errors.New("MCP tool reported a failure"))
 	}

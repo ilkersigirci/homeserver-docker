@@ -1,27 +1,28 @@
 Search from the index without listing the current folder or fetching
 previews. Cancel an earlier request as soon as the text changes and
 surface the page cursor and dataset freshness in the file manager.
+Use the same search state to filter Starred and Recent in memory.
 Remove when upstream supports paged search without reading result files.
 
 diff --git a/public/assets/pages/filespage/ctrl_filesystem.js b/public/assets/pages/filespage/ctrl_filesystem.js
-index a190193..a69dbba 100644
+index a151c33..3a91cfb 100644
 --- a/public/assets/pages/filespage/ctrl_filesystem.js
 +++ b/public/assets/pages/filespage/ctrl_filesystem.js
-@@ -14,5 +14,6 @@ import { createThing } from "./thing.js";
+@@ -14,4 +14,6 @@ import { createThing } from "./thing.js";
  import { clearSelection, addSelection, getSelection$, isSelected } from "./state_selection.js";
  import { getState$ } from "./state_config.js";
 -import { ls, search, searchUrlParam } from "./model_files.js";
 +import { ls, searchUrlParam } from "./model_files.js";
 +import searchPages from "./search_pages.js";
++import { currentList } from "./shortcuts.js";
  import { getPermission } from "./model_acl.js";
- import { currentList } from "./shortcuts.js";
-@@ -31,4 +32,5 @@ export default async function(render) {
+@@ -30,4 +32,5 @@ export default async function(render) {
          <div class="component_filesystem container">
              <div data-target="dragselect" style="display:none;"></div>
 +            <div class="search-pages" aria-live="polite"></div>
              <div data-target="header" style="text-align:center;"></div>
  
-@@ -74,28 +76,20 @@ export default async function(render) {
+@@ -73,45 +76,40 @@ export default async function(render) {
  
      let count = 0;
 -    effect(ls(path).pipe(
@@ -48,14 +49,20 @@ index a190193..a69dbba 100644
 -        rxjs.mergeMap((obj) => getPermission(path).pipe(
 -            rxjs.map((permissions) => ({ ...obj, permissions })),
 -        )),
+-        rxjs.mergeMap(({ show_hidden, files, search, ...rest }) => {
+-            if (show_hidden === false) files = files.filter(({ name }) => name[0] !== ".");
+-            if (!search) files = sort(files, rest["sort"], rest["order"]);
+-            return rxjs.of({ ...rest, files, search });
 +    const $pages = qs($page, ".search-pages");
++    const list = currentList();
 +    effect(getState$().pipe(
-+        // Layout and sort changes redraw the current page without fetching it again.
-+        rxjs.distinctUntilChanged((a, b) => a.search === b.search && (!a.search || a.show_hidden === b.show_hidden)),
++        // Only a change to a storage query requires a fresh request.
++        rxjs.distinctUntilChanged((a, b) => !!list || (a.search === b.search && (!a.search || a.show_hidden === b.show_hidden))),
 +        rxjs.switchMap((state) => {
 +            $pages.replaceChildren();
-+            searchUrlParam(state.search || null);
-+            const listing$ = !state.search ? ls(path) : searchPages(state, $pages).pipe(
++            const query = !list && state.search;
++            searchUrlParam(query || null);
++            const listing$ = !query ? ls(path, list) : searchPages(state, $pages).pipe(
 +                rxjs.map((files) => ({ files })),
 +                createLoader($header),
 +                // Detach the previous folder's virtual scroller while the query is pending.
@@ -63,10 +70,14 @@ index a190193..a69dbba 100644
 +            );
 +            return rxjs.combineLatest(listing$, getState$(), getPermission(path));
 +        }),
-+        rxjs.map(([listing, state, permissions]) => ({ ...listing, ...state, permissions })),
-         rxjs.mergeMap(({ show_hidden, files, search, ...rest }) => {
-             if (show_hidden === false) files = files.filter(({ name }) => name[0] !== ".");
-@@ -106,13 +100,14 @@ export default async function(render) {
++        rxjs.map(([{ files, pending }, state, permissions]) => {
++            if (state.show_hidden === false) files = files.filter(({ name }) => name[0] !== ".");
++            const filter = list && state.search?.trim().toLowerCase();
++            if (filter) files = files.filter(({ name }) => name.toLowerCase().includes(filter));
++            if (!list && !state.search) files = sort(files, state.sort, state.order);
++            return { ...state, files, permissions, pending, count: count++ };
+         }),
+-        rxjs.map((data) => ({ ...data, count: count++ })),
          removeLoader,
          rxjs.switchMap((obj) => refreshScreen$.pipe(rxjs.mapTo(obj))),
 -        rxjs.mergeMap(({ files, search, ...rest }) => {
@@ -88,10 +99,10 @@ index a190193..a69dbba 100644
              $list.closest(".scroll-y").scrollTop = 0;
              let FILE_HEIGHT, COLUMN_PER_ROW;
 diff --git a/public/assets/pages/filespage/model_files.js b/public/assets/pages/filespage/model_files.js
-index 912e9c2..bdb6f1c 100644
+index 7f99336..94882c6 100644
 --- a/public/assets/pages/filespage/model_files.js
 +++ b/public/assets/pages/filespage/model_files.js
-@@ -190,9 +190,11 @@ export const refresh = () => {
+@@ -188,9 +188,11 @@ export const refresh = () => {
  };
  
 -export const search = (term) => ajax({

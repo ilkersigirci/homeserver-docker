@@ -6,7 +6,6 @@ import { clearSelection } from "./state_selection.js";
 
 const LABELS = { starred: "Starred", recent: "Recent" };
 const changes$ = new rxjs.Subject();
-const query$ = new rxjs.BehaviorSubject("");
 let starred = new Set();
 let loaded = { backend: null, at: 0 };
 
@@ -62,8 +61,6 @@ export async function loadStarred(force) {
 
 export const isStarred = (path) => starred.has(path);
 
-export const searchList = (text) => query$.next(text.trim().toLowerCase());
-
 export async function setShortcut(list, paths, add) {
   try {
     for (const path of paths) {
@@ -86,7 +83,6 @@ export function shortcutList(list, refresh$) {
   return rxjs
     .merge(refresh$, changes$.pipe(rxjs.filter((name) => name === list)))
     .pipe(
-      rxjs.startWith(null),
       rxjs.switchMap(() =>
         request(list, "GET").pipe(
           rxjs.tap((files) => {
@@ -100,15 +96,6 @@ export function shortcutList(list, refresh$) {
         ),
       ),
       rxjs.tap(() => clearSelection()),
-      rxjs.switchMap((files) =>
-        query$.pipe(
-          rxjs.distinctUntilChanged(),
-          rxjs.map((query) => ({
-            files: query
-              ? files.filter((file) => file.name.toLowerCase().includes(query))
-              : files,
-          })),
-        ),
-      ),
+      rxjs.map((files) => ({ files })),
     );
 }

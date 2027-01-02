@@ -84,7 +84,9 @@ func TestSSOOnlySession(t *testing.T) {
 		}
 		want := session.Identity{}
 		if tc.allowed && tc.method == "openid" {
-			want = session.Identity{Username: "alice", Account: "stable-id"}
+			want = session.Identity{Method: "openid", Username: "alice", Account: "stable-id"}
+		} else if tc.allowed && tc.method == "sftp" {
+			want = session.Identity{Method: "sftp"}
 		}
 		if session.IdentityFromContext(app.Context) != want {
 			t.Fatalf("unexpected request identity for %+v", tc)

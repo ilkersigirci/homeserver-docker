@@ -61,14 +61,11 @@ func parse(text string, hide bool) filter {
 type subtree struct {
 	lo, hi string
 	index  string
+	probed bool
 }
 
-func (v *volume) subtree(ctx context.Context, base string, f filter) (subtree, error) {
-	scope := strings.TrimPrefix(base, v.root+"/")
-	var r subtree
-	if scope != "" && scope != base {
-		r.lo, r.hi = scope, strings.TrimSuffix(scope, "/")+"0"
-	}
+func (r *subtree) probe(ctx context.Context, v *volume, f filter) error {
+	r.probed = true
 	// Bound the cost of the probe itself, particularly for root queries
 	// spanning multiple datasets. Never count the whole matching set.
 	var small bool
@@ -93,7 +90,7 @@ func (v *volume) subtree(ctx context.Context, base string, f filter) (subtree, e
 			r.index = "by_path"
 		}
 	}
-	return r, err
+	return err
 }
 
 func page(ctx context.Context, volumes []*volume, base, text, cursor string, hide bool) ([]IFile, string, error) {
@@ -121,11 +118,9 @@ func page(ctx context.Context, volumes []*volume, base, text, cursor string, hid
 		if v == nil {
 			continue
 		}
-		scope, err := v.subtree(ctx, base, f)
-		if err != nil {
-			return nil, "", err
+		if rel, ok := strings.CutPrefix(base, v.root+"/"); ok && rel != "" {
+			scopes[i] = subtree{lo: rel, hi: strings.TrimSuffix(rel, "/") + "0"}
 		}
-		scopes[i] = scope
 	}
 	for phase := start.Phase; phase <= contains; phase++ {
 		if phase != contains && f.text == "" {
@@ -142,7 +137,15 @@ func page(ctx context.Context, volumes []*volume, base, text, cursor string, hid
 			if phase == start.Phase && i == start.Volume {
 				pos = start
 			}
-			query, args := f.statement(scopes[i], pos, pageSize+1-len(files))
+			// Exact matches always use by_name. Probe a dataset only if
+			// this page reaches its prefix or substring results.
+			scope := &scopes[i]
+			if phase != exact && !scope.probed {
+				if err := scope.probe(ctx, v, f); err != nil {
+					return nil, "", err
+				}
+			}
+			query, args := f.statement(*scope, pos, pageSize+1-len(files))
 			rows, err := v.db.QueryContext(ctx, query, args...)
 			if err != nil {
 				return nil, "", err
@@ -190,8 +193,7 @@ func (f filter) statement(scope subtree, pos position, limit int) (string, []any
 	if scope.lo != "" {
 		add("path>=? AND path<?", scope.lo, scope.hi)
 	}
-	// Exact names already have a point lookup in by_name.
-	if scope.index != "" && pos.Phase != exact {
+	if scope.index != "" {
 		from += " INDEXED BY " + scope.index
 	} else if pos.Phase != contains {
 		from += " INDEXED BY by_name"

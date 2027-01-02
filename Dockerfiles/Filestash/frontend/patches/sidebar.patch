@@ -8,7 +8,7 @@ and opening a directory with thousands of children builds only the visible
 page. A selected folder beyond the first page must stay reachable.
 
 diff --git a/public/assets/components/sidebar_files.js b/public/assets/components/sidebar_files.js
-index 2df4b0a..431890a 100644
+index 2df4b0a..fc7a71c 100644
 --- a/public/assets/components/sidebar_files.js
 +++ b/public/assets/components/sidebar_files.js
 @@ -41,7 +41,9 @@ export default async function ctrlNavigationPane(render, { $sidebar, path }) {
@@ -22,7 +22,15 @@ index 2df4b0a..431890a 100644
 +            $sidebar.querySelector(selector)?.replaceWith($ul);
          }),
          rxjs.catchError((err) => {
-@@ -106,8 +108,8 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+@@ -98,5 +100,6 @@
+ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+     const MAX_DISPLAY = 100;
+-    const r = await cache().get(path);
++    // startWith loads the current folder. Only read its ancestors here.
++    const r = path === dirname ? null : await cache().get(path);
+     const whats = r === null
+         ? (basename ? [basename] : [])
+@@ -106,8 +109,8 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
              .sort((a, b) => a.localeCompare(b));
  
 -    const $lis = document.createDocumentFragment();
@@ -34,7 +42,7 @@ index 2df4b0a..431890a 100644
 +    function item(i) {
          const currpath = path + whats[i] + "/";
          const $li = createElement(`
-@@ -153,7 +155,10 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+@@ -153,7 +156,10 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
          }
  
 -        if (i <= MAX_DISPLAY) $lis.appendChild($li);
@@ -48,7 +56,7 @@ index 2df4b0a..431890a 100644
 +        if (end < whats.length) {
              const $more = createElement(`
                  <li title="..." class="no-select pointer">
-@@ -161,12 +166,12 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
+@@ -161,12 +167,12 @@ async function _createListOfFiles(path, { basename = null, dirname = null }) {
                  </li>
              `);
 -            $lis.appendChild($more);

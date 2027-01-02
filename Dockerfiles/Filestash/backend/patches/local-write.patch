@@ -1,33 +1,83 @@
-Use the same local write policy for Drive operations. User moves
-must never overwrite another file. Ordinary saves should preserve the
-original if interrupted. Leave the native TUS and differential save paths
-alone. The latter needs Backend.Mv to replace the old revision.
+Keep local write policy in the driver so office edits, archive extraction,
+resumable uploads and ordinary saves all commit only after a complete read.
+Local.Init also runs again for resumable uploads. User moves must never
+replace a target. The SFTP gateway needs single-entry removal.
 
-Remove with the write helpers when upstream protects both operations.
-Check interrupted saves, upload-only shares, and moves to existing targets
-or another filesystem in the local and transfer tests.
+Remove with the Linux helpers when the driver provides these guarantees.
+Check interrupted saves, upload-only shares, file conflicts and RMDIR.
 
-diff --git a/server/pkg/files/handler_mv.go b/server/pkg/files/handler_mv.go
-index a5a98e2..d30f23e 100644
---- a/server/pkg/files/handler_mv.go
-+++ b/server/pkg/files/handler_mv.go
-@@ -47,5 +47,5 @@ func FileMv(ctx *App, res http.ResponseWriter, req *http.Request) {
+diff --git a/server/plugin/plg_backend_local/index.go b/server/plugin/plg_backend_local/index.go
+index 16e47ef6..f3ea6872 100644
+--- a/server/plugin/plg_backend_local/index.go
++++ b/server/plugin/plg_backend_local/index.go
+@@ -8,4 +8,6 @@ import (
+
+ 	. "github.com/mickael-kerjean/filestash/server/common"
++	"github.com/mickael-kerjean/filestash/server/pkg/permissions"
++	"github.com/mickael-kerjean/filestash/server/pkg/utils"
+
+ 	"golang.org/x/crypto/bcrypt"
+@@ -13,19 +15,21 @@ import (
+
+ func init() {
+-	Backend.Register("local", &Local{os.Getenv("LOCAL_BACKEND_SECRET")})
++	Backend.Register("local", &Local{})
+ }
+
+ type Local struct {
+-	secret string
++	app          *App
++	nonRecursive bool
+ }
+
+ func (this Local) Init(params map[string]string, app *App) (IBackend, error) {
+-	if this.secret != "" && params["password"] == this.secret {
+-		return &Local{}, nil
++	backend := &Local{app: app, nonRecursive: params["non_recursive"] == "true"}
++	if secret := os.Getenv("LOCAL_BACKEND_SECRET"); secret != "" && params["password"] == secret {
++		return backend, nil
+ 	} else if err := bcrypt.CompareHashAndPassword(
+ 		[]byte(Config.Get("auth.admin").String()),
+ 		[]byte(params["password"]),
+ 	); err == nil {
+-		return &Local{}, nil
++		return backend, nil
  	}
- 
--	err = ctx.Backend.Mv(from, to)
-+	err = Move(ctx.Backend, from, to)
- 	if err != nil {
- 		Log.Debug("mv::backend '%s'", err.Error())
+ 	return nil, ErrAuthenticationFailed
+@@ -127,21 +131,19 @@ func (this Local) Mkdir(path string) error {
+
+ func (this Local) Rm(path string) error {
++	if this.nonRecursive {
++		return utils.RemoveOne(osPath(path))
++	}
+ 	return SafeOsRemoveAll(osPath(path))
+ }
+
+ func (this Local) Mv(from, to string) error {
+-	return SafeOsRename(osPath(from), osPath(to))
++	return utils.RenameNoReplace(osPath(from), osPath(to))
+ }
+
+ func (this Local) Save(path string, content io.Reader) error {
+-	f, err := SafeOsOpenFile(osPath(path), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0664)
+-	if err != nil {
+-		return err
++	if this.app == nil || this.app.Context == nil {
++		return ErrNotAuthorized
+ 	}
+-	if _, err = io.Copy(f, content); err != nil {
+-		f.Close()
+-		return err
+-	}
+-	return f.Close()
++	return this.SaveAtomic(this.app.Context, path, content, !permissions.CanEdit(this.app))
+ }
+
 diff --git a/server/pkg/files/handler_save.go b/server/pkg/files/handler_save.go
-index 55001e1..a9b7477 100644
+index 55001e10..87b24cca 100644
 --- a/server/pkg/files/handler_save.go
 +++ b/server/pkg/files/handler_save.go
-@@ -113,8 +113,12 @@ func handlerClassic(ctx *App, res http.ResponseWriter, req *http.Request, path s
- 		}
- 	}
--	err := ctx.Backend.Save(path, req.Body)
-+	err := Save(ctx, path, req.Body)
- 	req.Body.Close()
+@@ -117,4 +117,8 @@ func handlerClassic(ctx *App, res http.ResponseWriter, req *http.Request, path s
  	if err != nil {
  		Log.Debug("files::save action=backend_save err=%s", err.Error())
 +		if err == ErrConflict {

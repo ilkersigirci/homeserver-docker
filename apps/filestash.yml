@@ -128,8 +128,6 @@ services:
       OTEL_SERVICE_NAME: filestash
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector-agent:4318
       FILESTASH_SSO_ONLY: "true"
-      # Optional duration override for Drive and admin, in whole minutes (e.g. 8h).
-      FILESTASH_SESSION_TIMEOUT:
       FILESTASH_SECRET_KEY: $FILESTASH_SECRET_KEY
       FILESTASH_THEME: Drive
       # The gallery and share admin use the same read-only link.

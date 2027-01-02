@@ -15,6 +15,7 @@ import (
 	. "github.com/mickael-kerjean/filestash/server/common"
 	"github.com/mickael-kerjean/filestash/server/middleware"
 	httpmw "github.com/mickael-kerjean/filestash/server/pkg/middleware"
+	"github.com/mickael-kerjean/filestash/server/pkg/session"
 )
 
 func init() {
@@ -36,36 +37,27 @@ type monitor struct {
 }
 
 func (m *monitor) routes(router *mux.Router) error {
-	path := WithBase("/admin/api/transfers")
-	chain := []Middleware{middleware.ApiHeaders, middleware.AdminOnly, middleware.SecureOrigin, middleware.PluginInjector}
-	router.HandleFunc(path, middleware.NewMiddlewareChain(m.admin, chain)).Methods("GET")
-	router.HandleFunc(path, middleware.NewMiddlewareChain(m.admin, append(chain, middleware.BodyParser))).Methods("DELETE")
-	return nil
+	return middleware.AdminCollection(router, "/admin/api/transfers", m.list, m.cancel)
 }
 
-func (m *monitor) admin(app *App, w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	// AdminOnly allows setup requests before an administrator exists.
-	if Config.Get("auth.admin").String() == "" {
-		SendErrorResult(w, ErrPermissionDenied)
-		return
-	}
+func (m *monitor) cancel(app *App, w http.ResponseWriter, _ *http.Request) {
+	id, _ := app.Body["id"].(string)
 	m.mu.Lock()
-	if r.Method == "DELETE" {
-		id, _ := app.Body["id"].(string)
-		t := m.active[id]
-		if t == nil || t.stop == nil {
-			m.mu.Unlock()
-			SendErrorResult(w, ErrNotFound)
-			return
-		}
-		// Serialize with finish and keep a stalled request visible until it exits.
-		t.stop()
-		t.stop = nil
+	t := m.active[id]
+	if t == nil || t.stop == nil {
 		m.mu.Unlock()
-		SendSuccessResult(w, true)
+		SendErrorResult(w, ErrNotFound)
 		return
 	}
+	// Serialize with finish and keep a stalled request visible until it exits.
+	t.stop()
+	t.stop = nil
+	m.mu.Unlock()
+	SendSuccessResult(w, true)
+}
+
+func (m *monitor) list(_ *App, w http.ResponseWriter, _ *http.Request) {
+	m.mu.Lock()
 	rows := make([]map[string]any, 0, len(m.active))
 	for id, t := range m.active {
 		rows = append(rows, map[string]any{
@@ -102,7 +94,7 @@ func (m *monitor) track(next HandlerFunc) HandlerFunc {
 		t := &transfer{path: path, direction: "download", source: "Web", backend: app.Session["type"], start: time.Now()}
 		if app.Share.Id != "" {
 			t.source = "Shared link"
-		} else if r.Header.Get("X-Forwarded-Proto") == "sftp" && r.Header.Get("X-Requested-With") == "SdkHttpRequest" {
+		} else if session.IdentityFromContext(ctx).Method == "sftp" {
 			t.source = "SFTP"
 		}
 		// Interrupt stalled sockets even when Read or Write cannot check the context.

@@ -1,10 +1,12 @@
 package plg_filemanager_theme
 
 import (
+	"bytes"
 	_ "embed"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	. "github.com/mickael-kerjean/filestash/server/common"
 
@@ -22,12 +24,14 @@ func init() {
 	}
 	// /custom.css also contains unrelated plugins and general.custom_css.
 	// Keep those out of the admin console, including its sign-in page.
+	etag := `"` + QuickHash(string(adminTheme), 12) + `"`
 	Hooks.Register.HttpEndpoint(func(r *mux.Router) error {
-		r.HandleFunc(WithBase("/admin/theme.css"), func(w http.ResponseWriter, _ *http.Request) {
+		r.HandleFunc(WithBase("/admin/theme.css"), func(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set("Content-Type", "text/css")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Cache-Control", "no-cache")
-			w.Write(adminTheme)
+			w.Header().Set("ETag", etag)
+			http.ServeContent(w, req, "theme.css", time.Time{}, bytes.NewReader(adminTheme))
 		}).Methods("GET", "HEAD")
 		return nil
 	})

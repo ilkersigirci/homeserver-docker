@@ -104,6 +104,7 @@ def check(url, password, files):
         page.evaluate(WATCH)
         assert (files / "Blank.txt").is_file() and (files / "Upload.txt").read_text() == "ok"
         expect(page.locator(".sidebar-storage small")).to_contain_text("used")
+        expect(page.locator('[data-bind="your-files"] [data-path="/Projects/"]')).to_be_attached()
 
         row = thing("Projects")
         row.click(button="right")
@@ -176,7 +177,7 @@ def check(url, password, files):
         with page.expect_response("**/api/shortcuts/starred"):
             page.get_by_role("button", name="Refresh files").click()
         assert requests.count(url + "/api/shortcuts/starred") == 2
-        assert not any("/api/files/ls?" in req or "/api/files/watch" in req for req in requests)
+        assert not any("/api/files/" in req for req in requests)
         page.locator(".sidebar-root").click()
         expect(page).to_have_url(url + "/files/")
 
@@ -190,6 +191,12 @@ def check(url, password, files):
         search.fill("tes #1 & Ü")
         expect(page.locator(".component_thing[href]")).to_have_count(1)
         expect(thing(sample)).to_be_visible()
+        # Select All uses the search result path, even below the open folder.
+        search.fill("Upload.txt")
+        expect(thing("Upload.txt")).to_be_visible()
+        search.blur()
+        page.keyboard.press("Control+a")
+        expect(page.locator(".action.left a")).to_have_attribute("href", "api/files/cat?path=%2FProjects%2FUpload.txt")
         search.press("Escape")
 
         # The keyboard opens the row menu. Closing it keeps the row selected.
@@ -313,6 +320,14 @@ def check(url, password, files):
         expect(page.locator(".action.left button:visible")).to_have_count(0)
         expect(page.locator(".file-manager-admin")).to_have_count(0)
         expect(page.locator(".file-manager-search")).to_be_hidden()
+        # Exercise the admin UI without issuing an admin cookie to the test browser.
+        page.route("**/admin/api/session", lambda route: route.fulfill(json={"status": "ok", "result": True}))
+        page.route("**/admin/api/transfers", lambda route: route.fulfill(status=503))
+        page.goto("/admin/transfers")
+        status = page.locator(".admin-transfers [role=status]")
+        expect(status).to_contain_text("Retrying")
+        page.route("**/admin/api/transfers", lambda route: route.fulfill(json={"status": "ok", "results": []}))
+        expect(status).to_have_text("No transfers in progress.")
         assert not errors, errors
         browser.close()
     print("Filestash desktop and mobile smoke checks passed")

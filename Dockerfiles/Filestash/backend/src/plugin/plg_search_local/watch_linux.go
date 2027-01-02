@@ -122,7 +122,7 @@ func (v *volume) update(ctx context.Context, w *watcher, changes map[string]bool
 	if err != nil {
 		return err
 	}
-	defer unix.Close(root)
+	defer root.Close()
 	b, err := v.begin(ctx, changes == nil)
 	if err != nil {
 		return err
@@ -137,13 +137,13 @@ func (v *volume) update(ctx context.Context, w *watcher, changes map[string]bool
 		w.forget(changes)
 		for rel, dir := range changes {
 			if dir {
-				if err = b.erase(rel, true); err != nil {
+				if err = b.erase(rel); err != nil {
 					return err
 				}
 			}
 		}
 		for rel, tree := range changes {
-			if err = s.visit(root, rel, rel, tree); err != nil {
+			if err = s.visit(int(root.Fd()), rel, rel, tree); err != nil {
 				return err
 			}
 		}

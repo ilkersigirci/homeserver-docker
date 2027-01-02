@@ -52,7 +52,7 @@ func (g GDrive) child(parent, name string) (*driveItem, error) {
 
 func (g GDrive) infoPath(p string) (*driveItem, error) {
 	item := &driveItem{id: "root", mType: gdriveFolderMarker}
-	for _, name := range strings.Split(p, "/") {
+	for name := range strings.SplitSeq(p, "/") {
 		if name == "" {
 			continue
 		}

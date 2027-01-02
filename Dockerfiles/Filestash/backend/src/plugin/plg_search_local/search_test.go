@@ -2,8 +2,10 @@ package plg_search_local
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -13,6 +15,8 @@ import (
 	"time"
 
 	. "github.com/mickael-kerjean/filestash/server/common"
+	"github.com/mickael-kerjean/filestash/server/middleware"
+	"github.com/mickael-kerjean/filestash/server/pkg/files"
 	"golang.org/x/sys/unix"
 )
 
@@ -68,6 +72,9 @@ func TestMounts(t *testing.T) {
 	covered := mounts + "\n12 8 0:6 / /mnt/tank/media rw - zfs tank/services rw"
 	if got[0].findMount(covered) != 0 {
 		t.Fatal("accepted an overmounted dataset")
+	}
+	if got := datasets("tank/media,jet/services", ""); len(got) != 1 || got[0].name != "tank/media" || !got[0].deferred {
+		t.Fatal("automatic list bypassed NAS safeguards")
 	}
 }
 
@@ -181,6 +188,45 @@ func TestFilteredPages(t *testing.T) {
 			cursor = next
 		}
 	}
+	// A full page of exact hits needs no probes on later datasets.
+	later := fixture(t)
+	check(t, later.db.Close())
+	rows, _, err := page(t.Context(), []*volume{v, later}, "/", "photo.pdf ext:pdf", "", false)
+	check(t, err)
+	if len(rows) != pageSize {
+		t.Fatal("missing exact matches from the first dataset")
+	}
+}
+
+func searchHTTP(t *testing.T, e *engine, query string, want int) ([]File, http.Header) {
+	t.Helper()
+	defer Hooks.Register.SearchEngine(Hooks.Get.SearchEngine())
+	Hooks.Register.SearchEngine(e)
+	req := httptest.NewRequest("GET", "/api/files/search?"+query, nil)
+	res := httptest.NewRecorder()
+	app := &App{Context: req.Context(), Session: map[string]string{"type": "local", "path": localRoot}}
+	middleware.PluginInjector(files.FileSearch)(app, res, req)
+	if res.Code != want {
+		t.Fatalf("search %q: got %d, want %d", query, res.Code, want)
+	}
+	var response struct{ Results []File }
+	check(t, json.Unmarshal(res.Body.Bytes(), &response))
+	return response.Results, res.Header()
+}
+
+type remoteSearch struct{}
+
+func (remoteSearch) Query(App, string, string) ([]IFile, error) { return nil, nil }
+
+func TestRemoteSearch(t *testing.T) {
+	e := &engine{remote: remoteSearch{}}
+	app := App{Session: map[string]string{"type": "virtualfs"}}
+	if _, err := e.Query(app, "/", "x"); err != ErrNotAllowed {
+		t.Fatal("MCP preview fell back to a recursive walk")
+	}
+	app.Session["type"] = "s3"
+	_, err := e.Query(app, "/", "x")
+	check(t, err)
 }
 
 func TestPagesAndAuthorization(t *testing.T) {
@@ -201,20 +247,17 @@ func TestPagesAndAuthorization(t *testing.T) {
 	seen := map[string]bool{}
 	cursor := ""
 	for {
-		req := httptest.NewRequest("GET", "/?cursor="+cursor, nil)
-		res := httptest.NewRecorder()
-		rows, err := e.QueryPage(app, localRoot, "jpg", req, res)
-		check(t, err)
+		rows, header := searchHTTP(t, e, "path=/&q=jpg&cursor="+cursor, 200)
 		if len(rows) > pageSize {
 			t.Fatal("unbounded")
 		}
 		for _, row := range rows {
-			if seen[row.Path()] {
+			if !strings.HasPrefix(row.Path(), "/jet/") || seen[row.Path()] {
 				t.Fatal(row.Path())
 			}
 			seen[row.Path()] = true
 		}
-		cursor = res.Header().Get("X-Search-Next")
+		cursor = header.Get("X-Search-Next")
 		if cursor == "" {
 			break
 		}
@@ -229,13 +272,10 @@ func TestPagesAndAuthorization(t *testing.T) {
 			t.Fatal("out of scope")
 		}
 	}
-	if _, err := e.QueryPage(app, localRoot, "jpg", httptest.NewRequest("GET", "/?cursor=bad", nil), httptest.NewRecorder()); err == nil {
-		t.Fatal("invalid cursor")
-	}
-	res := httptest.NewRecorder()
-	_, err := e.QueryPage(app, "/mnt/tank/services/", "x", httptest.NewRequest("GET", "/", nil), res)
-	check(t, err)
-	if !strings.Contains(res.Header().Get("X-Search-Index"), "excluded") {
+	searchHTTP(t, e, "path=/&q=jpg&cursor=bad", 400)
+	searchHTTP(t, e, "path=/&q=jpg&share=test", ErrPermissionDenied.Status())
+	_, header := searchHTTP(t, e, "path=/tank/services/&q=x", 200)
+	if !strings.Contains(header.Get("X-Search-Index"), "excluded") {
 		t.Fatal("scope without an index")
 	}
 	app.Share.Id = "link"
@@ -260,12 +300,9 @@ func TestPageAcrossLateMount(t *testing.T) {
 	}
 	_, err = b.finish()
 	check(t, err)
-	e := engine{volumes: []*volume{late, ssd}}
-	app := App{Session: map[string]string{"type": "local", "path": localRoot}}
-	res := httptest.NewRecorder()
-	first, err := e.QueryPage(app, localRoot, "movie.mkv", nil, res)
-	check(t, err)
-	cursor := res.Header().Get("X-Search-Next")
+	e := &engine{volumes: []*volume{late, ssd}}
+	first, header := searchHTTP(t, e, "path=/&q=movie.mkv", 200)
+	cursor := header.Get("X-Search-Next")
 	if len(first) != pageSize || cursor == "" {
 		t.Fatal("missing first page")
 	}
@@ -273,10 +310,8 @@ func TestPageAcrossLateMount(t *testing.T) {
 		t.Fatal("late mount failed")
 	}
 	defer late.db.Close()
-	req := httptest.NewRequest("GET", "/?cursor="+cursor, nil)
-	second, err := e.QueryPage(app, localRoot, "movie.mkv", req, nil)
-	check(t, err)
-	if len(second) != 1 || second[0].Path() != fmt.Sprintf("%s/%d/movie.mkv", ssd.root, pageSize) {
+	second, _ := searchHTTP(t, e, "path=/&q=movie.mkv&cursor="+cursor, 200)
+	if len(second) != 1 || second[0].Path() != fmt.Sprintf("/jet/media/%d/movie.mkv", pageSize) {
 		t.Fatalf("late mount shifted the search cursor, got %d results", len(second))
 	}
 }
@@ -337,9 +372,9 @@ func TestRemovedDuringRead(t *testing.T) {
 	v := fixture(t)
 	dir := filepath.Join(v.root, "removed")
 	check(t, os.Mkdir(dir, 0700))
-	fd, err := openDirectory(unix.AT_FDCWD, dir)
+	f, err := openDirectory(unix.AT_FDCWD, dir)
 	check(t, err)
-	defer unix.Close(fd)
+	defer f.Close()
 	check(t, os.Remove(dir))
 	b, err := v.begin(t.Context(), true)
 	check(t, err)
@@ -348,8 +383,8 @@ func TestRemovedDuringRead(t *testing.T) {
 	check(t, b.save("removed", true, 1, 1))
 	check(t, b.save("removed/file", false, 1, 1))
 	s := scan{b, &watcher{fd: -1, failure: unix.ENOSPC}}
-	check(t, s.walk(fd, "removed"))
-	if err := s.walk(fd, ""); !errors.Is(err, unix.ENOENT) {
+	check(t, s.walk(f, "removed"))
+	if err := s.walk(f, ""); !errors.Is(err, unix.ENOENT) {
 		t.Fatalf("expected a missing root to abort, got %v", err)
 	}
 	_, err = b.finish()
@@ -494,6 +529,9 @@ func TestAutomaticScans(t *testing.T) {
 	awake, probes := false, 0
 	poll := func() {
 		e.reconcile(t.Context(), nil, func(pool string) bool {
+			if ssd.status.Load().State != "watching" {
+				t.Fatal("considered an HDD scan before restoring SSD watches")
+			}
 			if pool != "tank" {
 				return false
 			}

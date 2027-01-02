@@ -102,10 +102,10 @@ index 393d088d..ca11f491 100644
 @@ -46,11 +50,30 @@ func FromRequest(req *http.Request, ctx *App) (map[string]string, error) {
  		return session, err
  	}
-+	method, id := takeIdentity(session)
++	id := takeIdentity(session)
 +	lifetime := 365 * 24 * time.Hour
 +	if config.SSOOnly() {
-+		switch method {
++		switch id.Method {
 +		case "openid":
 +			lifetime = config.SessionTimeout()
 +		case "sftp":
@@ -129,7 +129,7 @@ index 393d088d..ca11f491 100644
 -		return session, ErrNotAuthorized
 +		return nil, ErrNotAuthorized
 +	}
-+	if method == "openid" {
++	if id.Method == "openid" || id.Method == "sftp" {
 +		ctx.Context = context.WithValue(req.Context(), identityKey{}, id)
  	}
  	return session, err

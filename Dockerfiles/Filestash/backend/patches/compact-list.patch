@@ -8,16 +8,16 @@ with equivalent cache validation.
 diff --git a/server/pkg/files/handler_ls.go b/server/pkg/files/handler_ls.go
 --- a/server/pkg/files/handler_ls.go
 +++ b/server/pkg/files/handler_ls.go
-@@ -3,4 +3,5 @@
+@@ -3,4 +3,6 @@
  import (
++	"bytes"
  	"context"
 +	"crypto/sha256"
  	"encoding/base64"
  	"encoding/json"
-@@ -9,4 +10,6 @@
+@@ -9,4 +11,5 @@
  	"os"
  	"strconv"
-+	"strings"
 +	"syscall"
  	"time"
  
@@ -61,7 +61,7 @@ diff --git a/server/pkg/files/handler_ls.go b/server/pkg/files/handler_ls.go
 +	}
  	etagValue := base64.StdEncoding.EncodeToString(etagger.Sum(nil))
  	res.Header().Set("Etag", etagValue)
-@@ -142,2 +157,24 @@
+@@ -142,2 +157,16 @@
  	SendSuccessResultsWithMetadata(res, files, perms)
  }
 +
@@ -74,15 +74,7 @@ diff --git a/server/pkg/files/handler_ls.go b/server/pkg/files/handler_ls.go
 +
 +	// One validator covers every returned field and all negotiated encodings.
 +	sum := sha256.Sum256(body)
-+	tag := `"` + base64.RawURLEncoding.EncodeToString(sum[:]) + `"`
-+	res.Header().Set("ETag", "W/"+tag)
++	res.Header().Set("ETag", `W/"`+base64.RawURLEncoding.EncodeToString(sum[:])+`"`)
 +	res.Header().Set("Cache-Control", "private, no-cache")
-+	for item := range strings.SplitSeq(req.Header.Get("If-None-Match"), ",") {
-+		item = strings.TrimSpace(item)
-+		if item == "*" || strings.TrimPrefix(item, "W/") == tag {
-+			res.WriteHeader(http.StatusNotModified)
-+			return
-+		}
-+	}
-+	res.Write(body)
++	http.ServeContent(res, req, "listing.json", time.Time{}, bytes.NewReader(body))
 +}

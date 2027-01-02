@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mickael-kerjean/filestash/server/pkg/env"
@@ -41,11 +42,12 @@ func TestReadOnlyConfig(t *testing.T) {
 
 	const valid = `{"middleware":{
 		"identity_provider":{"params":{"Client_Secret":"{{ .ENV_CLIENT_SECRET }}"}},
-		"attribute_mapping":{"params":{"local":{"path":"/mnt/","password":"{{ .ENV_STORAGE_SECRET }}"}}}
+		"attribute_mapping":{"params":{"local":{"path":"/mnt/","password":"{{ .ENV_STORAGE_SECRET }}","specs":"{{ printf \"%q\" $.ENV_MOUNT_SECRET }}"}}}
 	}}`
 	write(valid)
 	t.Setenv("CLIENT_SECRET", "fixture-secret")
 	t.Setenv("STORAGE_SECRET", "storage-secret")
+	t.Setenv("MOUNT_SECRET", "mount-secret")
 	cfg := NewConfiguration()
 	if err := cfg.Load(); err != nil {
 		t.Fatal(err)
@@ -66,7 +68,7 @@ func TestReadOnlyConfig(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != valid {
 		t.Fatal("configuration file changed")
 	}
-	for _, key := range []string{"ADMIN_PASSWORD", "FILESTASH_SECRET_KEY", "CLIENT_SECRET", "STORAGE_SECRET"} {
+	for _, key := range []string{"ADMIN_PASSWORD", "FILESTASH_SECRET_KEY", "CLIENT_SECRET", "STORAGE_SECRET", "MOUNT_SECRET"} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, "")
 			if _, err := LoadConfig(); err == nil {
@@ -82,15 +84,24 @@ func TestSSOOnly(t *testing.T) {
 	env.CONFIG_PATH = t.TempDir()
 	t.Setenv("FILESTASH_SECRET_KEY", "abcdefghijklmnop")
 	t.Setenv("FILESTASH_SSO_ONLY", "true")
-	t.Setenv("FILESTASH_SESSION_TIMEOUT", "")
 	t.Setenv("ADMIN_PASSWORD", "")
 	const settings = `{
+		"general":{"cookie_timeout":90},
 		"middleware":{
 			"identity_provider":{"type":"openid","params":{}},
 			"attribute_mapping":{"related_backend":"local, S3","params":{}}
 		}
 	}`
-	if err := os.WriteFile(filepath.Join(env.CONFIG_PATH, "config.json"), []byte(settings), 0600); err != nil {
+	path := filepath.Join(env.CONFIG_PATH, "config.json")
+	for _, invalid := range []string{"0", "-1", "1.5", "999999999", `"90"`} {
+		if err := os.WriteFile(path, []byte(strings.Replace(settings, "90", invalid, 1)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadConfig(); err == nil {
+			t.Fatalf("accepted invalid cookie timeout %q", invalid)
+		}
+	}
+	if err := os.WriteFile(path, []byte(settings), 0600); err != nil {
 		t.Fatal(err)
 	}
 	cfg := NewConfiguration()
@@ -111,20 +122,9 @@ func TestSSOOnly(t *testing.T) {
 	if !cfg.Get("features.protection.auth_lock").Bool() {
 		t.Fatal("authlock disabled")
 	}
-	if cfg.Get("general.cookie_timeout").Int() != 24*60 {
-		t.Fatal("expected a one-day session by default")
+	if cfg.Get("general.cookie_timeout").Int() != 90 {
+		t.Fatal("lost native session timeout")
 	}
-	t.Setenv("FILESTASH_SESSION_TIMEOUT", "1h30m")
-	if data, err := LoadConfig(); err != nil || gjson.GetBytes(data, "general.cookie_timeout").Int() != 90 {
-		t.Fatal("session duration must be converted to minutes")
-	}
-	for _, value := range []string{"0", "-1m", "90s", "24"} {
-		t.Setenv("FILESTASH_SESSION_TIMEOUT", value)
-		if _, err := LoadConfig(); err == nil {
-			t.Fatalf("accepted invalid session timeout %q", value)
-		}
-	}
-	t.Setenv("FILESTASH_SESSION_TIMEOUT", "")
 	t.Setenv("FILESTASH_SSO_ONLY", "typo")
 	if _, err := LoadConfig(); err == nil {
 		t.Fatal("invalid SSO mode must fail closed")

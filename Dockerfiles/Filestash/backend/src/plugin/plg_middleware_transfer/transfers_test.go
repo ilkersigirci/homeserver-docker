@@ -25,6 +25,15 @@ import (
 	local "github.com/mickael-kerjean/filestash/server/plugin/plg_backend_local"
 )
 
+func localBackend(t *testing.T, app *App) IBackend {
+	t.Helper()
+	backend, err := new(local.Local).Init(app.Session, app)
+	if err != nil {
+		t.Errorf("local backend: %v", err)
+	}
+	return backend
+}
+
 func TestAdminTransfers(t *testing.T) {
 	m := &monitor{active: make(map[string]*transfer)}
 	router := mux.NewRouter()
@@ -66,13 +75,14 @@ func TestAdminTransfers(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := map[string]string{"type": "local", "path": dir + "/", "password": "private-credential"}
+	t.Setenv("LOCAL_BACKEND_SECRET", session["password"])
 	done := make(chan struct{}, 1)
 	// Leave an upload idle in Read. Cancelling it must unblock the handler
 	// even if the client never sends another byte.
 	server := httptest.NewServer(middleware.NewMiddlewareChain(func(app *App, w http.ResponseWriter, r *http.Request) {
 		defer func() { done <- struct{}{} }()
-		app.Backend = &local.Local{}
 		app.Session = session
+		app.Backend = localBackend(t, app)
 		m.track(files.FileSave)(app, w, r)
 	}, nil))
 	defer server.Close()
@@ -135,7 +145,8 @@ func TestAdminTransfers(t *testing.T) {
 		}
 	}
 	check("original")
-	app := &App{Context: t.Context(), Backend: &local.Local{}, Session: session}
+	app := &App{Context: t.Context(), Session: session}
+	app.Backend = localBackend(t, app)
 	req := httptest.NewRequest("POST", "/api/files/save?path=/file", strings.NewReader("replacement"))
 	w := httptest.NewRecorder()
 	m.track(files.FileSave)(app, w, req)
@@ -154,10 +165,10 @@ func TestAdminTransfers(t *testing.T) {
 }
 
 // Simulate another writer committing after the upload-only directory check.
-type concurrentUpload struct{ local.Local }
+type concurrentUpload struct{ IBackend }
 
 func (b concurrentUpload) Ls(dir string) ([]os.FileInfo, error) {
-	entries, err := b.Local.Ls(dir)
+	entries, err := b.IBackend.Ls(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -166,12 +177,14 @@ func (b concurrentUpload) Ls(dir string) ([]os.FileInfo, error) {
 
 func TestUploadOnlyShare(t *testing.T) {
 	m := &monitor{active: make(map[string]*transfer)}
+	t.Setenv("LOCAL_BACKEND_SECRET", "fixture")
 	for _, content := range []string{"", "upload"} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "file")
-		app := &App{Context: t.Context(), Backend: concurrentUpload{}, Session: map[string]string{"path": dir + "/"}}
+		app := &App{Context: t.Context(), Session: map[string]string{"path": dir + "/", "password": "fixture"}}
 		app.Share.Id = "drop"
 		app.Share.CanUpload = true
+		app.Backend = concurrentUpload{localBackend(t, app)}
 		req := httptest.NewRequest("POST", "/api/files/save?path=/file", strings.NewReader(content))
 		w := httptest.NewRecorder()
 		m.track(files.FileSave)(app, w, req)

@@ -2,7 +2,7 @@ Collabora lists interactivepreview last. Filestash picks the last match,
 hiding editing controls even on writable files. Prefer edit when allowed
 and fall back to view. Include RTF and uppercase file extensions. Reveal
 the frame without waiting an extra second and handle both ready events.
-If discovery fails, show how to download a copy instead of a JSON error.
+Bound discovery with Filestash's HTTP client and offer a download on failure.
 
 Remove when the stock WOPI integration selects the correct action,
 shows the editor promptly and handles discovery failures. Check saving
@@ -47,6 +47,13 @@ index 807b348..f84004a 100644
 +	Name   string `xml:"name,attr"`
  	Ext    string `xml:"ext,attr"`
  	URLSrc string `xml:"urlsrc,attr"`
+@@ -254,5 +255,5 @@
+ func wopiDiscovery(ctx *App, fullpath string) (string, error) {
+ 	// STEP1: fetch discovery
+-	resp, err := http.Get(server_url() + "/hosting/discovery")
++	resp, err := HTTP.Get(server_url() + "/hosting/discovery")
+ 	if err != nil {
+ 		return "", err
 @@ -275,9 +276,12 @@ func wopiDiscovery(ctx *App, fullpath string) (string, error) {
  	// STEP3: find the right URLsrc for the desired filetype
  	var urlsrc = ""

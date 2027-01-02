@@ -91,6 +91,8 @@ func TestOperationUser(t *testing.T) {
 		}, nil))
 		req := httptest.NewRequest("GET", "/api/files/ls", nil)
 		req.Header.Set("X-Forwarded-User", "other")
+		req.Header.Set("X-Forwarded-Proto", "sftp")
+		req.Header.Set("X-Requested-With", "SdkHttpRequest")
 		router.ServeHTTP(httptest.NewRecorder(), req)
 		attrs := attribute.NewSet(recorder.Ended()[0].Attributes()...)
 		user, ok := attrs.Value("user.name")
@@ -111,12 +113,24 @@ func TestGatewayRequestIsInternal(t *testing.T) {
 		Service: "gtw-sftp", Attributes: map[string]string{"sftp.session": "private:22:ssh-user"},
 	})
 	req := httptest.NewRequest("GET", "/api/files/ls", nil)
-	req.Header.Set("X-Forwarded-Proto", "sftp")
-	req.Header.Set("X-Requested-With", "SdkHttpRequest")
+	t.Setenv("FILESTASH_SSO_ONLY", "true")
+	config.InitSecretDerivate("0123456789abcdef")
+	payload := fmt.Sprintf(`{"timestamp":%q,"filestash_auth":"sftp"}`, time.Now().Format(time.RFC3339))
+	token, err := utils.EncryptString(env.SECRET_KEY_DERIVATE_FOR_USER, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.RemoteAddr = "127.0.0.1:2222"
+	req.Header.Set("Authorization", "Bearer "+token)
 	tracer.Inject(gateway.TraceContext(), req)
 	router := mux.NewRouter()
-	router.HandleFunc("/api/files/ls", middleware.NewMiddlewareChain(p.middleware(
-		func(_ *core.App, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), nil))
+	router.HandleFunc("/api/files/ls", middleware.NewMiddlewareChain(func(app *core.App, w http.ResponseWriter, r *http.Request) {
+		app.Authorization = token
+		if _, err := session.FromRequest(r, app); err != nil {
+			t.Fatal(err)
+		}
+		p.middleware(func(_ *core.App, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })(app, w, r)
+	}, nil))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	gateway.Close()
 

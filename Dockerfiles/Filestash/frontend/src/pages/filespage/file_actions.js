@@ -1,5 +1,6 @@
 import rxjs, { effect } from "../../lib/rx.js";
 import { currentPath, extractPath } from "./helper.js";
+import { createLink } from "./ctrl_filesystem.js";
 import { onDestroy } from "../../lib/skeleton/index.js";
 import { navigate, toHref } from "../../lib/skeleton/router.js";
 import { get as getConfig } from "../../model/config.js";
@@ -123,8 +124,8 @@ export default function installFileActions(toolbar, selectionLength$) {
     "Show in folder",
     () => {
       const [parent] = extractPath(selected()[0]);
-      const link = encodeURIComponent(parent).replaceAll("%2F", "/");
-      navigate(toHref("/files" + link));
+      const { link } = createLink({ type: "directory", path: parent });
+      navigate(toHref("/" + link));
     },
     "folder",
   );
@@ -175,11 +176,11 @@ export default function installFileActions(toolbar, selectionLength$) {
           return;
         }
         const paths = selected();
-        const parents = new Set(paths.map((path) => extractPath(path)[0]));
+        const [parent] = extractPath(paths[0]);
         // Filestash edits within the open folder and deletes within one.
         const unsafe = list
           ? ["rename", "delete", "share"]
-          : parents.size > 1
+          : paths.some((path) => extractPath(path)[0] !== parent)
             ? ["delete"]
             : [];
         for (const name of unsafe)

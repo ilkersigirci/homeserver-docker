@@ -6,15 +6,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	. "github.com/mickael-kerjean/filestash/server/common"
 )
 
-// Local.Save truncates before reading. Stage ordinary saves in the same
-// directory so a failed read, cancellation or full disk leaves the old file.
+// Stage in the destination directory so a failed read, cancellation or full
+// disk leaves the original intact.
 func (b Local) SaveAtomic(ctx context.Context, path string, src io.Reader, newOnly bool) (err error) {
-	if strings.HasSuffix(path, "/") {
+	if IsDirectory(path) {
 		return ErrNotValid
 	}
 	// Upload-only shares must still use RenameNoReplace if another writer
@@ -65,12 +64,12 @@ func (b Local) SaveAtomic(ctx context.Context, path string, src io.Reader, newOn
 		return err
 	}
 	if old == nil {
-		return b.MvNoReplace(tmp, path)
+		return b.Mv(tmp, path)
 	}
 	current, err := b.Stat(path)
 	if err != nil || !os.SameFile(old, current) || !old.ModTime().Equal(current.ModTime()) ||
 		old.Size() != current.Size() || old.Mode() != current.Mode() {
 		return ErrConflict
 	}
-	return b.Mv(tmp, path)
+	return SafeOsRename(tmp, path)
 }

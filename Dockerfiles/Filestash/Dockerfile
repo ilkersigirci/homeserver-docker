@@ -5,7 +5,7 @@ FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c4
 WORKDIR /src
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    unzip libjpeg-dev libtiff-dev libpng-dev libwebp-dev libraw-dev libheif-dev libgif-dev libvips-dev \
+    brotli unzip libjpeg-dev libtiff-dev libpng-dev libwebp-dev libraw-dev libheif-dev libgif-dev libvips-dev \
     libavcodec-dev libavdevice-dev libavfilter-dev libavformat-dev libswresample-dev libswscale-dev libavutil-dev \
     && rm -rf /var/lib/apt/lists/*
 
@@ -36,6 +36,11 @@ FROM scratch AS epubjs
 COPY --from=source /src/public/assets/lib/vendor/epub/epub.min.js /
 
 FROM source AS build
+# Resolve the extra plugins alongside Filestash without editing its module or replacements.
+COPY backend/deps/ deps/
+COPY backend/go.work.sum ./
+RUN go work init . ./deps
+
 # Filestash's build-time configuration adapter replaces pkg/config/config_state.go.
 COPY backend/src/ server/
 COPY backend/patches/ /tmp/backend/
@@ -59,8 +64,12 @@ RUN git apply /tmp/frontend/login.patch /tmp/frontend/pwa.patch /tmp/frontend/ad
     if [ "$ENABLE_FILE_MANAGER_EXTENSIONS" = true ]; then \
         git apply /tmp/frontend/file-actions.patch /tmp/frontend/sidebar.patch /tmp/frontend/search.patch; \
     fi
+# Filestash keys asset URLs and bundle caches by BUILD_REF. Fingerprint the
+# patched files before compression so gzip timestamps cannot change the key.
+RUN find public -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12 > /tmp/assets-ref && \
+    make -C public compress
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go build -tags fts5 -ldflags="-s -w -X github.com/mickael-kerjean/filestash/server/pkg/env.BUILD_REF=${IMAGE_VERSION}" \
+    go build -tags fts5 -ldflags="-s -w -X github.com/mickael-kerjean/filestash/server/pkg/env.BUILD_REF=${IMAGE_VERSION}-$(cat /tmp/assets-ref)" \
     -o /filestash ./cmd/main.go
 
 FROM machines/filestash:latest@sha256:8fe170ce7e7de06abf551a25707c874a296705d3a9540e4088beff5087a4720e

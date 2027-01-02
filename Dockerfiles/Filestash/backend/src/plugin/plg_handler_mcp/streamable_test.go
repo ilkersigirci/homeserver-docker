@@ -138,6 +138,15 @@ func TestStreamable(t *testing.T) {
 	if !strings.Contains(call("ls", "/", map[string]any{}, false), "docs") {
 		t.Fatal("virtual mount missing")
 	}
+	if got := call("cat", "/docs/missing", map[string]any{}, true); !strings.Contains(got, utils.ErrNotFound.Error()) {
+		t.Fatalf("missing file: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "large"), make([]byte, 1<<20+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := call("cat", "/docs/large", map[string]any{}, true); !strings.Contains(got, "1 MiB") {
+		t.Fatalf("oversized file: %q", got)
+	}
 	call("cat", "/docs/outside/private", map[string]any{}, true)
 	call("ls", "/docs/outside/", map[string]any{}, true)
 	call("mkdir", "/docs/demo/", map[string]any{}, false)

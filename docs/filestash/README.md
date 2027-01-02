@@ -64,7 +64,8 @@ The [local search engine](../../Dockerfiles/Filestash/backend/src/plugin/plg_sea
 keeps a filename index for each allowed ZFS dataset on the SSD that holds
 Filestash state. It assumes all local accounts have the same access to
 the storage root. Shared links and narrower local roots cannot query it.
-Other backends use Filestash's stateless search.
+Remote backends use Filestash's stateless search. Search is unavailable
+in the MCP preview to avoid walking every mounted folder.
 
 Search covers the current folder and its descendants. Short queries match
 the beginning of a name. From three characters, they also match inside a
@@ -160,8 +161,9 @@ a `groups` array in that token. An exact match with the group configured
 in [Compose](../../apps/filestash.yml) opens a Filestash admin session.
 In SSO-only mode, use **Admin console** beside Refresh to open it, then
 the back arrow to return to files. Shared links omit this shortcut.
-Both sessions use the same timeout. Sign out and back in to pick up
-membership changes or a new timeout.
+Both sessions use the [Filestash cookie timeout](../../configs/filestash/settings/config.json)
+in minutes. Sign out and back in to pick up membership changes or a new
+timeout.
 
 The home page and admin sign-in both use the local connection. Map it
 and every other connection at `/login` to OpenID so the chooser has no
@@ -228,8 +230,9 @@ To revoke all write grants, advance the write version in
 Never reuse an earlier version. This preserves browser sessions and shares.
 
 An [MCP credential](../../Dockerfiles/Filestash/backend/src/plugin/plg_handler_mcp/authorization.go)
-keeps the approved mount list until session expiry, even after browser
-sign-out. Reauthorize after changing the [mounts](../../configs/filestash/settings/config.json).
+keeps the approved mount list until the original Drive session expires,
+even after browser sign-out. Reauthorize in Bifrost at expiry or after
+changing the [mounts](../../configs/filestash/settings/config.json).
 For a Google Drive folder, add a separate VFS mount with its own virtual
 name and an absolute folder path ending in a slash. Use the Google Drive
 mapping's refresh-token template and keep the role check on the connection.

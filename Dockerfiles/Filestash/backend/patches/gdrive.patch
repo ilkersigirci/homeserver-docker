@@ -7,7 +7,9 @@ The delta handler normally replaces a destination by renaming a staging
 file. That loses the Drive ID and its permissions. Google commits a media
 update on the final chunk, so release EOF only after the checksum matches.
 For resumable uploads, only the final verified chunk may signal EOF.
-Eviction, restart and invalid chunks must abort unfinished uploads.
+Bind resumable uploads to one login or share. Abort on eviction, restart
+or interrupted chunks. All configured staging backends replace on move,
+so never delete the destination after a failed move.
 
 Retire each hunk when upstream provides the same behaviour. Run the Drive
 and delta tests against the replacement before updating the pin.
@@ -331,110 +333,121 @@ diff --git a/server/plugin/plg_backend_gdrive/index.go b/server/plugin/plg_backe
 diff --git a/server/pkg/files/handler_save.go b/server/pkg/files/handler_save.go
 --- a/server/pkg/files/handler_save.go
 +++ b/server/pkg/files/handler_save.go
-@@ -230,4 +230,5 @@
+@@ -133,4 +133,6 @@
+ 		"path":    path,
+ 		"session": GenerateID(ctx.Session),
++		"login":   Hash(ctx.Authorization, 20),
++		"share":   ctx.Share.Id,
+ 	}
+ 	if req.Method == http.MethodHead {
+@@ -221,4 +223,5 @@
+ 		}
+ 		if err := uploader.Next(reader); err != nil {
++			chunkedUploadCache.Del(cacheKey)
+ 			Log.Debug("files::save::tus action=uploader.next path=%s err=%s", path, err.Error())
+ 			SendErrorResult(res, NewError(err.Error(), 403))
+@@ -226,4 +229,5 @@
  		}
  		if hash != nil && expectedChecksum != hex.EncodeToString(hash.Sum(nil)) {
 +			chunkedUploadCache.Del(cacheKey)
  			SendErrorResult(res, NewError("Checksum Mismatch", 460))
  			return
-@@ -235,5 +236,4 @@
+@@ -231,5 +235,4 @@
  		newOffset, _ := uploader.Meta()
  		if newOffset > totalSize {
 -			uploader.Close()
  			chunkedUploadCache.Del(cacheKey)
  			Log.Warning("files::save::tus path=%s err=assert_offset size=%d old_offset=%d new_offset=%d", path, totalSize, initialOffset, newOffset)
-@@ -241,5 +241,5 @@
+@@ -237,10 +240,11 @@
  			return
  		} else if newOffset == totalSize {
 -			if err := uploader.Close(); err != nil {
-+			if err := uploader.CloseWithError(nil); err != nil {
++			err := uploader.CloseWithError(nil)
++			chunkedUploadCache.Del(cacheKey)
++			if err != nil {
  				Log.Debug("files::save::tus action=uploader.close err=%s", err.Error())
  				SendErrorResult(res, ErrNotValid)
-@@ -288,20 +288,32 @@
- 	root, filename := SplitPath(path)
- 	part := root + "." + filename + ".part_" + QuickString(8)
-+	inPlace := ctx.Session["type"] == "gdrive"
-+	if inPlace {
-+		part = path
-+	}
- 	hasher := sha256.New()
- 	reader, writer := io.Pipe()
- 	saved := make(chan error, 1)
- 	go func() {
+ 				return
+ 			}
+-			chunkedUploadCache.Del(cacheKey)
+ 		}
+ 		h.Set("Tus-Resumable", "1.0.0")
+@@ -282,53 +286,34 @@
+ 	}
+ 	defer remote.Close()
+-	root, filename := SplitPath(path)
+-	part := root + "." + filename + ".part_" + QuickString(8)
+-	hasher := sha256.New()
+-	reader, writer := io.Pipe()
+-	saved := make(chan error, 1)
+-	go func() {
 -		saved <- ctx.Backend.Save(part, reader)
-+		err := ctx.Backend.Save(part, reader)
-+		reader.CloseWithError(err)
-+		saved <- err
- 	}()
-+	cleanup := func() {
-+		if inPlace {
-+			return
-+		}
-+		if err := ctx.Backend.Rm(part); err != nil {
-+			Log.Debug("files::save::rdiff action=part_cleanup err=%s", err.Error())
-+		}
-+	}
- 	abort := func(err error, status int) {
- 		writer.CloseWithError(err)
- 		<-saved
+-	}()
+-	abort := func(err error, status int) {
+-		writer.CloseWithError(err)
+-		<-saved
 -		if err := ctx.Backend.Rm(part); err != nil {
 -			Log.Debug("files::save::rdiff action=part_cleanup err=%s", err.Error())
 -		}
-+		cleanup()
- 		Log.Debug("files::save::rdiff action=patch err=%s", err.Error())
- 		SendErrorResult(res, NewError(err.Error(), status))
- 	}
+-		Log.Debug("files::save::rdiff action=patch err=%s", err.Error())
+-		SendErrorResult(res, NewError(err.Error(), status))
+-	}
 -	if err = rdiffPatch(remote, req.Body, io.MultiWriter(writer, hasher)); err != nil {
-+	if err = rdiffPatch(remote, req.Body, io.MultiWriter(hasher, writer)); err != nil {
- 		abort(err, 403)
- 		return
-@@ -312,28 +324,26 @@
- 		return
+-		abort(err, 403)
+-		return
++	part := path
++	if _, atomic := ctx.Backend.(AtomicSaver); !atomic && ctx.Session["type"] != "gdrive" {
++		root, filename := SplitPath(path)
++		part = root + "." + filename + ".part_" + QuickString(8)
  	}
-+	if !bytes.Equal(hasher.Sum(nil), expected) {
-+		abort(NewError("Checksum Mismatch", 460), 460)
-+		return
-+	}
- 	writer.Close()
- 	if err = <-saved; err != nil {
++	// Reuse the resumable uploader's pipe. Only a verified delta may send EOF.
++	uploader := createChunkedUploader(ctx.Backend.Save, part, 0)
++	hasher := sha256.New()
+ 	expected := make([]byte, sha256.Size)
+-	if _, err = io.ReadFull(req.Body, expected); err != nil {
+-		abort(err, 403)
+-		return
+-	}
+-	writer.Close()
+-	if err = <-saved; err != nil {
 -		abort(err, 403)
 -		return
 -	}
 -	if bytes.Equal(hasher.Sum(nil), expected) == false {
 -		if err := ctx.Backend.Rm(part); err != nil {
 -			Log.Debug("files::save::rdiff action=part_cleanup err=%s", err.Error())
--		}
++	status := http.StatusForbidden
++	if err = rdiffPatch(remote, req.Body, io.MultiWriter(hasher, uploader.stream)); err == nil {
++		if _, err = io.ReadFull(req.Body, expected); err == nil && !bytes.Equal(hasher.Sum(nil), expected) {
++			status = 460
++			err = NewError("Checksum Mismatch", status)
+ 		}
 -		SendErrorResult(res, NewError("Checksum Mismatch", 460))
 -		return
--	}
+ 	}
 -	if err = ctx.Backend.Mv(part, path); err != nil {
 -		if ctx.Backend.Rm(path) == nil {
 -			err = ctx.Backend.Mv(part, path)
 -		}
--	}
--	if err != nil {
--		Log.Debug("files::save::rdiff action=commit err=%s", err.Error())
++	if saveErr := uploader.CloseWithError(err); err == nil {
++		err = saveErr
++	}
++	if err == nil && part != path {
++		err = ctx.Backend.Mv(part, path)
+ 	}
+ 	if err != nil {
+ 		Log.Debug("files::save::rdiff action=commit err=%s", err.Error())
 -		if err := ctx.Backend.Rm(part); err != nil {
 -			Log.Debug("files::save::rdiff action=part_cleanup err=%s", err.Error())
--		}
-+		cleanup()
- 		SendErrorResult(res, NewError(err.Error(), 403))
- 		return
-+	}
-+	if !inPlace {
-+		if err = ctx.Backend.Mv(part, path); err != nil {
-+			if ctx.Backend.Rm(path) == nil {
-+				err = ctx.Backend.Mv(part, path)
++		if part != path {
++			if err := ctx.Backend.Rm(part); err != nil {
++				Log.Debug("files::save::rdiff action=part_cleanup err=%s", err.Error())
 +			}
-+		}
-+		if err != nil {
-+			Log.Debug("files::save::rdiff action=commit err=%s", err.Error())
-+			cleanup()
-+			SendErrorResult(res, NewError(err.Error(), 403))
-+			return
-+		}
+ 		}
+-		SendErrorResult(res, NewError(err.Error(), 403))
++		SendErrorResult(res, NewError(err.Error(), status))
+ 		return
  	}
- 	if finfo, err := ctx.Backend.Stat(path); err == nil && finfo.ModTime().Unix() > 0 {
 diff --git a/server/pkg/files/utils_tus.go b/server/pkg/files/utils_tus.go
 --- a/server/pkg/files/utils_tus.go
 +++ b/server/pkg/files/utils_tus.go

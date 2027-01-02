@@ -76,7 +76,7 @@ type access struct {
 
 func (s *Server) open(r *http.Request) (*access, error) {
 	token := ExtractToken(r)
-	if len(r.Header.Values("Authorization")) != 1 || token == "" {
+	if token == "" {
 		return nil, utils.ErrNotAuthorized
 	}
 	resource := s.resource(r)

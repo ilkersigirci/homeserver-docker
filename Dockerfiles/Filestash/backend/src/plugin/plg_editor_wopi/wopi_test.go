@@ -7,20 +7,30 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mickael-kerjean/filestash/server/pkg/config"
 	"github.com/mickael-kerjean/filestash/server/pkg/core"
 )
 
+func officeServer(t *testing.T, handler http.Handler) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	// The schema caches the first OFFICE_URL default for the whole process.
+	setting := config.Config.Get("features.office.office_server")
+	old := setting.String()
+	setting.Set(server.URL)
+	t.Cleanup(func() { setting.Set(old) })
+}
+
 func TestOfficeAction(t *testing.T) {
 	// Collabora lists the toolbar-free preview after both normal actions.
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	officeServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `<wopi-discovery><net-zone><app>
 			<action name="edit" ext="docx" urlsrc="https://office.test/edit"/>
 			<action name="view" ext="docx" urlsrc="https://office.test/view"/>
 			<action name="interactivepreview" ext="docx" urlsrc="https://office.test/preview"/>
 		</app></net-zone></wopi-discovery>`)
 	}))
-	defer server.Close()
-	t.Setenv("OFFICE_URL", server.URL)
 
 	for _, tc := range []struct {
 		share core.Share
@@ -38,9 +48,7 @@ func TestOfficeAction(t *testing.T) {
 }
 
 func TestOfficeUnavailable(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
-	defer server.Close()
-	t.Setenv("OFFICE_URL", server.URL)
+	officeServer(t, http.NotFoundHandler())
 
 	rec := httptest.NewRecorder()
 	IframeContentHandler(&core.App{}, rec, httptest.NewRequest("GET", "/api/wopi/iframe?path=/Report.docx", nil))

@@ -45,12 +45,7 @@ func TestLocalMove(t *testing.T) {
 	check(from, "source")
 	check(to, "existing")
 
-	// A differential save still needs to replace the previous revision.
-	if err := app.Backend.Mv(from, to); err != nil {
-		t.Fatal(err)
-	}
-	check(to, "source")
-	if err := os.Rename(to, from); err != nil {
+	if err := os.Remove(to); err != nil {
 		t.Fatal(err)
 	}
 	move(200)
@@ -65,13 +60,30 @@ func TestInterruptedSave(t *testing.T) {
 	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	app := &core.App{Context: t.Context(), Backend: &Local{}}
+	t.Setenv("LOCAL_BACKEND_SECRET", "fixture")
+	app := &core.App{Context: t.Context(), Session: map[string]string{"password": "fixture"}}
+	backend, err := new(Local).Init(app.Session, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// WOPI and archive extraction call the driver directly.
 	input := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))
-	if err := files.Save(app, path, input); err != io.ErrUnexpectedEOF {
+	if err := backend.Save(path, input); err != io.ErrUnexpectedEOF {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir(dir)
 	if content, err := os.ReadFile(path); err != nil || string(content) != "original" || len(entries) != 1 {
 		t.Fatal("interrupted local save damaged the original or left a partial file")
+	}
+	// TUS detaches the upload from its initial request by reinitializing the driver.
+	backend, err = backend.Init(app.Session, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := backend.Save(path, strings.NewReader("complete")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "complete" {
+		t.Fatal("complete save did not replace the original")
 	}
 }

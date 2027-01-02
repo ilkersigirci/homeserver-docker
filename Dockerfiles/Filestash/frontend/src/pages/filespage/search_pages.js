@@ -1,6 +1,7 @@
 import rxjs from "../../lib/rx.js";
 import { isAlreadyFocused } from "./helper.js";
 import { search } from "./model_files.js";
+import { button } from "./controls.js";
 import { clearSelection } from "./state_selection.js";
 
 function freshness(status) {
@@ -56,25 +57,22 @@ export default function searchPages(state, bar) {
       // A refresh can change which path occupies a selected row.
       clearSelection();
       bar.replaceChildren();
-      const button = (label, move) => {
-        const el = document.createElement("button");
-        el.type = "button";
-        el.textContent = label;
-        el.onclick = () => {
-          bar.replaceChildren();
-          move();
-          change.next();
-        };
-        bar.append(el);
-      };
+      const addButton = (label, move) =>
+        bar.append(
+          button(label, () => {
+            bar.replaceChildren();
+            move?.();
+            change.next();
+          }),
+        );
       if (error) {
         bar.append("Search unavailable");
-        button("Retry", () => {});
+        addButton("Retry");
         return [];
       }
-      if (cursors.length > 1) button("Previous", () => cursors.pop());
+      if (cursors.length > 1) addButton("Previous", () => cursors.pop());
       if (cursors.length > 1 || next) bar.append("Page " + cursors.length);
-      if (next) button("Next", () => cursors.push(next));
+      if (next) addButton("Next", () => cursors.push(next));
       const note = freshness(status);
       if (note) bar.append(note);
       return files;
